@@ -1,0 +1,115 @@
+"""The Alembic migration builds the full schema on a fresh database."""
+
+from pathlib import Path
+
+import pytest
+from alembic.autogenerate import compare_metadata
+from alembic.config import main as alembic_main
+from alembic.migration import MigrationContext
+from sqlalchemy import Engine, inspect
+
+from bububook.core.db import make_engine, sqlite_url
+from bububook.core.migrations import downgrade_database, upgrade_database
+from bububook.core.settings import REPO_ROOT, get_settings
+from bububook.models import Base
+
+EXPECTED_TABLES = {
+    "accounts",
+    "import_files",
+    "transactions",
+    "categories",
+    "rules",
+    "allocation_strategies",
+    "funds",
+    "income_allocations",
+    "daily_checkins",
+    "life_plans",
+    "income_reminders",
+    "mood_snapshots",
+    "settings",
+}
+
+
+def _tables(engine: Engine) -> set[str]:
+    return set(inspect(engine).get_table_names()) - {"alembic_version"}
+
+
+def test_models_cover_the_data_model() -> None:
+    assert set(Base.metadata.tables) == EXPECTED_TABLES
+
+
+def test_upgrade_creates_every_table_on_a_fresh_database(engine: Engine) -> None:
+    assert _tables(engine) == EXPECTED_TABLES
+
+
+def test_every_table_has_id_and_timestamps(engine: Engine) -> None:
+    inspector = inspect(engine)
+    for table in EXPECTED_TABLES:
+        columns = {column["name"] for column in inspector.get_columns(table)}
+        assert {"id", "created_at", "updated_at"} <= columns, table
+
+
+def test_migration_matches_the_models(engine: Engine) -> None:
+    """No drift: autogenerate finds nothing to add after the migration ran."""
+    with engine.connect() as connection:
+        context = MigrationContext.configure(connection, opts={"compare_type": True})
+        assert compare_metadata(context, Base.metadata) == []
+
+
+def test_upgrade_is_safe_to_repeat(engine: Engine) -> None:
+    upgrade_database(engine)
+    assert _tables(engine) == EXPECTED_TABLES
+
+
+def test_downgrade_removes_everything_and_upgrade_restores_it(engine: Engine) -> None:
+    downgrade_database(engine, "base")
+    assert _tables(engine) == set()
+    upgrade_database(engine)
+    assert _tables(engine) == EXPECTED_TABLES
+
+
+def test_unique_constraints_exist(engine: Engine) -> None:
+    inspector = inspect(engine)
+
+    def unique_columns(table: str) -> set[tuple[str, ...]]:
+        return {
+            tuple(constraint["column_names"])
+            for constraint in inspector.get_unique_constraints(table)
+        }
+
+    assert ("sha256",) in unique_columns("import_files")
+    assert ("dedup_hash",) in unique_columns("transactions")
+    assert ("date",) in unique_columns("daily_checkins")
+    assert ("key",) in unique_columns("settings")
+    assert ("strategy_id", "key") in unique_columns("funds")
+    assert ("transaction_id", "fund_key") in unique_columns("income_allocations")
+
+
+def test_database_file_is_created_inside_the_given_folder(tmp_path: Path) -> None:
+    db_path = tmp_path / "another folder" / "bububook.db"
+    db_path.parent.mkdir()
+    engine = make_engine(sqlite_url(db_path))
+    try:
+        upgrade_database(engine)
+    finally:
+        engine.dispose()
+    assert db_path.is_file()
+
+
+def test_alembic_command_line_upgrades_the_configured_database(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """`alembic upgrade head` from the repo root uses BUBU_DATA_DIR, not a URL in the ini file."""
+    data_dir = tmp_path / "cli data"
+    monkeypatch.setenv("BUBU_DATA_DIR", str(data_dir))
+    get_settings.cache_clear()
+    try:
+        alembic_main(["-c", str(REPO_ROOT / "alembic.ini"), "upgrade", "head"])
+    finally:
+        get_settings.cache_clear()
+
+    engine = make_engine(sqlite_url(data_dir / "bububook.db"))
+    try:
+        assert _tables(engine) == EXPECTED_TABLES
+    finally:
+        engine.dispose()
