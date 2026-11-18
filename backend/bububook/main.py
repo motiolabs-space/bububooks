@@ -4,14 +4,20 @@ In production mode the same process serves the API under /api and the built
 frontend (frontend/dist) for every other path.
 """
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, HTMLResponse, Response
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 
 from bububook import __version__
 from bububook.api.router import api_router
+from bububook.core.db import make_engine, make_session_factory, sqlite_url
+from bububook.core.migrations import upgrade_database
 from bububook.core.settings import Settings, get_settings
+from bububook.services.errors import DomainError
+from bububook.services.seed import seed_database
 
 # Shown when the frontend has not been built yet. UI copy is Bahasa Indonesia.
 FRONTEND_MISSING_HTML = """<!doctype html>
@@ -44,15 +50,39 @@ def _resolve_static_file(dist: Path, requested: str) -> Path | None:
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        # Open the database, bring it to the latest schema, and seed a fresh one.
+        settings.ensure_data_dirs()
+        engine = make_engine(sqlite_url(settings.db_path))
+        try:
+            upgrade_database(engine)
+            session_factory = make_session_factory(engine)
+            with session_factory() as session:
+                seed_database(session)
+            app.state.engine = engine
+            app.state.session_factory = session_factory
+            yield
+        finally:
+            engine.dispose()
+
     app = FastAPI(
         title="BubuBook",
         version=__version__,
-        docs_url="/api/docs",
+        # The Swagger page loads its scripts from a CDN, which breaks "fully offline".
+        # The schema itself stays available at /api/openapi.json.
+        docs_url=None,
         redoc_url=None,
         openapi_url="/api/openapi.json",
+        lifespan=lifespan,
     )
     app.state.settings = settings
     app.include_router(api_router)
+
+    @app.exception_handler(DomainError)
+    def domain_error(request: Request, exc: DomainError) -> JSONResponse:
+        return JSONResponse(status_code=exc.status_code, content={"detail": exc.message})
 
     @app.get("/{full_path:path}", include_in_schema=False)
     def frontend(full_path: str) -> Response:

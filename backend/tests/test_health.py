@@ -24,3 +24,13 @@ def test_unknown_api_path_is_json_404(built_frontend: Path, client: TestClient) 
     response = client.get("/api/does-not-exist")
     assert response.status_code == 404
     assert response.headers["content-type"].startswith("application/json")
+
+
+def test_swagger_page_is_off_but_schema_is_served(client: TestClient) -> None:
+    # The Swagger page would load scripts from a CDN; the app must work offline.
+    docs = client.get("/api/docs")
+    assert docs.status_code == 404
+    assert docs.headers["content-type"].startswith("application/json")
+    schema = client.get("/api/openapi.json")
+    assert schema.status_code == 200
+    assert "/api/accounts" in schema.json()["paths"]
