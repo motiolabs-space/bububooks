@@ -8,10 +8,6 @@ which sets `window.BB_PAGE` and lets `assets/app.js` render the screen from
 template strings. Data is hard-coded demo data in `localStorage`. Treat it as the
 visual source of truth only; behavior comes from the PRD.
 
-> **PRD mapping is not done.** `docs/PRD.md` was not present when these notes were
-> written (see `docs/STOPPED.md`), so the "PRD screen" column below is empty.
-> Fill it in once the PRD is available.
-
 ## Files
 
 | Path | What it is |
@@ -28,56 +24,70 @@ visual source of truth only; behavior comes from the PRD.
 
 | # | File id | Title in design | Nav group | PRD screen |
 |---|---|---|---|---|
-| 01 | landing | Landing Page Publik | Akses & Onboarding | TBD |
-| 02 | login | Login / Buka Brankas | Akses & Onboarding | TBD |
-| 03 | register | Registrasi / Profil Lokal | Akses & Onboarding | TBD |
-| 04 | setup | Setup Folder Data & AI | Akses & Onboarding | TBD |
-| 05 | welcome | Kenalan dengan Bubu (3-step onboarding) | Akses & Onboarding | TBD |
-| 06 | dashboard | Dashboard Keuangan | Dashboard & Bubu | TBD |
-| 07 | moods | Status Bubu | Dashboard & Bubu | TBD |
-| 08 | house | Rumah Bubu | Dashboard & Bubu | TBD |
-| 09 | rewards | Aktivitas & Reward | Dashboard & Bubu | TBD |
-| 10 | record | Catat Transaksi | Keuangan | TBD |
-| 11 | import | Impor Mutasi (drag-and-drop) | Keuangan | TBD |
-| 12 | review | Review Hasil Impor | Keuangan | TBD |
-| 13 | transactions | Riwayat Transaksi (search, filter) | Keuangan | TBD |
-| 14 | detail-transaction | Detail / Edit Transaksi | Keuangan | TBD |
-| 15 | wallets | Dompet Keuangan (Pribadi / Keluarga / Bisnis) | Keuangan | TBD |
-| 16 | budget | Pos Anggaran | Keuangan | TBD |
-| 17 | plans | Daftar Rencana | Rencana | TBD |
-| 18 | new-plan | Buat / Edit Rencana | Rencana | TBD |
-| 19 | plan-detail | Detail Rencana Menikah | Rencana | TBD |
-| 20 | simulation | Simulasi Target | Rencana | TBD |
-| 21 | emergency | Dana Darurat & Proteksi | Rencana | TBD |
-| 22 | chat | Ngobrol dengan Bubu | AI & Laporan | TBD |
-| 23 | ai-review | Review Kategori AI | AI & Laporan | TBD |
-| 24 | reports | Laporan Bulanan | AI & Laporan | TBD |
-| 25 | trends | Analisis Pengeluaran | AI & Laporan | TBD |
-| 26 | calendar | Kalender Pendapatan | AI & Laporan | TBD |
-| 27 | insights | Insight AI | AI & Laporan | TBD |
-| 28 | profile | Profil & Preferensi (theme toggle) | Pengaturan | TBD |
-| 29 | ai-settings | Model AI & Integrasi | Pengaturan | TBD |
-| 30 | storage | Penyimpanan & Backup | Pengaturan | TBD |
-| 31 | addons | Galeri Add-on | Pengaturan | TBD |
-| 32 | security | Keamanan & Audit | Pengaturan | TBD |
+| 01 | landing | Landing Page Publik | Akses & Onboarding | none (not in PRD) |
+| 02 | login | Login / Buka Brankas | Akses & Onboarding | none (login is a PRD non-goal) |
+| 03 | register | Registrasi / Profil Lokal | Akses & Onboarding | none (login is a PRD non-goal) |
+| 04 | setup | Setup Folder Data & AI | Akses & Onboarding | 11 Onboarding (data folder part) / 10 Pengaturan |
+| 05 | welcome | Kenalan dengan Bubu (3-step onboarding) | Akses & Onboarding | 11 Onboarding |
+| 06 | dashboard | Dashboard Keuangan | Dashboard & Bubu | 1 Beranda |
+| 07 | moods | Status Bubu | Dashboard & Bubu | 1 Beranda (mood states) |
+| 08 | house | Rumah Bubu | Dashboard & Bubu | none |
+| 09 | rewards | Aktivitas & Reward | Dashboard & Bubu | none (streak shown on Beranda) |
+| 10 | record | Catat Transaksi | Keuangan | 2 Catat Transaksi |
+| 11 | import | Impor Mutasi (drag-and-drop) | Keuangan | 4 Impor |
+| 12 | review | Review Hasil Impor | Keuangan | 4 Impor (mapping confirmation, needs review) |
+| 13 | transactions | Riwayat Transaksi (search, filter) | Keuangan | 3 Riwayat Transaksi |
+| 14 | detail-transaction | Detail / Edit Transaksi | Keuangan | 3 Riwayat Transaksi (edit) |
+| 15 | wallets | Dompet Keuangan (Pribadi / Keluarga / Bisnis) | Keuangan | none (scope filter only) |
+| 16 | budget | Pos Anggaran | Keuangan | 5 Strategi Alokasi (closest) |
+| 17 | plans | Daftar Rencana | Rencana | 7 Rencana Keuangan |
+| 18 | new-plan | Buat / Edit Rencana | Rencana | 7 Rencana Keuangan (create form) |
+| 19 | plan-detail | Detail Rencana Menikah | Rencana | 8 Detail Rencana |
+| 20 | simulation | Simulasi Target | Rencana | 8 Detail Rencana (planned vs actual chart) |
+| 21 | emergency | Dana Darurat & Proteksi | Rencana | none |
+| 22 | chat | Ngobrol dengan Bubu | AI & Laporan | none |
+| 23 | ai-review | Review Kategori AI | AI & Laporan | none |
+| 24 | reports | Laporan Bulanan | AI & Laporan | 6 Pencatatan Alokasi (closest, monthly view) |
+| 25 | trends | Analisis Pengeluaran | AI & Laporan | none |
+| 26 | calendar | Kalender Pendapatan | AI & Laporan | 9 Pendapatan (closest) |
+| 27 | insights | Insight AI | AI & Laporan | none |
+| 28 | profile | Profil & Preferensi (theme toggle) | Pengaturan | 10 Pengaturan |
+| 29 | ai-settings | Model AI & Integrasi | Pengaturan | 10 Pengaturan (AI provider) |
+| 30 | storage | Penyimpanan & Backup | Pengaturan | 10 Pengaturan (data folder, export, backup) |
+| 31 | addons | Galeri Add-on | Pengaturan | 10 Pengaturan (mascot pack picker only) |
+| 32 | security | Keamanan & Audit | Pengaturan | none |
 
-### Gaps already visible without the PRD
+## PRD screens and their design
 
-`docs/PROMPTS.md` and `docs/DECISIONS.md` mention features that have **no design
-screen**; build them in the same visual language:
+| PRD screen | Design reference | Notes |
+|---|---|---|
+| 1 Beranda | `06-dashboard`, `07-moods` | Design shows budget rows; use them for Pos Dana bars. Add Kenyang and Disiplin meters, streak, reminders, `Beri makan Bubu`. |
+| 2 Catat Transaksi | `10-record` | Add type, scope, `Darurat` flag, and the income split animation (Emas first). |
+| 3 Riwayat Transaksi | `13-transactions`, `14-detail-transaction` | PRD wants inline category/scope edit and emergency toggle. |
+| 4 Impor | `11-import`, `12-review` | Add import history and column mapping confirmation. |
+| 5 Strategi Alokasi | `16-budget` (closest) | **No real design.** Build from bar rows, cards, chips. |
+| 6 Pencatatan Alokasi | `24-reports` (closest) | **No real design.** Table + bar rows. |
+| 7 Rencana Keuangan | `17-plans`, `18-new-plan` | |
+| 8 Detail Rencana | `19-plan-detail`, `20-simulation` | Progress ring = `.donut`, line chart = `.mini-chart`. |
+| 9 Pendapatan | `26-calendar` (closest) | **No real design.** List of reminders with due/overdue pills. |
+| 10 Pengaturan | `28-profile`, `29-ai-settings`, `30-storage` | Settings rows. Add mood thresholds and mascot pack. |
+| 11 Onboarding | `05-welcome`, `04-setup` | Add the three 3 Warna Uang cards and the split step. |
+| 12 Tips Keuangan | none | **No design.** Three large cards in the same language. |
 
-- **Tips Keuangan** cards (Coach Ferra Trisiana channel links, `content/links.json`).
-- **3 Warna Uang** allocation (Merah 60 / Biru 20 / Hijau 10 / Emas 10, the 100% rule).
-  The closest design is `16-budget` (six budget "pos" rows), which uses different
-  bucket names.
-- **Split transactions** (split rounding is called out in the review prompt). The
-  design only has single-amount edit in `14-detail-transaction`.
-- **Bubu "sedih" mood** (DECISIONS: sedih after 3 days). There is no `bubu-sedih`
-  artwork. See the mood table.
+### Design screens not in the PRD (do not build)
 
-Design screens that look outside what the prompts imply (confirm against the PRD):
-`04-setup` AI folder setup, `22-chat`, `23-ai-review`, `27-insights`,
-`29-ai-settings`, `31-addons`, `32-security`.
+`01-landing`, `02-login`, `03-register` (login is a PRD non-goal), `08-house`,
+`09-rewards`, `15-wallets`, `21-emergency`, `22-chat`, `23-ai-review`,
+`25-trends`, `27-insights`, `31-addons`, `32-security`. The app opens straight
+on Beranda (or Onboarding on first run). The sidebar lists only PRD screens.
+
+### Conflicts (PRD wins, logged in ASSUMPTIONS.md)
+
+- Design has login/register and "brankas"; PRD has no login.
+- Design "Dompet" (Pribadi/Keluarga/Bisnis wallets) is the PRD's `scope`, a filter, not a wallet.
+- Design "Pos Anggaran" has six budget rows; PRD uses Pos Dana from the allocation strategy (3 Warna Uang).
+- Design has six mood images; PRD has three moods (senang, sedih, marah). See the mood table.
+- Design has AI chat and insights; PRD has AI only for categorization.
 
 ## Color palette
 
@@ -192,11 +202,14 @@ green ledger. All files are WebP on a cream background and are drawn with
 Use these for the mascot pack instead of placeholder SVGs (overrides the blank
 item 6 in `DECISIONS.md`).
 
-**Mood mismatch to resolve against the PRD:** `DECISIONS.md` defines *sedih*
-(3 days without a record) and *marah* (7 days). The artwork has no *sedih*; it
-has *lapar* in what looks like the same slot. Default until the PRD says
-otherwise: keep the PRD's mood names for behavior and render `bubu-lapar.webp`
-for *sedih*.
+**Mood mapping:** the PRD has three moods. `senang` uses `bubu-senang.webp`,
+`marah` uses `bubu-marah.webp`, and `sedih` uses `bubu-lapar.webp` (there is no
+*sedih* artwork; *lapar* fills that slot in the design). Optional extra assets in
+the pack: `peduli` for the supportive `Darurat` message, `waspada` for an
+overspent Pos Dana, `santai` for empty states, `hero` and `avatar`.
+
+**Pos Dana colors (no design):** Merah `#da7b70` (coral), Biru `#79afc4`,
+Hijau `#4b9f70`, Emas `#e7b54e`, taken from the palette above.
 
 ## Adapting to the stack
 
