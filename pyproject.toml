@@ -63,3 +63,8 @@ plugins = ["pydantic.mypy"]
 files = ["backend/bububook", "backend/tests"]
 mypy_path = "backend"
 explicit_package_bases = true
+
+[[tool.mypy.overrides]]
+# These ship no type information.
+module = ["pandas.*", "pdfplumber.*", "openpyxl.*"]
+ignore_missing_imports = true

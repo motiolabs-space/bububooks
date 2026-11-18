@@ -1,0 +1,628 @@
+"""Import pipeline (build spec 7.1).
+
+hash the file -> skip if already imported -> find the parser (plugin, generic
+CSV/XLSX, PDF text) -> insert the rows that are new -> move the file to
+`processed/` or `failed/`. A CSV/XLSX file whose columns could not be guessed
+safely waits in `pending/` until the user confirms the mapping.
+
+Privacy: nothing here logs file names, descriptions, or any other statement
+content. Log lines carry the import id, the status, and counts only.
+"""
+
+import hashlib
+import json
+import logging
+import os
+import re
+import shutil
+import threading
+import uuid
+from collections import Counter
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from bububook.core.settings import Settings
+from bububook.models import Account, ImportFile, Setting, Transaction
+from bububook.models.enums import ImportStatus, TransactionType
+from bububook.parsers.base import ParseError, RawTransaction, StatementParser
+from bububook.parsers.generic_csv import (
+    CONFIDENT,
+    MAX_DESCRIPTION_LENGTH,
+    ColumnMapping,
+    Grid,
+    column_names,
+    data_rows,
+    detect_columns,
+    find_header_row,
+    header_signature,
+    mapping_fits,
+    parse_grid,
+    preview_rows,
+    read_grid,
+    source_type_for,
+)
+from bububook.parsers.pdf_text import (
+    SOURCE_PDF,
+    PdfTransactionExtractor,
+    extract_pdf_text,
+    mask_numbers,
+    parse_extracted_json,
+)
+from bububook.parsers.registry import file_kind, find_plugin, load_plugins, read_head_text
+from bububook.services.errors import ConflictError, InvalidInputError, NotFoundError
+
+logger = logging.getLogger(__name__)
+
+SOURCE_UNKNOWN = "unknown"
+MAPPING_SETTING_PREFIX = "import.mapping."
+STAGING_PREFIX = "staging-"
+HASH_CHUNK = 1024 * 1024
+QUERY_CHUNK = 500
+
+MSG_UNSUPPORTED = "Jenis berkas ini belum didukung. Gunakan CSV, XLSX, atau PDF."
+MSG_EMPTY = "Berkas ini kosong atau tidak berisi baris transaksi."
+MSG_NO_TRANSACTIONS = "Tidak ada transaksi yang bisa dibaca dari berkas ini."
+MSG_PDF_NO_TEXT = (
+    "PDF ini tidak berisi teks yang bisa dibaca (mungkin hasil pindai). "
+    "Unduh mutasi dalam bentuk CSV atau XLSX, lalu impor lagi."
+)
+MSG_PDF_AI_OFF = (
+    "PDF ini belum dikenali dan AI sedang nonaktif. Aktifkan AI di Pengaturan, "
+    "atau unduh mutasi dalam bentuk CSV atau XLSX, lalu impor lagi."
+)
+MSG_PDF_AI_NOT_READY = (
+    "PDF ini belum dikenali dan pembacaan PDF dengan AI belum tersedia. "
+    "Unduh mutasi dalam bentuk CSV atau XLSX, lalu impor lagi."
+)
+MSG_UNEXPECTED = "Terjadi kesalahan tak terduga saat membaca berkas ({kind})."
+
+# One import at a time: the inbox watcher, uploads, and the CLI share the folders and the
+# database, and two workers must never pick up the same file.
+_IMPORT_LOCK = threading.RLock()
+
+_UNSAFE_NAME = re.compile(r"[^A-Za-z0-9._ -]+")
+
+
+@dataclass(frozen=True, slots=True)
+class ImportOutcome:
+    import_file: ImportFile
+    # True when this exact file was imported before and nothing was done.
+    duplicate: bool = False
+
+
+# ---------------------------------------------------------------------------
+# Deduplication
+# ---------------------------------------------------------------------------
+
+
+def normalize_description(description: str) -> str:
+    """Case and spacing never make two descriptions different."""
+    return " ".join(description.casefold().split())
+
+
+def compute_dedup_hash(
+    account_id: int | None, when: Any, amount: int, description: str, occurrence: int = 0
+) -> str:
+    """sha256 of account + date + amount + normalized description (build spec 6).
+
+    `occurrence` counts identical rows inside one file (two equal purchases on one day
+    are both real). The first one hashes exactly as the spec says; later ones add their
+    number, so a file that overlaps an earlier one still matches row for row.
+    """
+    parts = [
+        str(account_id or 0),
+        when.isoformat(),
+        str(amount),
+        normalize_description(description),
+    ]
+    if occurrence:
+        parts.append(str(occurrence))
+    return hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()
+
+
+def dedup_hashes(rows: Sequence[RawTransaction], account_id: int | None) -> list[str]:
+    seen: Counter[tuple[Any, int, str]] = Counter()
+    hashes: list[str] = []
+    for row in rows:
+        key = (row.date, row.amount, normalize_description(row.description))
+        hashes.append(
+            compute_dedup_hash(account_id, row.date, row.amount, row.description, seen[key])
+        )
+        seen[key] += 1
+    return hashes
+
+
+def insert_new_transactions(
+    session: Session,
+    rows: Sequence[RawTransaction],
+    *,
+    account_id: int | None,
+    import_file_id: int,
+) -> tuple[int, int]:
+    """Add the rows that are not in the database yet. Returns (added, duplicates)."""
+    hashes = dedup_hashes(rows, account_id)
+    known: set[str] = set()
+    for start in range(0, len(hashes), QUERY_CHUNK):
+        chunk = hashes[start : start + QUERY_CHUNK]
+        known.update(
+            session.scalars(select(Transaction.dedup_hash).where(Transaction.dedup_hash.in_(chunk)))
+        )
+    added = 0
+    for row, dedup_hash in zip(rows, hashes, strict=True):
+        if dedup_hash in known:
+            continue
+        known.add(dedup_hash)
+        session.add(
+            Transaction(
+                account_id=account_id,
+                import_file_id=import_file_id,
+                date=row.date,
+                type=TransactionType.PEMASUKAN if row.amount > 0 else TransactionType.PENGELUARAN,
+                amount=row.amount,
+                description=row.description[:MAX_DESCRIPTION_LENGTH],
+                merchant=row.merchant,
+                dedup_hash=dedup_hash,
+            )
+        )
+        added += 1
+    return added, len(rows) - added
+
+
+# ---------------------------------------------------------------------------
+# Files and folders
+# ---------------------------------------------------------------------------
+
+
+def sha256_of(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        while chunk := handle.read(HASH_CHUNK):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def safe_filename(name: str) -> str:
+    """A file name that is safe to store and show: no folders, no odd characters."""
+    base = Path(name.replace("\\", "/")).name.strip() or "berkas"
+    suffix = Path(base).suffix[:10]
+    stem = base[: len(base) - len(suffix)] if suffix else base
+    cleaned = _UNSAFE_NAME.sub("_", stem).strip(" .")[:100] or "berkas"
+    return cleaned + _UNSAFE_NAME.sub("", suffix)
+
+
+def staging_path(settings: Settings, name: str) -> Path:
+    """Where an upload or a copy is written before the pipeline takes it."""
+    settings.ensure_data_dirs()
+    suffix = _UNSAFE_NAME.sub("", Path(name).suffix[:10])
+    return settings.pending_dir / f"{STAGING_PREFIX}{uuid.uuid4().hex}{suffix}"
+
+
+def stage_copy(settings: Settings, source: Path) -> Path:
+    """Copy a file the user owns, so the original is never moved or changed."""
+    target = staging_path(settings, source.name)
+    shutil.copyfile(source, target)
+    return target
+
+
+def clean_staging(settings: Settings) -> None:
+    """Remove copies left behind by a run that was stopped half way."""
+    if settings.pending_dir.is_dir():
+        for leftover in settings.pending_dir.glob(f"{STAGING_PREFIX}*"):
+            leftover.unlink(missing_ok=True)
+
+
+def _folder_for(settings: Settings, status: ImportStatus) -> Path:
+    return {
+        ImportStatus.PENDING: settings.pending_dir,
+        ImportStatus.PROCESSED: settings.processed_dir,
+        ImportStatus.FAILED: settings.failed_dir,
+    }[status]
+
+
+def stored_path(settings: Settings, record: ImportFile) -> Path | None:
+    if not record.stored_name:
+        return None
+    return _folder_for(settings, record.status) / record.stored_name
+
+
+def _move(source: Path, target: Path) -> None:
+    if source == target:
+        return
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.replace(source, target)
+    except OSError:
+        # Another drive, for example: copy, then remove the original.
+        shutil.copyfile(source, target)
+        source.unlink()
+
+
+def _file_away(settings: Settings, record: ImportFile, path: Path) -> None:
+    """Move the file to the folder that matches the record's status. Never raises."""
+    target = stored_path(settings, record)
+    if target is None:
+        return
+    try:
+        _move(path, target)
+    except OSError as exc:
+        logger.warning("import %s: could not move the file (%s)", record.id, type(exc).__name__)
+
+
+# ---------------------------------------------------------------------------
+# Remembered mappings ("remember it per source")
+# ---------------------------------------------------------------------------
+
+
+def _load_remembered(
+    session: Session, signature: str | None
+) -> tuple[ColumnMapping, int | None] | None:
+    if signature is None:
+        return None
+    row = session.scalar(select(Setting).where(Setting.key == MAPPING_SETTING_PREFIX + signature))
+    if row is None:
+        return None
+    try:
+        data = json.loads(row.value)
+        mapping = ColumnMapping.model_validate(data["mapping"])
+        account_id = data.get("account_id")
+    except (ValueError, KeyError, TypeError):
+        return None
+    if not isinstance(account_id, int) or session.get(Account, account_id) is None:
+        account_id = None
+    return mapping, account_id
+
+
+def _remember(
+    session: Session, signature: str | None, mapping: ColumnMapping, account_id: int | None
+) -> None:
+    if signature is None:
+        return
+    key = MAPPING_SETTING_PREFIX + signature
+    value = json.dumps({"mapping": mapping.model_dump(), "account_id": account_id})
+    row = session.scalar(select(Setting).where(Setting.key == key))
+    if row is None:
+        session.add(Setting(key=key, value=value))
+    else:
+        row.value = value
+
+
+# ---------------------------------------------------------------------------
+# The pipeline
+# ---------------------------------------------------------------------------
+
+
+def _check_account(session: Session, account_id: int | None) -> None:
+    if account_id is not None and session.get(Account, account_id) is None:
+        raise NotFoundError("Akun tidak ditemukan.")
+
+
+def _finish(
+    session: Session,
+    settings: Settings,
+    record: ImportFile,
+    path: Path,
+    rows: Sequence[RawTransaction],
+    *,
+    account_id: int | None,
+) -> None:
+    if not rows:
+        raise ParseError(MSG_NO_TRANSACTIONS)
+    added, duplicates = insert_new_transactions(
+        session, rows, account_id=account_id, import_file_id=record.id
+    )
+    record.account_id = account_id
+    record.row_count = added
+    record.duplicate_count = duplicates
+    record.status = ImportStatus.PROCESSED
+    record.error = None
+    session.commit()
+    _file_away(settings, record, path)
+    logger.info("import %s: processed, %d new, %d duplicate", record.id, added, duplicates)
+
+
+def _fail(
+    session: Session, settings: Settings, record: ImportFile, path: Path, message: str
+) -> None:
+    record.status = ImportStatus.FAILED
+    record.error = message
+    record.row_count = 0
+    record.duplicate_count = 0
+    record.needs_review = False
+    session.commit()
+    _file_away(settings, record, path)
+    logger.info("import %s: failed", record.id)
+
+
+def _mapping_blob(
+    mapping: ColumnMapping | None, confidence: float, signature: str | None
+) -> dict[str, Any]:
+    return {
+        "mapping": mapping.model_dump() if mapping is not None else None,
+        "confidence": confidence,
+        "signature": signature,
+    }
+
+
+def _process_table(
+    session: Session, settings: Settings, record: ImportFile, path: Path, account_id: int | None
+) -> None:
+    record.source_type = source_type_for(path)
+    grid = read_grid(path)
+    detection = detect_columns(grid)
+    remembered = _load_remembered(session, detection.signature)
+    if remembered is not None and mapping_fits(grid, remembered[0]):
+        # The same kind of file as one the user confirmed before: reuse the columns, and
+        # the account too unless another one was named, so overlapping files still match.
+        mapping, remembered_account = remembered
+        if account_id is None:
+            account_id = remembered_account
+        elif account_id != remembered_account:
+            _remember(session, detection.signature, mapping, account_id)
+        record.mapping = _mapping_blob(mapping, 1.0, detection.signature)
+        rows = parse_grid(grid, mapping).transactions
+        _finish(session, settings, record, path, rows, account_id=account_id)
+        return
+    if detection.mapping is None and not data_rows(grid, None):
+        raise ParseError(MSG_EMPTY)
+    if detection.mapping is not None and detection.confidence >= CONFIDENT:
+        record.mapping = _mapping_blob(detection.mapping, detection.confidence, detection.signature)
+        if account_id is not None:
+            _remember(session, detection.signature, detection.mapping, account_id)
+        rows = parse_grid(grid, detection.mapping).transactions
+        _finish(session, settings, record, path, rows, account_id=account_id)
+        return
+    # Not sure enough: keep the file and let the user confirm the columns.
+    record.mapping = _mapping_blob(detection.mapping, detection.confidence, detection.signature)
+    record.account_id = account_id
+    record.status = ImportStatus.PENDING
+    session.commit()
+    _file_away(settings, record, path)
+    logger.info("import %s: waiting for column mapping", record.id)
+
+
+def _process_pdf(
+    session: Session,
+    settings: Settings,
+    record: ImportFile,
+    path: Path,
+    account_id: int | None,
+    extractor: PdfTransactionExtractor | None,
+) -> None:
+    record.source_type = SOURCE_PDF
+    text = extract_pdf_text(path)
+    if not text.strip():
+        raise ParseError(MSG_PDF_NO_TEXT)
+    if extractor is None:
+        raise ParseError(MSG_PDF_AI_OFF if settings.ai_provider == "none" else MSG_PDF_AI_NOT_READY)
+    # Account and card numbers are masked before the text leaves the app.
+    rows = parse_extracted_json(extractor.extract_transactions(mask_numbers(text)))
+    record.needs_review = True
+    _finish(session, settings, record, path, rows, account_id=account_id)
+
+
+def import_path(
+    session: Session,
+    settings: Settings,
+    path: Path,
+    *,
+    original_name: str | None = None,
+    account_id: int | None = None,
+    extractor: PdfTransactionExtractor | None = None,
+    plugins: Sequence[StatementParser] | None = None,
+) -> ImportOutcome:
+    """Run the pipeline on one file. The file is moved out of where it was.
+
+    Pass a file in `inbox/`, or a copy made with `stage_copy`: never a file the user
+    keeps somewhere else.
+    """
+    with _IMPORT_LOCK:
+        if not path.is_file():
+            raise NotFoundError("Berkas tidak ditemukan.")
+        _check_account(session, account_id)
+        settings.ensure_data_dirs()
+        digest = sha256_of(path)
+        filename = safe_filename(original_name or path.name)
+        record = session.scalar(select(ImportFile).where(ImportFile.sha256 == digest))
+        if record is not None:
+            waiting_for_user = record.status == ImportStatus.PENDING and record.mapping is not None
+            if record.status == ImportStatus.PROCESSED or waiting_for_user:
+                # Same bytes as a file we already have: put it where that one lives.
+                if record.stored_name is None:
+                    record.stored_name = f"{digest[:12]}_{filename}"
+                    session.commit()
+                _file_away(settings, record, path)
+                logger.info("import %s: same file again, skipped", record.id)
+                return ImportOutcome(record, duplicate=True)
+            # A failed import may be tried again (for example after AI was switched on).
+            # The copy kept from the earlier try has the same bytes and is not needed twice.
+            earlier = stored_path(settings, record)
+            if earlier is not None and earlier != path:
+                earlier.unlink(missing_ok=True)
+            record.filename = filename
+        else:
+            record = ImportFile(filename=filename, sha256=digest, source_type=SOURCE_UNKNOWN)
+            session.add(record)
+        record.status = ImportStatus.PENDING
+        record.error = None
+        record.mapping = None
+        record.needs_review = False
+        record.stored_name = f"{digest[:12]}_{filename}"
+        session.commit()
+        record_id = record.id
+
+        try:
+            active_plugins = list(plugins) if plugins is not None else load_plugins()
+            plugin = (
+                find_plugin(path, read_head_text(path), active_plugins) if active_plugins else None
+            )
+            kind = file_kind(path)
+            if plugin is not None:
+                record.source_type = plugin.source_type
+                _finish(session, settings, record, path, plugin.parse(path), account_id=account_id)
+            elif kind in ("csv", "xlsx"):
+                _process_table(session, settings, record, path, account_id)
+            elif kind == "pdf":
+                _process_pdf(session, settings, record, path, account_id, extractor)
+            else:
+                raise ParseError(MSG_UNSUPPORTED)
+        except Exception as exc:
+            if isinstance(exc, ParseError):
+                message = exc.message
+            else:
+                # The exception text may quote the statement, so only its type is kept.
+                message = MSG_UNEXPECTED.format(kind=type(exc).__name__)
+                logger.error("import %s: unexpected %s", record_id, type(exc).__name__)
+            source_type = record.source_type
+            session.rollback()
+            record = session.get_one(ImportFile, record_id)
+            record.source_type = source_type
+            _fail(session, settings, record, path, message)
+        return ImportOutcome(record)
+
+
+def import_inbox(
+    session: Session,
+    settings: Settings,
+    *,
+    extractor: PdfTransactionExtractor | None = None,
+) -> list[ImportOutcome]:
+    """Import every file that sits in `inbox/` right now."""
+    return [
+        import_path(session, settings, path, extractor=extractor) for path in inbox_files(settings)
+    ]
+
+
+def is_ignored(path: Path) -> bool:
+    """Hidden files and half-written downloads are left alone."""
+    name = path.name
+    return (
+        name.startswith((".", "~$"))
+        or path.suffix.lower() in {".tmp", ".part", ".crdownload", ".download"}
+        or name.lower() in {"thumbs.db", "desktop.ini", "readme.md", "readme.txt"}
+    )
+
+
+def inbox_files(settings: Settings) -> list[Path]:
+    if not settings.inbox_dir.is_dir():
+        return []
+    return sorted(
+        path for path in settings.inbox_dir.iterdir() if path.is_file() and not is_ignored(path)
+    )
+
+
+# ---------------------------------------------------------------------------
+# History, preview, and mapping confirmation
+# ---------------------------------------------------------------------------
+
+
+def list_imports(session: Session, *, limit: int = 200) -> Sequence[ImportFile]:
+    return session.scalars(select(ImportFile).order_by(ImportFile.id.desc()).limit(limit)).all()
+
+
+def get_import(session: Session, import_id: int) -> ImportFile:
+    record = session.get(ImportFile, import_id)
+    if record is None:
+        raise NotFoundError("Riwayat impor tidak ditemukan.")
+    return record
+
+
+def _pending_grid(
+    session: Session, settings: Settings, import_id: int
+) -> tuple[ImportFile, Path, Grid]:
+    record = get_import(session, import_id)
+    if record.status != ImportStatus.PENDING:
+        raise ConflictError("Impor ini sudah selesai diproses.")
+    path = stored_path(settings, record)
+    if path is None or not path.is_file():
+        raise NotFoundError("Berkas impor tidak ditemukan lagi. Unggah ulang berkasnya.")
+    try:
+        grid = read_grid(path)
+    except ParseError as exc:
+        raise InvalidInputError(exc.message) from exc
+    return record, path, grid
+
+
+@dataclass(frozen=True, slots=True)
+class MappingPreview:
+    import_id: int
+    columns: list[str]
+    rows: list[list[str]]
+    mapping: ColumnMapping | None
+    confidence: float
+
+
+def preview_import(session: Session, settings: Settings, import_id: int) -> MappingPreview:
+    """Column names, a few sample rows, and the guess, for the mapping screen."""
+    record, _, grid = _pending_grid(session, settings, import_id)
+    blob = record.mapping or {}
+    mapping = ColumnMapping.model_validate(blob["mapping"]) if blob.get("mapping") else None
+    header_row = mapping.header_row if mapping is not None else find_header_row(grid)
+    return MappingPreview(
+        import_id=record.id,
+        columns=column_names(grid, header_row),
+        rows=preview_rows(grid, header_row),
+        mapping=mapping,
+        confidence=float(blob.get("confidence") or 0.0),
+    )
+
+
+def confirm_mapping(
+    session: Session,
+    settings: Settings,
+    import_id: int,
+    mapping: ColumnMapping,
+    *,
+    account_id: int | None = None,
+    remember: bool = True,
+) -> ImportFile:
+    """Import a waiting file with the columns the user chose, and remember the choice."""
+    with _IMPORT_LOCK:
+        record, path, grid = _pending_grid(session, settings, import_id)
+        _check_account(session, account_id)
+        width = max((len(row) for row in grid), default=0)
+        if any(column >= width for column in mapping.columns_used()):
+            raise InvalidInputError("Kolom yang dipilih tidak ada di berkas ini.")
+        rows = parse_grid(grid, mapping).transactions
+        if not rows:
+            raise InvalidInputError(
+                "Dengan pilihan kolom ini tidak ada transaksi yang terbaca. "
+                "Periksa lagi kolom tanggal dan jumlah."
+            )
+        if account_id is None:
+            account_id = record.account_id
+        signature = header_signature(grid, mapping.header_row)
+        record.mapping = _mapping_blob(mapping, 1.0, signature)
+        if remember:
+            _remember(session, signature, mapping, account_id)
+        added, duplicates = insert_new_transactions(
+            session, rows, account_id=account_id, import_file_id=record.id
+        )
+        record.account_id = account_id
+        record.row_count = added
+        record.duplicate_count = duplicates
+        record.status = ImportStatus.PROCESSED
+        record.error = None
+        session.commit()
+        _file_away(settings, record, path)
+        logger.info("import %s: processed, %d new, %d duplicate", record.id, added, duplicates)
+        return record
+
+
+def describe_outcome(outcome: ImportOutcome) -> str:
+    """One line for the CLI, in Bahasa Indonesia."""
+    record = outcome.import_file
+    if outcome.duplicate:
+        return f"{record.filename}: sudah pernah diimpor, dilewati."
+    if record.status == ImportStatus.PROCESSED:
+        return (
+            f"{record.filename}: {record.row_count} transaksi baru, "
+            f"{record.duplicate_count} duplikat dilewati."
+        )
+    if record.status == ImportStatus.PENDING:
+        return f"{record.filename}: kolomnya perlu dikonfirmasi di halaman Impor."
+    return f"{record.filename}: gagal. {record.error or ''}".rstrip()

@@ -1,9 +1,7 @@
-"""Command line interface: `bububook start`, `bububook doctor`.
-
-`bububook import` arrives with the import pipeline (Phase 2).
-"""
+"""Command line interface: `bububook start`, `bububook import`, `bububook doctor`."""
 
 import sys
+from pathlib import Path
 from typing import Annotated
 
 import typer
@@ -42,6 +40,72 @@ def start(
         port=bind_port,
         reload=reload,
     )
+
+
+@app.command("import")
+def import_files(
+    path: Annotated[
+        Path | None,
+        typer.Argument(help="Berkas atau folder yang diimpor. Kosong: isi folder inbox."),
+    ] = None,
+    account: Annotated[
+        int | None, typer.Option(help="ID akun pemilik transaksi (lihat /api/accounts).")
+    ] = None,
+) -> None:
+    """Impor mutasi dari berkas CSV, XLSX, atau PDF."""
+    from bububook.core.db import make_engine, make_session_factory, sqlite_url
+    from bububook.core.migrations import upgrade_database
+    from bububook.models.enums import ImportStatus
+    from bububook.services import imports as service
+    from bububook.services.errors import DomainError
+    from bububook.services.seed import seed_database
+
+    settings = get_settings()
+    settings.ensure_data_dirs()
+    if path is not None and not path.exists():
+        typer.echo(f"Berkas atau folder tidak ditemukan: {path}")
+        raise typer.Exit(code=1)
+
+    engine = make_engine(sqlite_url(settings.db_path))
+    failed = 0
+    try:
+        upgrade_database(engine)
+        with make_session_factory(engine)() as session:
+            seed_database(session)
+            if path is None:
+                # Inbox files are moved by the pipeline, like the watcher does.
+                sources = [(item, False) for item in service.inbox_files(settings)]
+            elif path.is_dir():
+                sources = [
+                    (item, True)
+                    for item in sorted(path.iterdir())
+                    if item.is_file() and not service.is_ignored(item)
+                ]
+            else:
+                sources = [(path, True)]
+            if not sources:
+                typer.echo("Tidak ada berkas untuk diimpor.")
+            for source, copy_first in sources:
+                # A file outside the inbox stays where it is: a copy goes through the pipeline.
+                target = service.stage_copy(settings, source) if copy_first else source
+                try:
+                    outcome = service.import_path(
+                        session, settings, target, original_name=source.name, account_id=account
+                    )
+                except DomainError as exc:
+                    typer.echo(f"[!!] {source.name}: {exc.message}")
+                    failed += 1
+                    continue
+                finally:
+                    if copy_first:
+                        target.unlink(missing_ok=True)
+                ok = outcome.import_file.status != ImportStatus.FAILED
+                failed += not ok
+                typer.echo(f"[{'OK' if ok else '!!'}] {service.describe_outcome(outcome)}")
+    finally:
+        engine.dispose()
+    if failed:
+        raise typer.Exit(code=1)
 
 
 @app.command()

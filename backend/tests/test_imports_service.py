@@ -1,0 +1,632 @@
+"""Import pipeline: dedup, parser choice, pending mappings, and file moves.
+
+Every file is synthetic and written to tmp_path. Nothing touches data/ or samples/.
+"""
+
+import logging
+from datetime import date
+from pathlib import Path
+
+import pytest
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from bububook.core.settings import Settings
+from bububook.models import Account, ImportFile, Setting, Transaction
+from bububook.models.enums import AccountType, ImportStatus, TransactionType
+from bububook.parsers.base import RawTransaction
+from bububook.parsers.generic_csv import ColumnMapping
+from bububook.services import imports as service
+from bububook.services.errors import ConflictError, InvalidInputError, NotFoundError
+from tests.import_fixtures import (
+    DEBIT_CREDIT_CSV,
+    GOOD_EXTRACTOR_ANSWER,
+    HEADERLESS_CSV,
+    OVERLAP_CSV,
+    PDF_LINES,
+    SIMPLE_CSV,
+    SIMPLE_XLSX_ROWS,
+    UNSIGNED_CSV,
+    FakeExtractor,
+    FakePlugin,
+    write_pdf,
+    write_text,
+    write_xlsx,
+)
+
+
+def _count(session: Session) -> int:
+    return session.scalar(select(func.count()).select_from(Transaction)) or 0
+
+
+def _inbox(settings: Settings, name: str, text: str) -> Path:
+    settings.ensure_data_dirs()
+    return write_text(settings.inbox_dir / name, text)
+
+
+def _account(session: Session, name: str = "Akun Contoh") -> Account:
+    account = Account(name=name, type=AccountType.BANK)
+    session.add(account)
+    session.commit()
+    return account
+
+
+def _names(folder: Path) -> list[str]:
+    return sorted(path.name for path in folder.iterdir())
+
+
+# --- acceptance: the same fixture twice adds zero rows -----------------------------------
+
+
+def test_importing_the_same_file_twice_adds_zero_rows(session: Session, settings: Settings) -> None:
+    first = service.import_path(session, settings, _inbox(settings, "mutasi.csv", SIMPLE_CSV))
+    assert first.duplicate is False
+    assert first.import_file.status == ImportStatus.PROCESSED
+    assert first.import_file.row_count == 4
+    assert first.import_file.duplicate_count == 0
+    assert _count(session) == 4
+
+    second = service.import_path(session, settings, _inbox(settings, "mutasi.csv", SIMPLE_CSV))
+    assert second.duplicate is True
+    assert second.import_file.id == first.import_file.id
+    assert _count(session) == 4
+    assert session.scalar(select(func.count()).select_from(ImportFile)) == 1
+
+
+def test_same_rows_in_a_different_file_add_zero_rows(session: Session, settings: Settings) -> None:
+    # Same transactions, different bytes (another line ending): the file hash does not
+    # match, so the row hashes have to catch it.
+    service.import_path(session, settings, _inbox(settings, "a.csv", SIMPLE_CSV))
+    again = service.import_path(
+        session, settings, _inbox(settings, "b.csv", SIMPLE_CSV.replace("\n", "\r\n"))
+    )
+    assert again.duplicate is False
+    assert again.import_file.status == ImportStatus.PROCESSED
+    assert again.import_file.row_count == 0
+    assert again.import_file.duplicate_count == 4
+    assert _count(session) == 4
+
+
+def test_overlapping_periods_only_add_the_new_rows(session: Session, settings: Settings) -> None:
+    service.import_path(session, settings, _inbox(settings, "februari-1.csv", SIMPLE_CSV))
+    outcome = service.import_path(
+        session, settings, _inbox(settings, "februari-2.csv", OVERLAP_CSV)
+    )
+    assert outcome.import_file.row_count == 2
+    assert outcome.import_file.duplicate_count == 2
+    assert _count(session) == 6
+
+
+def test_csv_and_xlsx_of_the_same_rows_match(session: Session, settings: Settings) -> None:
+    service.import_path(session, settings, _inbox(settings, "mutasi.csv", SIMPLE_CSV))
+    settings.ensure_data_dirs()
+    outcome = service.import_path(
+        session, settings, write_xlsx(settings.inbox_dir / "mutasi.xlsx", SIMPLE_XLSX_ROWS)
+    )
+    assert outcome.import_file.source_type == "generic_xlsx"
+    assert outcome.import_file.row_count == 0
+    assert outcome.import_file.duplicate_count == 3
+
+
+def test_identical_rows_inside_one_file_are_all_kept(session: Session, settings: Settings) -> None:
+    text = (
+        "Tanggal,Keterangan,Jumlah\n"
+        "02/02/2026,Kopi Contoh,-25000\n"
+        "02/02/2026,Kopi Contoh,-25000\n"
+        "02/02/2026,kopi   contoh,-25000\n"
+    )
+    outcome = service.import_path(session, settings, _inbox(settings, "kopi.csv", text))
+    assert outcome.import_file.row_count == 3
+    # The same three rows again, in a longer file: still nothing new for them.
+    longer = text + "03/02/2026,Roti Contoh,-10000\n"
+    again = service.import_path(session, settings, _inbox(settings, "kopi-2.csv", longer))
+    assert again.import_file.row_count == 1
+    assert again.import_file.duplicate_count == 3
+
+
+def test_dedup_hash_follows_the_spec_formula() -> None:
+    first = service.compute_dedup_hash(7, date(2026, 2, 2), -25000, "  Kopi   CONTOH ")
+    assert first == service.compute_dedup_hash(7, date(2026, 2, 2), -25000, "kopi contoh")
+    assert len(first) == 64
+    assert first != service.compute_dedup_hash(8, date(2026, 2, 2), -25000, "kopi contoh")
+    assert first != service.compute_dedup_hash(7, date(2026, 2, 3), -25000, "kopi contoh")
+    assert first != service.compute_dedup_hash(7, date(2026, 2, 2), 25000, "kopi contoh")
+    assert first != service.compute_dedup_hash(7, date(2026, 2, 2), -25000, "kopi contoh", 1)
+    rows = [RawTransaction(date(2026, 2, 2), -25000, "Kopi Contoh")] * 2
+    assert len(set(service.dedup_hashes(rows, None))) == 2
+
+
+# --- what gets stored ---------------------------------------------------------------------
+
+
+def test_rows_are_stored_as_signed_rupiah_with_a_type(session: Session, settings: Settings) -> None:
+    account = _account(session)
+    outcome = service.import_path(
+        session, settings, _inbox(settings, "mutasi.csv", SIMPLE_CSV), account_id=account.id
+    )
+    rows = session.scalars(select(Transaction).order_by(Transaction.date)).all()
+    assert [(row.date, row.amount, row.type, row.description) for row in rows] == [
+        (date(2026, 2, 1), 5_000_000, TransactionType.PEMASUKAN, "Gaji Contoh"),
+        (date(2026, 2, 2), -25_000, TransactionType.PENGELUARAN, "Kopi Contoh"),
+        (date(2026, 2, 3), -150_000, TransactionType.PENGELUARAN, "Belanja Contoh"),
+        (date(2026, 2, 4), -5_000, TransactionType.PENGELUARAN, "Parkir Contoh"),
+    ]
+    assert {row.account_id for row in rows} == {account.id}
+    assert {row.import_file_id for row in rows} == {outcome.import_file.id}
+    # Categorization is a later step: nothing is guessed here.
+    assert {row.category_id for row in rows} == {None}
+    assert {row.categorized_by for row in rows} == {None}
+    assert outcome.import_file.account_id == account.id
+    assert outcome.import_file.source_type == "generic_csv"
+
+
+def test_unknown_account_is_refused_before_anything_happens(
+    session: Session, settings: Settings
+) -> None:
+    path = _inbox(settings, "mutasi.csv", SIMPLE_CSV)
+    with pytest.raises(NotFoundError):
+        service.import_path(session, settings, path, account_id=999)
+    assert path.is_file()
+    assert session.scalar(select(func.count()).select_from(ImportFile)) == 0
+
+
+def test_missing_file(session: Session, settings: Settings) -> None:
+    with pytest.raises(NotFoundError):
+        service.import_path(session, settings, settings.inbox_dir / "tidak-ada.csv")
+
+
+# --- file moves ---------------------------------------------------------------------------
+
+
+def test_files_move_to_processed_failed_and_pending(session: Session, settings: Settings) -> None:
+    good = service.import_path(session, settings, _inbox(settings, "baik.csv", SIMPLE_CSV))
+    bad = service.import_path(session, settings, _inbox(settings, "catatan.json", "{}"))
+    waiting = service.import_path(session, settings, _inbox(settings, "ragu.csv", UNSIGNED_CSV))
+
+    assert _names(settings.inbox_dir) == []
+    assert _names(settings.processed_dir) == [good.import_file.stored_name]
+    assert _names(settings.failed_dir) == [bad.import_file.stored_name]
+    assert _names(settings.pending_dir) == [waiting.import_file.stored_name]
+    assert good.import_file.stored_name is not None
+    assert good.import_file.stored_name.endswith("_baik.csv")
+    assert (settings.processed_dir / good.import_file.stored_name).read_text(
+        encoding="utf-8"
+    ) == SIMPLE_CSV
+
+    assert bad.import_file.status == ImportStatus.FAILED
+    assert bad.import_file.error == service.MSG_UNSUPPORTED
+    assert bad.import_file.row_count == 0
+    assert waiting.import_file.status == ImportStatus.PENDING
+
+
+def test_a_repeated_file_leaves_the_inbox_too(session: Session, settings: Settings) -> None:
+    service.import_path(session, settings, _inbox(settings, "mutasi.csv", SIMPLE_CSV))
+    service.import_path(session, settings, _inbox(settings, "salinan.csv", SIMPLE_CSV))
+    assert _names(settings.inbox_dir) == []
+    assert len(_names(settings.processed_dir)) == 1
+
+
+def test_stage_copy_keeps_the_users_own_file(
+    session: Session, settings: Settings, tmp_path: Path
+) -> None:
+    original = write_text(tmp_path / "milik pengguna" / "mutasi.csv", SIMPLE_CSV)
+    staged = service.stage_copy(settings, original)
+    outcome = service.import_path(session, settings, staged, original_name=original.name)
+    assert original.read_text(encoding="utf-8") == SIMPLE_CSV
+    assert not staged.exists()
+    assert outcome.import_file.filename == "mutasi.csv"
+
+
+def test_clean_staging_removes_leftovers_only(settings: Settings) -> None:
+    settings.ensure_data_dirs()
+    leftover = service.staging_path(settings, "x.csv")
+    leftover.write_text("x", encoding="utf-8")
+    kept = write_text(settings.pending_dir / "abc_menunggu.csv", "x")
+    service.clean_staging(settings)
+    assert not leftover.exists()
+    assert kept.exists()
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("mutasi.csv", "mutasi.csv"),
+        ("../../etc/rahasia.csv", "rahasia.csv"),
+        ("C:\\Users\\orang\\mutasi feb.XLSX", "mutasi feb.XLSX"),
+        ("laporan<>:|?*.pdf", "laporan_.pdf"),
+        ("", "berkas"),
+        ("...", "berkas"),
+    ],
+)
+def test_safe_filename(name: str, expected: str) -> None:
+    assert service.safe_filename(name) == expected
+
+
+# --- failures -----------------------------------------------------------------------------
+
+
+def test_a_failed_import_can_be_tried_again(session: Session, settings: Settings) -> None:
+    write_pdf(settings.inbox_dir / "laporan.pdf", PDF_LINES)
+    failed = service.import_path(session, settings, settings.inbox_dir / "laporan.pdf")
+    assert failed.import_file.status == ImportStatus.FAILED
+    assert len(_names(settings.failed_dir)) == 1
+
+    write_pdf(settings.inbox_dir / "laporan.pdf", PDF_LINES)
+    retried = service.import_path(
+        session,
+        settings,
+        settings.inbox_dir / "laporan.pdf",
+        extractor=FakeExtractor(GOOD_EXTRACTOR_ANSWER),
+    )
+    assert retried.duplicate is False
+    assert retried.import_file.id == failed.import_file.id
+    assert retried.import_file.status == ImportStatus.PROCESSED
+    assert retried.import_file.error is None
+    assert _names(settings.failed_dir) == []
+    assert len(_names(settings.processed_dir)) == 1
+
+
+def test_empty_and_unreadable_tables_fail_with_a_message(
+    session: Session, settings: Settings
+) -> None:
+    empty = service.import_path(session, settings, _inbox(settings, "kosong.csv", "\n\n"))
+    assert empty.import_file.status == ImportStatus.FAILED
+    assert empty.import_file.error == service.MSG_EMPTY
+
+    settings.inbox_dir.joinpath("rusak.xlsx").write_bytes(b"not a workbook")
+    broken = service.import_path(session, settings, settings.inbox_dir / "rusak.xlsx")
+    assert broken.import_file.status == ImportStatus.FAILED
+    assert "Excel" in (broken.import_file.error or "")
+    assert broken.import_file.source_type == "generic_xlsx"
+    assert _count(session) == 0
+
+
+def test_unexpected_error_never_leaks_contents(
+    session: Session,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def explode(path: Path) -> None:
+        raise RuntimeError("RAHASIA Kopi Contoh -25000")
+
+    monkeypatch.setattr(service, "read_grid", explode)
+    with caplog.at_level(logging.DEBUG, logger="bububook"):
+        outcome = service.import_path(session, settings, _inbox(settings, "mutasi.csv", SIMPLE_CSV))
+    assert outcome.import_file.status == ImportStatus.FAILED
+    assert outcome.import_file.error == service.MSG_UNEXPECTED.format(kind="RuntimeError")
+    assert "RAHASIA" not in caplog.text
+    assert _names(settings.inbox_dir) == []
+    assert len(_names(settings.failed_dir)) == 1
+    assert _count(session) == 0
+
+
+def test_logs_never_contain_statement_contents(
+    session: Session, settings: Settings, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.DEBUG, logger="bububook"):
+        service.import_path(session, settings, _inbox(settings, "mutasi-rahasia.csv", SIMPLE_CSV))
+        service.import_path(session, settings, _inbox(settings, "ragu.csv", UNSIGNED_CSV))
+        service.import_path(session, settings, _inbox(settings, "catatan.json", "{}"))
+    assert "processed, 4 new, 0 duplicate" in caplog.text
+    for secret in ("Kopi", "Gaji", "Contoh", "25000", "5000000", "mutasi-rahasia"):
+        assert secret not in caplog.text
+
+
+# --- pending mapping ----------------------------------------------------------------------
+
+
+def test_low_confidence_waits_for_the_user(session: Session, settings: Settings) -> None:
+    outcome = service.import_path(session, settings, _inbox(settings, "ragu.csv", UNSIGNED_CSV))
+    record = outcome.import_file
+    assert record.status == ImportStatus.PENDING
+    assert record.row_count == 0
+    assert _count(session) == 0
+    assert record.mapping is not None
+    assert record.mapping["confidence"] < 0.8
+    assert record.mapping["mapping"]["amount_column"] == 2
+
+    preview = service.preview_import(session, settings, record.id)
+    assert preview.columns == ["Tanggal", "Keterangan", "Jumlah"]
+    assert preview.rows[0] == ["01/02/2026", "Kopi Contoh", "25000"]
+    assert preview.mapping is not None
+    assert preview.confidence < 0.8
+
+
+def test_confirming_the_mapping_imports_and_moves_the_file(
+    session: Session, settings: Settings
+) -> None:
+    account = _account(session)
+    record = service.import_path(
+        session, settings, _inbox(settings, "ragu.csv", UNSIGNED_CSV)
+    ).import_file
+    mapping = ColumnMapping(
+        header_row=0, date_column=0, description_column=1, amount_column=2, negate_amount=True
+    )
+    done = service.confirm_mapping(session, settings, record.id, mapping, account_id=account.id)
+    assert done.status == ImportStatus.PROCESSED
+    assert done.row_count == 2
+    assert done.account_id == account.id
+    assert _names(settings.pending_dir) == []
+    assert _names(settings.processed_dir) == [done.stored_name]
+    amounts = session.scalars(select(Transaction.amount).order_by(Transaction.date)).all()
+    assert list(amounts) == [-25_000, -150_000]
+
+    with pytest.raises(ConflictError):
+        service.confirm_mapping(session, settings, record.id, mapping)
+    with pytest.raises(ConflictError):
+        service.preview_import(session, settings, record.id)
+
+
+def test_a_confirmed_mapping_is_remembered_for_the_same_header(
+    session: Session, settings: Settings
+) -> None:
+    account = _account(session)
+    record = service.import_path(
+        session, settings, _inbox(settings, "ragu.csv", UNSIGNED_CSV)
+    ).import_file
+    mapping = ColumnMapping(
+        header_row=0, date_column=0, description_column=1, amount_column=2, negate_amount=True
+    )
+    service.confirm_mapping(session, settings, record.id, mapping, account_id=account.id)
+    assert session.scalar(select(func.count()).select_from(Setting)) == 1
+
+    # Next month's file from the same source: no question, same columns, same account,
+    # and the row that overlaps is not added again.
+    next_file = "Tanggal,Keterangan,Jumlah\n02/02/2026,Belanja Contoh,150000\n09/02/2026,Roti Contoh,10000\n"
+    outcome = service.import_path(session, settings, _inbox(settings, "ragu-2.csv", next_file))
+    assert outcome.import_file.status == ImportStatus.PROCESSED
+    assert outcome.import_file.account_id == account.id
+    assert outcome.import_file.row_count == 1
+    assert outcome.import_file.duplicate_count == 1
+    newest = session.scalars(select(Transaction).order_by(Transaction.id.desc())).first()
+    assert newest is not None
+    assert (newest.amount, newest.account_id) == (-10_000, account.id)
+
+
+def test_remember_can_be_switched_off(session: Session, settings: Settings) -> None:
+    record = service.import_path(
+        session, settings, _inbox(settings, "ragu.csv", UNSIGNED_CSV)
+    ).import_file
+    mapping = ColumnMapping(header_row=0, date_column=0, description_column=1, amount_column=2)
+    service.confirm_mapping(session, settings, record.id, mapping, remember=False)
+    assert session.scalar(select(func.count()).select_from(Setting)) == 0
+    again = service.import_path(
+        session,
+        settings,
+        _inbox(settings, "ragu-2.csv", UNSIGNED_CSV.replace("Kopi", "Teh")),
+    )
+    assert again.import_file.status == ImportStatus.PENDING
+
+
+def test_a_remembered_mapping_that_no_longer_fits_is_not_used(
+    session: Session, settings: Settings
+) -> None:
+    record = service.import_path(
+        session, settings, _inbox(settings, "ragu.csv", UNSIGNED_CSV)
+    ).import_file
+    # The user picks a wrong but workable mapping for this file...
+    mapping = ColumnMapping(header_row=0, date_column=0, description_column=1, amount_column=2)
+    service.confirm_mapping(session, settings, record.id, mapping)
+    # ...and a later file with the same header has text where the amounts were.
+    odd = (
+        "Tanggal,Keterangan,Jumlah\n01/02/2026,Kopi Contoh,dua puluh\n02/02/2026,Teh Contoh,lima\n"
+    )
+    outcome = service.import_path(session, settings, _inbox(settings, "aneh.csv", odd))
+    assert outcome.import_file.status == ImportStatus.PENDING
+    assert _count(session) == 2
+
+
+def test_confirm_mapping_rejects_bad_choices(session: Session, settings: Settings) -> None:
+    record = service.import_path(
+        session, settings, _inbox(settings, "tanpa-kepala.csv", HEADERLESS_CSV)
+    ).import_file
+    assert record.status == ImportStatus.PENDING
+    with pytest.raises(InvalidInputError):
+        service.confirm_mapping(
+            session,
+            settings,
+            record.id,
+            ColumnMapping(date_column=0, description_column=1, amount_column=7),
+        )
+    with pytest.raises(InvalidInputError):
+        # Column 1 holds text: no row gets a date, so nothing would be imported.
+        service.confirm_mapping(
+            session,
+            settings,
+            record.id,
+            ColumnMapping(date_column=1, description_column=0, amount_column=2),
+        )
+    with pytest.raises(NotFoundError):
+        service.confirm_mapping(
+            session,
+            settings,
+            record.id,
+            ColumnMapping(date_column=0, description_column=1, amount_column=2),
+            account_id=12345,
+        )
+    assert session.get_one(ImportFile, record.id).status == ImportStatus.PENDING
+    assert _count(session) == 0
+
+    done = service.confirm_mapping(
+        session,
+        settings,
+        record.id,
+        ColumnMapping(date_column=0, description_column=1, amount_column=2, negate_amount=True),
+    )
+    assert done.row_count == 2
+    # No header, so there is no source to remember the mapping for.
+    assert session.scalar(select(func.count()).select_from(Setting)) == 0
+
+
+def test_pending_file_that_disappeared(session: Session, settings: Settings) -> None:
+    record = service.import_path(
+        session, settings, _inbox(settings, "ragu.csv", UNSIGNED_CSV)
+    ).import_file
+    assert record.stored_name is not None
+    (settings.pending_dir / record.stored_name).unlink()
+    with pytest.raises(NotFoundError):
+        service.preview_import(session, settings, record.id)
+    with pytest.raises(NotFoundError):
+        service.preview_import(session, settings, 4242)
+
+
+def test_same_pending_file_again_keeps_waiting(session: Session, settings: Settings) -> None:
+    first = service.import_path(session, settings, _inbox(settings, "ragu.csv", UNSIGNED_CSV))
+    second = service.import_path(session, settings, _inbox(settings, "ragu.csv", UNSIGNED_CSV))
+    assert second.duplicate is True
+    assert second.import_file.id == first.import_file.id
+    assert _names(settings.inbox_dir) == []
+    assert len(_names(settings.pending_dir)) == 1
+
+
+# --- parser choice ------------------------------------------------------------------------
+
+
+def test_a_plugin_is_asked_before_the_generic_importer(
+    session: Session, settings: Settings
+) -> None:
+    text = "PLUGIN-CONTOH\n" + SIMPLE_CSV
+    outcome = service.import_path(
+        session, settings, _inbox(settings, "khusus.csv", text), plugins=[FakePlugin()]
+    )
+    assert outcome.import_file.source_type == "contoh_plugin"
+    assert outcome.import_file.row_count == 1
+    assert session.scalars(select(Transaction.description)).all() == ["Dari Plugin Contoh"]
+
+    generic = service.import_path(
+        session, settings, _inbox(settings, "umum.csv", SIMPLE_CSV), plugins=[FakePlugin()]
+    )
+    assert generic.import_file.source_type == "generic_csv"
+    assert generic.import_file.row_count == 4
+
+
+def test_no_source_specific_plugin_ships() -> None:
+    # No real sample exists in samples/, so no parser may be invented.
+    from bububook.parsers.registry import load_plugins
+
+    assert load_plugins() == []
+
+
+def test_debit_credit_file_goes_straight_through(session: Session, settings: Settings) -> None:
+    outcome = service.import_path(session, settings, _inbox(settings, "dk.csv", DEBIT_CREDIT_CSV))
+    assert outcome.import_file.status == ImportStatus.PROCESSED
+    assert outcome.import_file.row_count == 3
+    assert session.scalar(select(func.sum(Transaction.amount))) == 5_000_000 - 25_000 - 150_501
+
+
+# --- PDF path -----------------------------------------------------------------------------
+
+
+def test_pdf_without_ai_fails_with_a_clear_message(session: Session, settings: Settings) -> None:
+    write_pdf(settings.inbox_dir / "laporan.pdf", PDF_LINES)
+    outcome = service.import_path(session, settings, settings.inbox_dir / "laporan.pdf")
+    assert outcome.import_file.status == ImportStatus.FAILED
+    assert outcome.import_file.source_type == "pdf_text"
+    assert outcome.import_file.error == service.MSG_PDF_AI_OFF
+    assert _count(session) == 0
+    assert len(_names(settings.failed_dir)) == 1
+
+
+def test_pdf_with_ai_configured_but_no_extractor_yet(session: Session, settings: Settings) -> None:
+    with_ai = settings.model_copy(update={"ai_provider": "ollama"})
+    write_pdf(with_ai.inbox_dir / "laporan.pdf", PDF_LINES)
+    outcome = service.import_path(session, with_ai, with_ai.inbox_dir / "laporan.pdf")
+    assert outcome.import_file.error == service.MSG_PDF_AI_NOT_READY
+
+
+def test_pdf_with_an_extractor_is_imported_and_flagged_for_review(
+    session: Session, settings: Settings
+) -> None:
+    extractor = FakeExtractor(GOOD_EXTRACTOR_ANSWER)
+    write_pdf(settings.inbox_dir / "laporan.pdf", PDF_LINES)
+    outcome = service.import_path(
+        session, settings, settings.inbox_dir / "laporan.pdf", extractor=extractor
+    )
+    assert outcome.import_file.status == ImportStatus.PROCESSED
+    assert outcome.import_file.needs_review is True
+    assert outcome.import_file.row_count == 2
+    # The extractor saw the text, with the long number masked down to its last 4 digits.
+    assert len(extractor.received) == 1
+    assert "Kopi Contoh" in extractor.received[0]
+    assert "1234567890123456" not in extractor.received[0]
+    assert "************3456" in extractor.received[0]
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "maaf, saya tidak bisa",
+        '{"transactions": [{"date": "kemarin", "amount": 1, "description": "x"}]}',
+        '{"transactions": [{"date": "2026-02-01", "amount": "25000", "description": "x"}]}',
+        '{"transactions": [{"date": "2026-02-01", "amount": 1.5, "description": "x"}]}',
+        '{"transactions": [{"date": "2026-02-01", "amount": 1, "description": "x", "akun": "1"}]}',
+        '{"transactions": []}',
+    ],
+)
+def test_pdf_extractor_answers_are_validated(
+    session: Session, settings: Settings, answer: str
+) -> None:
+    write_pdf(settings.inbox_dir / "laporan.pdf", PDF_LINES)
+    outcome = service.import_path(
+        session, settings, settings.inbox_dir / "laporan.pdf", extractor=FakeExtractor(answer)
+    )
+    assert outcome.import_file.status == ImportStatus.FAILED
+    assert outcome.import_file.needs_review is False
+    assert _count(session) == 0
+
+
+def test_pdf_without_text_and_broken_pdf(session: Session, settings: Settings) -> None:
+    write_pdf(settings.inbox_dir / "pindai.pdf", [])
+    scanned = service.import_path(
+        session,
+        settings,
+        settings.inbox_dir / "pindai.pdf",
+        extractor=FakeExtractor(GOOD_EXTRACTOR_ANSWER),
+    )
+    assert scanned.import_file.error == service.MSG_PDF_NO_TEXT
+
+    settings.inbox_dir.joinpath("rusak.pdf").write_bytes(b"%PDF-1.4 not really")
+    broken = service.import_path(session, settings, settings.inbox_dir / "rusak.pdf")
+    assert broken.import_file.status == ImportStatus.FAILED
+    assert "PDF tidak bisa dibuka" in (broken.import_file.error or "")
+
+
+# --- inbox helpers ------------------------------------------------------------------------
+
+
+def test_import_inbox_takes_every_file_but_ignores_temporary_ones(
+    session: Session, settings: Settings
+) -> None:
+    _inbox(settings, "a.csv", SIMPLE_CSV)
+    _inbox(settings, "b.csv", OVERLAP_CSV)
+    _inbox(settings, ".tersembunyi.csv", SIMPLE_CSV)
+    _inbox(settings, "unduhan.csv.crdownload", SIMPLE_CSV)
+    _inbox(settings, "~$terbuka.xlsx", "x")
+    (settings.inbox_dir / "folder").mkdir()
+    outcomes = service.import_inbox(session, settings)
+    assert [outcome.import_file.filename for outcome in outcomes] == ["a.csv", "b.csv"]
+    assert _count(session) == 6
+    assert _names(settings.inbox_dir) == [
+        ".tersembunyi.csv",
+        "folder",
+        "unduhan.csv.crdownload",
+        "~$terbuka.xlsx",
+    ]
+
+
+def test_describe_outcome(session: Session, settings: Settings) -> None:
+    first = service.import_path(session, settings, _inbox(settings, "a.csv", SIMPLE_CSV))
+    assert service.describe_outcome(first) == "a.csv: 4 transaksi baru, 0 duplikat dilewati."
+    again = service.import_path(session, settings, _inbox(settings, "a.csv", SIMPLE_CSV))
+    assert "sudah pernah diimpor" in service.describe_outcome(again)
+    waiting = service.import_path(session, settings, _inbox(settings, "ragu.csv", UNSIGNED_CSV))
+    assert "perlu dikonfirmasi" in service.describe_outcome(waiting)
+    failed = service.import_path(session, settings, _inbox(settings, "x.json", "{}"))
+    assert "gagal" in service.describe_outcome(failed)
+
+
+def test_list_imports_newest_first(session: Session, settings: Settings) -> None:
+    service.import_path(session, settings, _inbox(settings, "a.csv", SIMPLE_CSV))
+    service.import_path(session, settings, _inbox(settings, "b.csv", OVERLAP_CSV))
+    assert [record.filename for record in service.list_imports(session)] == ["b.csv", "a.csv"]

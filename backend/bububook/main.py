@@ -17,7 +17,9 @@ from bububook.core.db import make_engine, make_session_factory, sqlite_url
 from bububook.core.migrations import upgrade_database
 from bububook.core.settings import Settings, get_settings
 from bububook.services.errors import DomainError
+from bububook.services.imports import clean_staging
 from bububook.services.seed import seed_database
+from bububook.services.watcher import InboxWatcher
 
 # Shown when the frontend has not been built yet. UI copy is Bahasa Indonesia.
 FRONTEND_MISSING_HTML = """<!doctype html>
@@ -56,6 +58,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # Open the database, bring it to the latest schema, and seed a fresh one.
         settings.ensure_data_dirs()
         engine = make_engine(sqlite_url(settings.db_path))
+        watcher: InboxWatcher | None = None
         try:
             upgrade_database(engine)
             session_factory = make_session_factory(engine)
@@ -63,8 +66,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 seed_database(session)
             app.state.engine = engine
             app.state.session_factory = session_factory
+            # Reads transactions out of PDF text. Set when an AI provider is wired in.
+            app.state.pdf_extractor = None
+            clean_staging(settings)
+            if settings.watch_inbox:
+                watcher = InboxWatcher(settings, session_factory)
+                watcher.start()
+            app.state.inbox_watcher = watcher
             yield
         finally:
+            if watcher is not None:
+                watcher.stop()
             engine.dispose()
 
     app = FastAPI(
