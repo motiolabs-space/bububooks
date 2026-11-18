@@ -91,6 +91,20 @@ def test_parse_date_month_first_on_request() -> None:
         (25000.0, 25_000),
         (1250.5, 1_251),
         ("0", 0),
+        # `,-` is the Indonesian "and no cents", not a minus sign.
+        ("1.250.000,-", 1_250_000),
+        ("Rp 50.000,-", 50_000),
+        ("Rp 50.000,--", 50_000),
+        ("50.000.-", 50_000),
+        ("-50.000,-", -50_000),
+        ("(50.000,-)", -50_000),
+        ("50.000,- DB", -50_000),
+        ("50.000-", -50_000),
+        # A minus and a debit mark both mean money out; a minus on a credit is a reversal.
+        ("-50.000 DB", -50_000),
+        ("-50.000 CR", -50_000),
+        (".5", 1),
+        (10**13, 10**13),
     ],
 )
 def test_parse_amount_reads_rupiah(cell: Cell, expected: int) -> None:
@@ -99,7 +113,35 @@ def test_parse_amount_reads_rupiah(cell: Cell, expected: int) -> None:
 
 @pytest.mark.parametrize(
     "cell",
-    ["", "  ", "Kopi", "12abc", "03/02/2026", "1.2.3,4,5", None, float("nan"), "Rp", "-", "DB"],
+    [
+        "",
+        "  ",
+        "Kopi",
+        "12abc",
+        "03/02/2026",
+        "1.2.3,4,5",
+        None,
+        float("nan"),
+        "Rp",
+        "-",
+        "DB",
+        # Thousands marks must sit before groups of three digits.
+        "1.2.3",
+        "1.250.00",
+        "1.250.000.00",
+        "1250,000",
+        "1,250.000,00",
+        # A letter glued to the number is not a credit mark.
+        "50k",
+        "50d",
+        # Too large to be an amount (and for a 64-bit column).
+        "9" * 23,
+        10**13 + 1,
+        -(10**14),
+        1e20,
+        # Only Latin digits are read.
+        "١٢٣",
+    ],
 )
 def test_parse_amount_rejects_what_is_not_a_number(cell: Cell) -> None:
     assert parse_amount(cell) is None
@@ -117,6 +159,9 @@ def test_decimal_style_of_a_column_settles_the_short_cells() -> None:
     assert parse_amount("12.500", style="comma") == 12_500
     assert parse_amount("12.500", style="dot") == 13
     assert parse_amount("12,5", style="comma") == 13
+    # A whole amount has no decimals, whatever the style of the column.
+    assert parse_amount("50.000,-", style="dot") == 50_000
+    assert parse_amount("50,000.-", style="comma") == 50_000
 
 
 def test_direction_mark() -> None:
@@ -124,6 +169,8 @@ def test_direction_mark() -> None:
     assert has_direction_mark("25.000CR")
     assert not has_direction_mark("25.000")
     assert not has_direction_mark("DB")
+    assert has_direction_mark("25.000 K")
+    assert not has_direction_mark("25k")
     assert not has_direction_mark(25000)
 
 

@@ -134,22 +134,37 @@ def parse_date(cell: Cell, *, day_first: bool = True) -> date | None:
 
 
 _CURRENCY = re.compile(r"(?i)(?:rp|idr)\.?")
-# A direction mark after the number: `50.000 DB`, `50.000,00CR`.
-_DEBIT_MARK = re.compile(r"(?i)^(.*[\d)])\s*(?:db|dr|d|debit|debet)\.?$")
-_CREDIT_MARK = re.compile(r"(?i)^(.*[\d)])\s*(?:cr|kr|k|c|credit|kredit)\.?$")
-_DIGITS_AND_SEPARATORS = re.compile(r"^[\d.,]+$")
+# A direction mark after the number: `50.000 DB`, `50.000,00CR`. A one-letter mark needs a
+# space before it (`50.000 K`), so that `50k` is not read as fifty rupiah in.
+_DEBIT_MARK = re.compile(r"(?i)^(.*[0-9)\-])(?:\s*(?:db|dr|debit|debet)|\s+d)\.?$")
+_CREDIT_MARK = re.compile(r"(?i)^(.*[0-9)\-])(?:\s*(?:cr|kr|credit|kredit)|\s+[kc])\.?$")
+_DIGITS_AND_SEPARATORS = re.compile(r"^[0-9.,]+$")
+# `Rp 50.000,-`: the Indonesian way to write "and no cents". It is not a minus sign.
+_WHOLE_SUFFIX = re.compile(r"[.,]-+$")
+_DIGITS = re.compile(r"^[0-9]*$")
+_GROUPED_BY_DOT = re.compile(r"^[0-9]{1,3}(?:\.[0-9]{3})+$")
+_GROUPED_BY_COMMA = re.compile(r"^[0-9]{1,3}(?:,[0-9]{3})+$")
+# Larger than any real amount, and well inside a 64-bit column.
+MAX_AMOUNT = 10**13
 
 
 def _to_rupiah(value: Decimal) -> int:
     return int(value.quantize(Decimal(1), rounding=ROUND_HALF_UP))
 
 
-def _plain_number(text: str, style: DecimalStyle | None) -> Decimal | None:
-    """`text` holds only digits, dots, and commas. Decide which mark is the decimal one."""
+def _plain_number(text: str, style: DecimalStyle | None, *, whole: bool = False) -> Decimal | None:
+    """`text` holds only digits, dots, and commas. Decide which mark is the decimal one.
+
+    `whole` says the number has no decimals, so every mark separates thousands. Marks that
+    separate thousands must sit before groups of exactly three digits: `1.2.3` and
+    `1.250.00` are not numbers.
+    """
     if not any(char.isdigit() for char in text):
         return None
     decimal_mark: str | None
-    if style is not None:
+    if whole:
+        decimal_mark = None
+    elif style is not None:
         decimal_mark = "," if style == "comma" else "."
     elif "." in text and "," in text:
         decimal_mark = "." if text.rfind(".") > text.rfind(",") else ","
@@ -162,15 +177,21 @@ def _plain_number(text: str, style: DecimalStyle | None) -> Decimal | None:
             # `1.250` and `1.250.000` are thousands in rupiah; `1250.5` and `1250,50` are not.
             is_thousands = text.count(mark) > 1 or len(tail) == 3
             decimal_mark = None if is_thousands else mark
-    thousands_marks = {".", ","} - {decimal_mark}
-    for mark in thousands_marks:
-        text = text.replace(mark, "")
     if decimal_mark is not None:
         if text.count(decimal_mark) > 1:
             return None
-        text = text.replace(decimal_mark, ".")
+        integer, _, fraction = text.partition(decimal_mark)
+    else:
+        integer, fraction = text, ""
+    if not _DIGITS.match(fraction):
+        return None
+    if not (
+        _DIGITS.match(integer) or _GROUPED_BY_DOT.match(integer) or _GROUPED_BY_COMMA.match(integer)
+    ):
+        return None
+    digits = integer.replace(".", "").replace(",", "")
     try:
-        return Decimal(text)
+        return Decimal(f"{digits or '0'}.{fraction or '0'}")
     except InvalidOperation:
         return None
 
@@ -194,19 +215,25 @@ def has_direction_mark(cell: Cell) -> bool:
     return bool(_DEBIT_MARK.match(text) or _CREDIT_MARK.match(text))
 
 
+def _bounded(rupiah: int) -> int | None:
+    return rupiah if -MAX_AMOUNT <= rupiah <= MAX_AMOUNT else None
+
+
 def parse_amount(cell: Cell, *, style: DecimalStyle | None = None) -> int | None:
     """Read a money cell as signed integer rupiah. Returns None when it is not a number.
 
-    Negative forms: `-50.000`, `50.000-`, `(50.000)`, `50.000 DB`. `CR` marks money in.
+    Negative forms: `-50.000`, `50.000-`, `(50.000)`, `50.000 DB`. `CR` marks money in, but
+    a minus always wins: `-50.000 CR` is a reversal and stays negative. `50.000,-` is a
+    whole amount, not a negative one. Amounts beyond `MAX_AMOUNT` are not accepted.
     """
     if isinstance(cell, bool):
         return None
     if isinstance(cell, int):
-        return cell
+        return _bounded(cell)
     if isinstance(cell, float):
         if cell != cell or cell in (float("inf"), float("-inf")):
             return None
-        return _to_rupiah(Decimal(str(cell)))
+        return _bounded(_to_rupiah(Decimal(str(cell))))
     if not isinstance(cell, str):
         return None
     text = _CURRENCY.sub("", cell.replace("\u00a0", " ")).strip()
@@ -219,8 +246,11 @@ def parse_amount(cell: Cell, *, style: DecimalStyle | None = None) -> int | None
         text = match.group(1).strip()
     if text.startswith("(") and text.endswith(")"):
         text, negative = text[1:-1].strip(), True
+    whole = False
+    if match := _WHOLE_SUFFIX.search(text):
+        text, whole = text[: match.start()].strip(), True
     if text.startswith(("-", "\u2212")):
-        text, negative = text[1:].strip(), not negative
+        text, negative = text[1:].strip(), True
     elif text.endswith("-"):
         text, negative = text[:-1].strip(), True
     elif text.startswith("+"):
@@ -228,8 +258,10 @@ def parse_amount(cell: Cell, *, style: DecimalStyle | None = None) -> int | None
     text = text.replace(" ", "")
     if not _DIGITS_AND_SEPARATORS.match(text):
         return None
-    number = _plain_number(text, style)
+    number = _plain_number(text, style, whole=whole)
     if number is None:
         return None
-    rupiah = _to_rupiah(number)
+    rupiah = _bounded(_to_rupiah(number))
+    if rupiah is None:
+        return None
     return -rupiah if negative else rupiah
