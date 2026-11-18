@@ -1,0 +1,60 @@
+@import "tailwindcss";
+
+/* Design tokens from docs/DESIGN_NOTES.md. */
+@theme {
+  --font-sans: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", "DM Sans", system-ui, sans-serif;
+
+  --color-bg: #f6f7f3;
+  --color-surface: #fffefa;
+  --color-paper: #ffffff;
+  --color-ink: #20372e;
+  --color-dark: #173a2d;
+  --color-green: #2f7455;
+  --color-mint: #d8eee1;
+  --color-sage: #eaf2e9;
+  --color-gold: #e7b54e;
+  --color-yellow: #fff0c5;
+  --color-coral: #da7b70;
+  --color-rose: #fff0ec;
+  --color-blue: #e5f1f7;
+  --color-line: #e5eae3;
+  --color-muted: #758179;
+  --color-primary: #246a49;
+  --color-primary-hover: #174e35;
+  --color-positive: #288356;
+  --color-negative: #ce766c;
+  --color-eyebrow: #6d977c;
+
+  /* Pos Dana colors (3 Warna Uang). */
+  --color-fund-merah: #da7b70;
+  --color-fund-biru: #79afc4;
+  --color-fund-hijau: #4b9f70;
+  --color-fund-emas: #e7b54e;
+
+  --radius-card: 20px;
+  --radius-hero: 23px;
+  --radius-bubble: 16px;
+  --radius-button: 12px;
+  --radius-input: 11px;
+
+  --shadow-card: 0 15px 42px rgba(28, 63, 46, 0.065);
+}
+
+@layer base {
+  html {
+    font-size: 13px;
+    line-height: 1.6;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--color-bg);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-gold);
+    outline-offset: 2px;
+  }
+}
