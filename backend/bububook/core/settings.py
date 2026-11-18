@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # backend/bububook/core/settings.py -> the repo root is three levels above the package.
@@ -18,13 +18,13 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(
         env_prefix="BUBU_",
-        env_file=".env",
+        env_file=REPO_ROOT / ".env",
         env_file_encoding="utf-8",
         extra="ignore",
         populate_by_name=True,
     )
 
-    data_dir: Path = Path("./data")
+    data_dir: Path = REPO_ROOT / "data"
     host: str = "127.0.0.1"
     port: int = Field(default=8787, ge=1, le=65535)
     tips_base_url: str = ""
@@ -37,6 +37,16 @@ class Settings(BaseSettings):
     ollama_base_url: str = Field(
         default="http://localhost:11434", validation_alias="OLLAMA_BASE_URL"
     )
+
+    @field_validator("data_dir", "frontend_dist")
+    @classmethod
+    def _anchor_to_repo_root(cls, value: Path) -> Path:
+        """A relative path means "inside the project", whatever the working directory is.
+
+        Otherwise `bububook start` from another folder would silently open a second,
+        empty database there.
+        """
+        return value if value.is_absolute() else REPO_ROOT / value
 
     @property
     def db_path(self) -> Path:

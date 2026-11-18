@@ -34,6 +34,7 @@ def start(
     bind_host = host or settings.host
     bind_port = port or settings.port
     typer.echo(f"BubuBook berjalan di http://localhost:{bind_port}")
+    typer.echo(f"Folder data: {settings.data_dir.resolve()}")
     uvicorn.run(
         "bububook.main:create_app",
         factory=True,
@@ -53,6 +54,7 @@ def doctor() -> None:
         (python_ok, f"Python {sys.version_info.major}.{sys.version_info.minor} (minimal 3.12)"),
         (True, f"BubuBook versi {__version__}"),
         (True, f"Folder data: {settings.data_dir.resolve()}"),
+        (True, f"Basis data: {'sudah ada' if settings.db_path.is_file() else 'dibuat saat mulai'}"),
         (True, f"Port: {settings.port}"),
         (True, f"Penyedia AI: {settings.ai_provider}"),
         (frontend_ok, "Tampilan sudah dibangun (frontend/dist)"),

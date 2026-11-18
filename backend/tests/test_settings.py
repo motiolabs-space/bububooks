@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from bububook.core.settings import Settings
+from bububook.core.settings import REPO_ROOT, Settings
 
 ENV_NAMES = (
     "BUBU_PORT",
@@ -24,7 +24,19 @@ def test_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.ai_provider == "none"
     assert settings.ai_model == ""
     assert settings.tips_base_url == ""
-    assert settings.db_path == Path("data") / "bububook.db"
+    assert settings.db_path == REPO_ROOT / "data" / "bububook.db"
+
+
+def test_relative_paths_do_not_depend_on_the_working_directory(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("BUBU_DATA_DIR", "./data")
+    monkeypatch.setenv("BUBU_FRONTEND_DIST", "frontend/dist")
+    settings = Settings(_env_file=None)
+    assert settings.data_dir == REPO_ROOT / "data"
+    assert settings.frontend_dist == REPO_ROOT / "frontend" / "dist"
+    assert Settings(_env_file=None).data_dir.is_absolute()
 
 
 def test_reads_environment(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
