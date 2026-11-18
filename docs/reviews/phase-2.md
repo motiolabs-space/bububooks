@@ -244,3 +244,22 @@ Fix: add the tests listed in each finding.
   Fix: skip `negate_amount` for rows whose sign came from the direction column.
 
 VERDICT: FIX
+
+## Fixes applied
+
+Verified with `bash scripts/verify.sh` (exit 0). Each new test was checked to fail on the
+code before the fix.
+
+| Finding | Status | What was done, or why not |
+|---|---|---|
+| H1 | FIXED | `parse_amount` strips a trailing `,-` / `.-` (also `,--`) as "no decimals" before the sign checks; `50.000-` stays negative. Unit cases plus a pipeline test that a column of `,-` amounts waits for confirmation and is stored as income. |
+| H2 | FIXED | A reused remembered mapping takes the header row found in the current file before `mapping_fits` and `parse_grid`. Test with 0, 1, 3, and 6 preamble lines against a mapping remembered from 3. |
+| M1 | FIXED | The skipped-row count is stored in the `mapping` JSON (`skipped_rows`, no migration), returned as `skipped_count` in `ImportRead`, and printed by `describe_outcome`. `needs_review` is not set: total and note rows are normal. |
+| M2 | FIXED | The failure handler rolls back before touching the record; the source type is kept in a local variable. Test with a plugin whose row overflows at flush: status `failed`, file in `failed/`, session usable, retry works. |
+| M3 | FIXED | A leading minus sets negative instead of toggling. `-50.000 DB` and `-50.000 CR` are both negative (tested). |
+| M4 | DEFERRED (documented) | The PRD/spec conflict is recorded in `docs/ASSUMPTIONS.md` as an open question for the owner, with the rule Phase 3 must follow until answered. No code change: nothing is sent today, masking grouped digits would also mask dates and amounts on the same line (an existing test guards `2026-02-02 jumlah 1250000`), and choosing which lines to send belongs to the extractor design in Phase 3. |
+| M5 | FIXED | Thousands marks need groups of three digits (`1.2.3`, `1.250.00`, `1.250.000.00` rejected); amounts beyond 10^13 rejected for text, int, and float cells (covers L9); one-letter marks need a space before them (`50k` rejected, `25.000 K` kept); `[0-9]` instead of `\d`. |
+| M6 | PARTLY FIXED | `import_path` checks the file size for every entry point and files an oversized file under `failed/` with a Bahasa Indonesia message (tested). DEFERRED: rejecting an upload by `Content-Length` before the framework spools it (needs middleware, the form is parsed before dependencies run) and a read-only, row-limited XLSX reader (changes how cells are read; not small). Both matter once the app is exposed on a VPS (Phase 7). |
+| M7 | FIXED | Tests added for H1, H2, M1, M2, M3, M5, M6, `0,00` and `-` fillers in a debit/credit pair, and a failed move followed by the next run. An upload name with path parts was already covered by `test_upload_of_an_unsupported_file_is_recorded_as_failed`. |
+| L1 to L8, L10 to L12 | DEFERRED | LOW findings are out of scope for this pass. |
+| L9 | FIXED | Side effect of the bound added for M5. |
