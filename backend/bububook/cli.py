@@ -1,4 +1,4 @@
-"""Command line interface: `bububook start`, `bububook import`, `bububook doctor`."""
+"""Command line interface: `bububook start`, `import`, `categorize`, and `doctor`."""
 
 import sys
 from pathlib import Path

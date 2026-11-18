@@ -372,6 +372,7 @@ def test_mask_description_is_bounded() -> None:
         ("Setor 1.250.000.000,00", "Setor 1.250.000.000,00"),
         ("Setor 1,250,000,000.00", "Setor 1,250,000,000.00"),
         ("2026-02-02 jumlah 1250000", "2026-02-02 jumlah 1250000"),
+        ("Rek 12345678 kode 1234567", "Rek ****5678 kode 1234567"),
     ],
 )
 def test_mask_statement_line_keeps_dates_and_amounts(text: str, expected: str) -> None:

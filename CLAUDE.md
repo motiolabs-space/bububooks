@@ -32,6 +32,7 @@ python -m venv .venv && .venv/Scripts/python -m pip install uv   # once
 .venv/Scripts/mypy                     # type check
 .venv/Scripts/bububook start           # serve API + built frontend on :8787
 .venv/Scripts/bububook import [PATH]   # import a file or folder; no PATH: data/inbox
+.venv/Scripts/bububook categorize [--all] [--no-ai]   # categorize existing transactions
 .venv/Scripts/bububook doctor          # environment check
 .venv/Scripts/alembic upgrade head     # migrate by hand (the app also does it on start)
 .venv/Scripts/alembic revision --autogenerate -m "describe the change"   # new migration
@@ -68,6 +69,20 @@ bash scripts/verify.sh                 # everything; must pass before a phase is
   the import id, status, and counts only: no file names, no descriptions, no exception
   text. Parser errors shown to the user are `ParseError` with a Bahasa Indonesia message.
 - Every transaction needs a `dedup_hash` from `services/imports.compute_dedup_hash`.
+- Categorization lives in `services/categorize.py`: user rules (`rules` table), built-in
+  keywords (`services/keyword_rules.py`, generic Indonesian words only), AI in batches of
+  at most 50, then the fallback category. `categorized_by` empty means "nothing matched
+  yet" and the row is retried by the next run; `user` rows are never changed. A category
+  must fit the direction of the money (`ai.base.kind_fits`).
+- AI providers live in `backend/bububook/ai/` and subclass `JsonChatProvider`
+  (`complete(system, user) -> str`); `build_provider(settings)` picks one and raises
+  `AIConfigError` when the settings cannot work. Never hard-code a model name: it comes
+  from `BUBU_AI_MODEL`. All data sent out is shaped in `ai/base.py` and masked by
+  `ai/privacy.py`; a PDF is sent only as `parsers.pdf_text.candidate_lines`. Provider
+  errors are `AIError` with a Bahasa Indonesia message and no provider text in it.
+- AI tests use mocked HTTP only (`httpx2.MockTransport`, or `FakeExtractor` from
+  `tests/import_fixtures.py`). `conftest.py` blocks every connection that leaves this
+  machine. The suite must pass with `BUBU_AI_PROVIDER=none`.
 - Never invent channel URLs or handles, and never write content under Coach Ferra
   Trisiana's name.
 - No LICENSE file until `docs/DECISIONS.md` names one.

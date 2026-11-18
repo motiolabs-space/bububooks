@@ -13,12 +13,12 @@ from collections.abc import Callable
 _NUMBER_IN_DESCRIPTION = re.compile(r"\d(?:[ .\-/]?\d){7,}")
 
 # In a statement line the date and the amounts must stay readable, so only these go:
-# a card number in groups of four, ten digits or more in a row, and a number written in
+# a card number in groups of four, eight digits or more in a row, and a number written in
 # groups with "." or "-" that has ten digits or more and is not a thousands-grouped amount.
 _NUMBER_IN_LINE = re.compile(
     r"\b\d{4}[ -]\d{4}[ -]\d{4}[ -]\d{4}\b"
     r"|(?<![\d.,-])\d+(?:[.-]\d+)+(?![\d])"
-    r"|\d{10,}"
+    r"|\d{8,}"
 )
 _GROUPED_AMOUNT = re.compile(r"\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?")
 _DIGIT_GROUPS = re.compile(r"\d+(?:[.-]\d+)+")
