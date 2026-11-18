@@ -373,7 +373,11 @@ def test_a_confirmed_mapping_is_remembered_for_the_same_header(
 
     # Next month's file from the same source: no question, same columns, same account,
     # and the row that overlaps is not added again.
-    next_file = "Tanggal,Keterangan,Jumlah\n02/02/2026,Belanja Contoh,150000\n09/02/2026,Roti Contoh,10000\n"
+    next_file = (
+        "Tanggal,Keterangan,Jumlah\n"
+        "02/02/2026,Belanja Contoh,150000\n"
+        "09/02/2026,Roti Contoh,10000\n"
+    )
     outcome = service.import_path(session, settings, _inbox(settings, "ragu-2.csv", next_file))
     assert outcome.import_file.status == ImportStatus.PROCESSED
     assert outcome.import_file.account_id == account.id

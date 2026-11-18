@@ -263,4 +263,4 @@ def test_preview_names_columns_and_shows_a_few_rows(tmp_path: Path) -> None:
 )
 def test_mapping_validation(fields: dict[str, int]) -> None:
     with pytest.raises(ValidationError):
-        ColumnMapping(**fields)  # type: ignore[arg-type]
+        ColumnMapping(**fields)

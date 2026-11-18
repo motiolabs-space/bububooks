@@ -1,0 +1,146 @@
+"""Inbox watcher. Every wait has a short deadline, and every watcher is stopped."""
+
+import threading
+import time
+from collections.abc import Callable, Iterator
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import Engine, func, select
+from sqlalchemy.orm import Session, sessionmaker
+
+from bububook.core.db import make_session_factory
+from bububook.core.settings import Settings
+from bububook.main import create_app
+from bububook.models import ImportFile, Transaction
+from bububook.models.enums import ImportStatus
+from bububook.services.watcher import InboxWatcher
+from tests.import_fixtures import OVERLAP_CSV, SIMPLE_CSV, write_text
+
+DEADLINE_SECONDS = 15.0
+
+
+def _wait_for(condition: Callable[[], bool], seconds: float = DEADLINE_SECONDS) -> bool:
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if condition():
+            return True
+        time.sleep(0.05)
+    return condition()
+
+
+@pytest.fixture
+def factory(engine: Engine) -> sessionmaker[Session]:
+    return make_session_factory(engine)
+
+
+@pytest.fixture
+def watcher(settings: Settings, factory: sessionmaker[Session]) -> Iterator[InboxWatcher]:
+    settings.ensure_data_dirs()
+    inbox_watcher = InboxWatcher(settings, factory, settle_seconds=0.05)
+    yield inbox_watcher
+    inbox_watcher.stop(timeout=5)
+    assert not inbox_watcher.running
+
+
+def _transactions(factory: sessionmaker[Session]) -> int:
+    with factory() as session:
+        return session.scalar(select(func.count()).select_from(Transaction)) or 0
+
+
+def _imports(factory: sessionmaker[Session]) -> int:
+    with factory() as session:
+        return session.scalar(select(func.count()).select_from(ImportFile)) or 0
+
+
+def _inbox_is_empty(settings: Settings) -> bool:
+    return not any(settings.inbox_dir.iterdir())
+
+
+def test_files_already_in_the_inbox_are_imported_on_start(
+    watcher: InboxWatcher, settings: Settings, factory: sessionmaker[Session]
+) -> None:
+    write_text(settings.inbox_dir / "a.csv", SIMPLE_CSV)
+    watcher.start()
+    assert _wait_for(lambda: _transactions(factory) == 4 and _inbox_is_empty(settings))
+    assert len(list(settings.processed_dir.iterdir())) == 1
+
+
+def test_a_file_dropped_while_running_is_imported_and_dropping_it_again_adds_nothing(
+    watcher: InboxWatcher, settings: Settings, factory: sessionmaker[Session]
+) -> None:
+    watcher.start()
+    assert watcher.running
+    write_text(settings.inbox_dir / "a.csv", SIMPLE_CSV)
+    assert _wait_for(lambda: _transactions(factory) == 4 and _inbox_is_empty(settings))
+
+    write_text(settings.inbox_dir / "a-lagi.csv", SIMPLE_CSV)
+    assert _wait_for(lambda: _inbox_is_empty(settings))
+    write_text(settings.inbox_dir / "b.csv", OVERLAP_CSV)
+    assert _wait_for(lambda: _transactions(factory) == 6 and _inbox_is_empty(settings))
+    assert _imports(factory) == 2
+
+
+def test_temporary_files_are_left_alone(
+    watcher: InboxWatcher, settings: Settings, factory: sessionmaker[Session]
+) -> None:
+    write_text(settings.inbox_dir / "unduhan.csv.part", SIMPLE_CSV)
+    write_text(settings.inbox_dir / ".tersembunyi.csv", SIMPLE_CSV)
+    watcher.start()
+    write_text(settings.inbox_dir / "a.csv", SIMPLE_CSV)
+    assert _wait_for(lambda: _transactions(factory) == 4)
+    assert sorted(path.name for path in settings.inbox_dir.iterdir()) == [
+        ".tersembunyi.csv",
+        "unduhan.csv.part",
+    ]
+    assert _imports(factory) == 1
+
+
+def test_a_bad_file_does_not_stop_the_watcher(
+    watcher: InboxWatcher, settings: Settings, factory: sessionmaker[Session]
+) -> None:
+    watcher.start()
+    write_text(settings.inbox_dir / "catatan.json", "{}")
+    assert _wait_for(lambda: len(list(settings.failed_dir.iterdir())) == 1)
+    write_text(settings.inbox_dir / "a.csv", SIMPLE_CSV)
+    assert _wait_for(lambda: _transactions(factory) == 4)
+    with factory() as session:
+        statuses = session.scalars(select(ImportFile.status).order_by(ImportFile.id)).all()
+    assert list(statuses) == [ImportStatus.FAILED, ImportStatus.PROCESSED]
+
+
+def test_process_ignores_a_file_that_is_gone(watcher: InboxWatcher, settings: Settings) -> None:
+    watcher.process(settings.inbox_dir / "tidak-ada.csv")
+
+
+def test_start_twice_and_stop_twice_are_safe(watcher: InboxWatcher) -> None:
+    before = threading.active_count()
+    watcher.start()
+    watcher.start()
+    assert watcher.running
+    watcher.stop(timeout=5)
+    watcher.stop(timeout=5)
+    assert not watcher.running
+    assert _wait_for(lambda: threading.active_count() <= before, seconds=5)
+
+
+def test_the_app_runs_the_watcher_and_stops_it_on_shutdown(tmp_path: Path) -> None:
+    settings = Settings(
+        _env_file=None,
+        data_dir=tmp_path / "data",
+        frontend_dist=tmp_path / "dist",
+        watch_inbox=True,
+    )
+    with TestClient(create_app(settings)) as client:
+        inbox_watcher = client.app.state.inbox_watcher  # type: ignore[attr-defined]
+        assert inbox_watcher.running
+        write_text(settings.inbox_dir / "a.csv", SIMPLE_CSV)
+        assert _wait_for(
+            lambda: [item["row_count"] for item in client.get("/api/imports").json()] == [4]
+        )
+    assert not inbox_watcher.running
+
+
+def test_the_watcher_can_be_switched_off(client: TestClient) -> None:
+    assert client.app.state.inbox_watcher is None  # type: ignore[attr-defined]

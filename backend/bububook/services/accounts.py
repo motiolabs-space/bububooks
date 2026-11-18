@@ -2,10 +2,10 @@
 
 from collections.abc import Sequence
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from bububook.models import Account, Transaction
+from bububook.models import Account, ImportFile, Transaction
 from bububook.schemas.accounts import AccountCreate, AccountUpdate
 from bububook.services.errors import ConflictError, NotFoundError
 
@@ -43,5 +43,10 @@ def delete_account(session: Session, account_id: int) -> None:
     )
     if used:
         raise ConflictError("Akun ini masih punya transaksi, jadi belum bisa dihapus.")
+    # Import history that added nothing for this account (all duplicates, or still
+    # waiting) only loses its link; the history itself stays.
+    session.execute(
+        update(ImportFile).where(ImportFile.account_id == account_id).values(account_id=None)
+    )
     session.delete(account)
     session.commit()

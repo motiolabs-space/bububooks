@@ -6,6 +6,7 @@ from typer.testing import CliRunner
 
 from bububook.cli import app
 from bububook.core.settings import get_settings
+from tests.import_fixtures import OVERLAP_CSV, SIMPLE_CSV, write_text
 
 runner = CliRunner()
 
@@ -28,6 +29,7 @@ def test_help_lists_commands() -> None:
     assert result.exit_code == 0
     assert "start" in result.output
     assert "doctor" in result.output
+    assert "import" in result.output
 
 
 def test_doctor_reports_missing_frontend() -> None:
@@ -56,3 +58,65 @@ def test_start_runs_uvicorn_with_settings(monkeypatch: pytest.MonkeyPatch, tmp_p
         }
     ]
     assert (tmp_path / "data" / "inbox").is_dir()
+
+
+def _transaction_count(tmp_path: Path) -> int:
+    from sqlalchemy import func, select
+
+    from bububook.core.db import make_engine, make_session_factory, sqlite_url
+    from bububook.models import Transaction
+
+    engine = make_engine(sqlite_url(tmp_path / "data" / "bububook.db"))
+    try:
+        with make_session_factory(engine)() as session:
+            return session.scalar(select(func.count()).select_from(Transaction)) or 0
+    finally:
+        engine.dispose()
+
+
+def test_import_a_file_twice_adds_rows_once_and_keeps_the_original(tmp_path: Path) -> None:
+    source = write_text(tmp_path / "unduhan" / "mutasi.csv", SIMPLE_CSV)
+    first = runner.invoke(app, ["import", str(source)])
+    assert first.exit_code == 0, first.output
+    assert "[OK] mutasi.csv: 4 transaksi baru, 0 duplikat dilewati." in first.output
+    second = runner.invoke(app, ["import", str(source)])
+    assert second.exit_code == 0, second.output
+    assert "sudah pernah diimpor" in second.output
+    assert _transaction_count(tmp_path) == 4
+    # The user's own file is never moved; the copy went to processed/.
+    assert source.read_text(encoding="utf-8") == SIMPLE_CSV
+    assert len(list((tmp_path / "data" / "processed").iterdir())) == 1
+    assert list((tmp_path / "data" / "pending").iterdir()) == []
+
+
+def test_import_without_a_path_takes_the_inbox(tmp_path: Path) -> None:
+    write_text(tmp_path / "data" / "inbox" / "a.csv", SIMPLE_CSV)
+    write_text(tmp_path / "data" / "inbox" / "b.csv", OVERLAP_CSV)
+    result = runner.invoke(app, ["import"])
+    assert result.exit_code == 0, result.output
+    assert "a.csv: 4 transaksi baru" in result.output
+    assert "b.csv: 2 transaksi baru, 2 duplikat dilewati." in result.output
+    assert list((tmp_path / "data" / "inbox").iterdir()) == []
+    assert "Tidak ada berkas" in runner.invoke(app, ["import"]).output
+
+
+def test_import_a_folder_reports_failures_with_exit_code_1(tmp_path: Path) -> None:
+    folder = tmp_path / "unduhan"
+    write_text(folder / "a.csv", SIMPLE_CSV)
+    write_text(folder / "catatan.json", "{}")
+    result = runner.invoke(app, ["import", str(folder)])
+    assert result.exit_code == 1
+    assert "[OK] a.csv" in result.output
+    assert "[!!] catatan.json: gagal." in result.output
+    assert sorted(path.name for path in folder.iterdir()) == ["a.csv", "catatan.json"]
+
+
+def test_import_missing_path_and_unknown_account(tmp_path: Path) -> None:
+    missing = runner.invoke(app, ["import", str(tmp_path / "tidak-ada.csv")])
+    assert missing.exit_code == 1
+    assert "tidak ditemukan" in missing.output
+    source = write_text(tmp_path / "mutasi.csv", SIMPLE_CSV)
+    unknown = runner.invoke(app, ["import", str(source), "--account", "99"])
+    assert unknown.exit_code == 1
+    assert "Akun tidak ditemukan." in unknown.output
+    assert list((tmp_path / "data" / "pending").iterdir()) == []
