@@ -1,0 +1,1 @@
+"""BubuBook models package."""
