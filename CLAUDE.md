@@ -14,6 +14,8 @@ model, phases), `docs/DECISIONS.md`, `docs/KICKOFF.md`, `docs/ASSUMPTIONS.md`, a
 - `frontend/src/`: `pages/`, `components/`, `mascot/`, `api/`, `i18n/id.ts`
 - `content/links.json`: Tips Keuangan channel shortcuts
 - `data/`, `samples/`: gitignored user data. Never read, print, or commit them.
+  `data/` holds `bububook.db`, `inbox/` (watched), `pending/` (uploads being read and
+  files waiting for a column mapping), `processed/`, `failed/`.
 - `scripts/verify.sh`: every lint and test command; keep it current.
 - `pyproject.toml` and `uv.lock` are at the repo root; the venv is `.venv/`.
 
@@ -29,6 +31,7 @@ python -m venv .venv && .venv/Scripts/python -m pip install uv   # once
 .venv/Scripts/ruff check . && .venv/Scripts/ruff format .        # lint, format
 .venv/Scripts/mypy                     # type check
 .venv/Scripts/bububook start           # serve API + built frontend on :8787
+.venv/Scripts/bububook import [PATH]   # import a file or folder; no PATH: data/inbox
 .venv/Scripts/bububook doctor          # environment check
 .venv/Scripts/alembic upgrade head     # migrate by hand (the app also does it on start)
 .venv/Scripts/alembic revision --autogenerate -m "describe the change"   # new migration
@@ -57,6 +60,14 @@ bash scripts/verify.sh                 # everything; must pass before a phase is
 - Never log raw statement contents. Only date, amount, and description go to an AI
   provider, with account numbers masked. The app must work with `BUBU_AI_PROVIDER=none`.
 - Never invent statement formats: source-specific parsers need a real file in `samples/`.
+  A plugin is a module in `backend/bububook/parsers/plugins/` with a `PARSERS` list of
+  `StatementParser` objects (`parsers/base.py`); plugins are asked before the generic
+  importers. None ships yet.
+- Imports go through `services/imports.py` (`import_path`), one at a time. It owns the
+  file it is given and moves it, so pass an inbox file or a `stage_copy`. Log lines carry
+  the import id, status, and counts only: no file names, no descriptions, no exception
+  text. Parser errors shown to the user are `ParseError` with a Bahasa Indonesia message.
+- Every transaction needs a `dedup_hash` from `services/imports.compute_dedup_hash`.
 - Never invent channel URLs or handles, and never write content under Coach Ferra
   Trisiana's name.
 - No LICENSE file until `docs/DECISIONS.md` names one.
