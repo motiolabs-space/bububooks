@@ -32,3 +32,13 @@ One line per assumption. Append new ones at the end.
 - Phase 0: frontend uses Tailwind CSS v4 (CSS-first `@theme` tokens, no `tailwind.config.js`) and bundles Plus Jakarta Sans through `@fontsource-variable/plus-jakarta-sans`.
 - Phase 0: the CI workflow runs `scripts/verify.sh` on Python 3.12 and Node 22; it has not been executed, because nothing is pushed.
 - Phase 0: `mascots/bubu/` is not created yet; the mascot pack is built in Phase 5.
+- Phase 1: the app runs the Alembic migrations and the seed on every start (both idempotent); `alembic upgrade head` from the repo root does the same migration by hand.
+- Phase 1: the seeded 3 Warna Uang strategy has `effective_from` 2000-01-01 so that it also covers old imported transactions.
+- Phase 1: seeding happens once per database; a flag row in `settings` (`seed.strategy`, `seed.categories`) stops deleted or renamed seed rows from coming back.
+- Phase 1: default categories (names, icons, and their Pos Dana) are the builder's own generic list mapped by the fund purposes in PRD F2; none of it is attributed to Coach Ferra Trisiana.
+- Phase 1: columns added beyond build spec section 6: `allocation_strategies.is_modified` (spec 7.3), `rules.is_regex` (spec says "substring or regex"); `transactions.account_id` is nullable for manual records without an account.
+- Phase 1: enum columns are plain strings (no native database enum) and timestamps are stored in UTC, so SQLite and PostgreSQL behave the same.
+- Phase 1: accounts and categories also get `GET /{id}`, `PATCH /{id}`, and `DELETE /{id}` (the phase says CRUD; build spec 8 lists only GET and POST). Deleting a row that is still in use returns 409.
+- Phase 1: an account number sent to the API is masked before it is stored (all digits but the last 4 become `*`); account currency is fixed to IDR.
+- Phase 1: an expense category must map to a fund key of the active strategy; a subcategory inherits the fund, icon, and color of its parent when not given. Sibling names are unique, ignoring case.
+- Phase 1: review findings M1 and M2 of phase 0 were fixed here because the code was being changed anyway: `/api/docs` is off (schema stays at `/api/openapi.json`), and a relative `BUBU_DATA_DIR` or `.env` is resolved against the repo root.

@@ -30,6 +30,8 @@ python -m venv .venv && .venv/Scripts/python -m pip install uv   # once
 .venv/Scripts/mypy                     # type check
 .venv/Scripts/bububook start           # serve API + built frontend on :8787
 .venv/Scripts/bububook doctor          # environment check
+.venv/Scripts/alembic upgrade head     # migrate by hand (the app also does it on start)
+.venv/Scripts/alembic revision --autogenerate -m "describe the change"   # new migration
 
 cd frontend
 npm install
@@ -47,6 +49,11 @@ bash scripts/verify.sh                 # everything; must pass before a phase is
 - Conventional commits (`feat:`, `fix:`, `docs:`, `chore:`, `test:`).
 - Money is integer rupiah, displayed as `Rp1.250.000`. Percentages are basis points.
 - SQLAlchemy features that work on both SQLite and PostgreSQL only. No raw SQLite SQL.
+- Models live in `backend/bububook/models/tables.py`; every schema change needs an Alembic
+  migration (`backend/tests/test_migrations.py` fails on drift). Enums are stored as strings.
+- Services raise `services/errors.py` errors with a Bahasa Indonesia message; `main.py` turns
+  them into `{"detail": ...}` responses. Routers stay thin.
+- A relative `BUBU_DATA_DIR` is resolved against the repo root, not the working directory.
 - Never log raw statement contents. Only date, amount, and description go to an AI
   provider, with account numbers masked. The app must work with `BUBU_AI_PROVIDER=none`.
 - Never invent statement formats: source-specific parsers need a real file in `samples/`.
