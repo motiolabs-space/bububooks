@@ -1,0 +1,60 @@
+# BubuBook: conventions and commands
+
+Local-first personal finance app. FastAPI backend, React frontend, one process in
+production. Read `docs/PRD.md` (behavior), `docs/BUBUBOOK_BUILD.md` (stack, data
+model, phases), `docs/DECISIONS.md`, `docs/KICKOFF.md`, `docs/ASSUMPTIONS.md`, and
+`docs/DESIGN_NOTES.md` (visuals) before working. The PRD wins on behavior.
+
+## Layout
+
+- `backend/bububook/`: `api/` routers, `core/` settings and logging, `models/`,
+  `schemas/`, `services/`, `parsers/`, `ai/`, `cli.py`, `main.py` (app factory)
+- `backend/tests/`: pytest
+- `backend/alembic/`: migrations (from Phase 1)
+- `frontend/src/`: `pages/`, `components/`, `mascot/`, `api/`, `i18n/id.ts`
+- `content/links.json`: Tips Keuangan channel shortcuts
+- `data/`, `samples/`: gitignored user data. Never read, print, or commit them.
+- `scripts/verify.sh`: every lint and test command; keep it current.
+- `pyproject.toml` and `uv.lock` are at the repo root; the venv is `.venv/`.
+
+## Commands
+
+Tools run from the project venv (`.venv/Scripts/` on Windows, `.venv/bin/` elsewhere).
+Nothing is installed globally.
+
+```bash
+python -m venv .venv && .venv/Scripts/python -m pip install uv   # once
+.venv/Scripts/uv sync                  # install backend dependencies
+.venv/Scripts/uv run pytest            # backend tests
+.venv/Scripts/ruff check . && .venv/Scripts/ruff format .        # lint, format
+.venv/Scripts/mypy                     # type check
+.venv/Scripts/bububook start           # serve API + built frontend on :8787
+.venv/Scripts/bububook doctor          # environment check
+
+cd frontend
+npm install
+npm run dev          # Vite dev server, proxies /api to :8787
+npm run build        # output in frontend/dist, served by FastAPI
+npm run lint && npm run format:check && npm run typecheck && npm test
+
+bash scripts/verify.sh                 # everything; must pass before a phase is done
+```
+
+## Conventions
+
+- UI copy in Bahasa Indonesia; all frontend strings live in `frontend/src/i18n/id.ts`.
+  Code, comments, commits, and contributor docs in English.
+- Conventional commits (`feat:`, `fix:`, `docs:`, `chore:`, `test:`).
+- Money is integer rupiah, displayed as `Rp1.250.000`. Percentages are basis points.
+- SQLAlchemy features that work on both SQLite and PostgreSQL only. No raw SQLite SQL.
+- Never log raw statement contents. Only date, amount, and description go to an AI
+  provider, with account numbers masked. The app must work with `BUBU_AI_PROVIDER=none`.
+- Never invent statement formats: source-specific parsers need a real file in `samples/`.
+- Never invent channel URLs or handles, and never write content under Coach Ferra
+  Trisiana's name.
+- No LICENSE file until `docs/DECISIONS.md` names one.
+- Tests live next to the work: pytest in `backend/tests/`, Vitest as `*.test.tsx`.
+  Tests use synthetic fixtures and `tmp_path`, never `data/` or `samples/`.
+- New dependency: add it to `pyproject.toml` or `frontend/package.json`, sync, and
+  commit the lock file. Log workarounds in `docs/ASSUMPTIONS.md` (append one line).
+- Do not run anything inside `docs/design-reference/`.
