@@ -6,7 +6,7 @@ import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.config import main as alembic_main
 from alembic.migration import MigrationContext
-from sqlalchemy import Engine, inspect
+from sqlalchemy import Engine, inspect, text
 
 from bububook.core.db import make_engine, sqlite_url
 from bububook.core.migrations import downgrade_database, upgrade_database
@@ -111,5 +111,39 @@ def test_alembic_command_line_upgrades_the_configured_database(
     engine = make_engine(sqlite_url(data_dir / "bububook.db"))
     try:
         assert _tables(engine) == EXPECTED_TABLES
+    finally:
+        engine.dispose()
+
+
+def test_0002_keeps_existing_import_rows_and_can_be_undone(tmp_path: Path) -> None:
+    """Rows written before the import pipeline columns existed get the defaults."""
+    engine = make_engine(sqlite_url(tmp_path / "old.db"))
+    try:
+        upgrade_database(engine, "0001")
+        old_columns = {column["name"] for column in inspect(engine).get_columns("import_files")}
+        assert "stored_name" not in old_columns
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO import_files "
+                    "(filename, sha256, source_type, status, row_count, created_at, updated_at) "
+                    "VALUES ('lama.csv', 'abc', 'generic_csv', 'processed', 3, "
+                    "'2026-01-01 00:00:00', '2026-01-01 00:00:00')"
+                )
+            )
+        upgrade_database(engine)
+        with engine.connect() as connection:
+            row = connection.execute(
+                text(
+                    "SELECT row_count, duplicate_count, needs_review, account_id, mapping "
+                    "FROM import_files"
+                )
+            ).one()
+        assert (row[0], row[1], bool(row[2]), row[3], row[4]) == (3, 0, False, None, None)
+
+        downgrade_database(engine, "0001")
+        assert {
+            column["name"] for column in inspect(engine).get_columns("import_files")
+        } == old_columns
     finally:
         engine.dispose()
