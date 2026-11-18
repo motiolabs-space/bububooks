@@ -120,3 +120,41 @@ def test_import_missing_path_and_unknown_account(tmp_path: Path) -> None:
     assert unknown.exit_code == 1
     assert "Akun tidak ditemukan." in unknown.output
     assert list((tmp_path / "data" / "pending").iterdir()) == []
+
+
+# --- AI settings and categorize -----------------------------------------------------------
+
+
+@pytest.mark.parametrize("command", [["start"], ["import"], ["categorize"], ["doctor"]])
+def test_a_provider_without_a_model_stops_every_command_with_a_clear_message(
+    monkeypatch: pytest.MonkeyPatch, command: list[str]
+) -> None:
+    monkeypatch.setenv("BUBU_AI_PROVIDER", "ollama")
+    monkeypatch.setattr("uvicorn.run", lambda *args, **kwargs: pytest.fail("must not start"))
+    get_settings.cache_clear()
+    result = runner.invoke(app, command)
+    assert result.exit_code == 1
+    assert "BUBU_AI_MODEL masih kosong" in result.output
+    assert "Traceback" not in result.output
+
+
+def test_categorize_without_ai_ignores_a_broken_ai_setting(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("BUBU_AI_PROVIDER", "anthropic")
+    get_settings.cache_clear()
+    result = runner.invoke(app, ["categorize", "--no-ai"])
+    assert result.exit_code == 0, result.output
+    assert "[OK] 0 transaksi diperiksa" in result.output
+
+
+def test_categorize_command_reports_counts(tmp_path: Path) -> None:
+    source = write_text(tmp_path / "mutasi.csv", SIMPLE_CSV)
+    assert runner.invoke(app, ["import", str(source)]).exit_code == 0
+    pending = runner.invoke(app, ["categorize"])
+    assert pending.exit_code == 0, pending.output
+    assert "[OK] 1 transaksi diperiksa: 0 lewat aturan, 0 lewat kata kunci, 0 lewat AI" in (
+        pending.output
+    )
+    everything = runner.invoke(app, ["categorize", "--all"])
+    assert "[OK] 4 transaksi diperiksa: 0 lewat aturan, 3 lewat kata kunci" in everything.output

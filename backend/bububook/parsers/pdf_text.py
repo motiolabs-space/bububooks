@@ -19,7 +19,7 @@ from typing import Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from bububook.ai.privacy import mask_statement_line
+from bububook.ai.privacy import blank_statement_numbers, mask_statement_line
 from bububook.parsers.base import ParseError, RawTransaction
 from bububook.parsers.values import MONTHS, parse_amount
 
@@ -120,10 +120,12 @@ def candidate_lines(text: str) -> list[str]:
     """
     rows: list[_Row] = []
     for raw in text.splitlines():
-        line = mask_numbers(" ".join(raw.split()))
-        if not line or _SUMMARY_WORDS.search(line):
+        plain = " ".join(raw.split())
+        if not plain or _SUMMARY_WORDS.search(plain):
             continue
-        without_dates, has_date = _blank_dates(line)
+        # Masking keeps every character in place, so positions found below fit `line`.
+        line = mask_numbers(plain)
+        without_dates, has_date = _blank_dates(blank_statement_numbers(plain))
         if not has_date:
             continue
         amounts = list(_AMOUNT_IN_LINE.finditer(without_dates))

@@ -5,6 +5,7 @@ account or card number inside a description is masked down to its last 4 digits 
 """
 
 import re
+from collections.abc import Callable
 
 # Eight digits or more, written in a row or in groups (`1234 5678`, `123-456-7890`,
 # `0812.3456.7890`). A description has no amount column to protect, so this is greedy
@@ -38,18 +39,26 @@ def mask_keep_last4(value: str) -> str:
     return "".join(masked)
 
 
-def mask_statement_line(text: str) -> str:
-    """Hide account and card numbers in a statement line, keeping dates and amounts."""
-
-    def mask(match: re.Match[str]) -> str:
+def _replace_numbers(text: str, replace: Callable[[str], str]) -> str:
+    def swap(match: re.Match[str]) -> str:
         value = match.group(0)
         if _DIGIT_GROUPS.fullmatch(value) and (
             sum(char.isdigit() for char in value) < 10 or _GROUPED_AMOUNT.fullmatch(value)
         ):
             return value  # a date, a short code, or an amount such as 1.250.000.000
-        return mask_keep_last4(value)
+        return replace(value)
 
-    return _NUMBER_IN_LINE.sub(mask, text)
+    return _NUMBER_IN_LINE.sub(swap, text)
+
+
+def mask_statement_line(text: str) -> str:
+    """Hide account and card numbers in a statement line, keeping dates and amounts."""
+    return _replace_numbers(text, mask_keep_last4)
+
+
+def blank_statement_numbers(text: str) -> str:
+    """The same line with those numbers turned into spaces, so nothing reads them as amounts."""
+    return _replace_numbers(text, lambda value: " " * len(value))
 
 
 def mask_description(description: str) -> str:

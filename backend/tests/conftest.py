@@ -1,7 +1,9 @@
 """Shared fixtures. Tests never touch the real data/ or samples/ folders."""
 
+import socket
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,6 +14,7 @@ from bububook.core.db import make_engine, make_session_factory, sqlite_url
 from bububook.core.migrations import upgrade_database
 from bububook.core.settings import Settings
 from bububook.main import create_app
+from bububook.services.seed import seed_database
 
 ENV_NAMES = (
     "BUBU_DATA_DIR",
@@ -32,6 +35,24 @@ def clean_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     """The developer's own shell configuration never leaks into a test."""
     for name in ENV_NAMES:
         monkeypatch.delenv(name, raising=False)
+
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A test can never reach the network: only this machine may be connected to.
+
+    AI providers are tested with mocked responses. A test that forgets the mock fails
+    here instead of calling a real service.
+    """
+    real_connect = socket.socket.connect
+
+    def guarded(sock: socket.socket, address: Any) -> None:
+        host = address[0] if isinstance(address, tuple) else address
+        if isinstance(host, str) and host not in {"127.0.0.1", "::1", "localhost"}:
+            raise RuntimeError("tests must not open network connections")
+        real_connect(sock, address)
+
+    monkeypatch.setattr(socket.socket, "connect", guarded)
 
 
 @pytest.fixture
@@ -82,3 +103,10 @@ def session(engine: Engine) -> Iterator[Session]:
     """A session on a migrated database with no seed data."""
     with make_session_factory(engine)() as db_session:
         yield db_session
+
+
+@pytest.fixture
+def seeded(session: Session) -> Session:
+    """A session on a database with the default strategy and categories."""
+    seed_database(session)
+    return session

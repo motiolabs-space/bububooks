@@ -6,7 +6,13 @@ from pathlib import Path
 import pytest
 
 from bububook.parsers.base import ParseError, RawTransaction, StatementParser
-from bububook.parsers.pdf_text import extract_pdf_text, mask_numbers, parse_extracted_json
+from bububook.parsers.pdf_text import (
+    candidate_lines,
+    extract_pdf_text,
+    mask_numbers,
+    parse_extracted_json,
+    year_hint,
+)
 from bububook.parsers.registry import file_kind, find_plugin, read_head_text
 from tests.import_fixtures import (
     GOOD_EXTRACTOR_ANSWER,
@@ -99,3 +105,74 @@ def test_find_plugin_skips_a_broken_plugin(tmp_path: Path) -> None:
     assert isinstance(good, StatementParser)
     assert find_plugin(tmp_path / "a.csv", "PLUGIN-CONTOH ...", plugins) is good
     assert find_plugin(tmp_path / "a.csv", "lainnya", plugins) is None
+
+
+# --- what an AI provider may see of a statement -------------------------------------------
+
+STATEMENT = """BANK CONTOH
+Budi Contoh
+Jl. Mawar No. 12 RT 01/02 Jakarta 12345
+No. Rekening 1234567890 Periode 01/02/2026 - 28/02/2026
+Saldo Awal 01/02/2026 10.000.000
+01/02/2026 Gaji Contoh 5.000.000 15.000.000
+02/02/2026 Kopi Contoh 25.000 DB 14.975.000
+03/02 TRSF 123-456-7890 BUDI 100.000,00 14.875.000
+4 Feb 2026 Belanja -50.000 14.825.000
+05-02-26 Parkir 5000 14.820.000
+Total 01/02/2026 5.000.000 180.000
+Dicetak 12.50 lembar 1234
+Saldo Akhir 28/02/2026 14.820.000
+"""
+
+
+def test_candidate_lines_keep_transaction_lines_only() -> None:
+    lines = candidate_lines(STATEMENT)
+    assert lines == [
+        "01/02/2026 Gaji Contoh 5.000.000",
+        "02/02/2026 Kopi Contoh 25.000 DB",
+        "03/02 TRSF ***-***-7890 BUDI 100.000,00",
+        "4 Feb 2026 Belanja -50.000",
+        "05-02-26 Parkir 5000",
+    ]
+    sent = "\n".join(lines)
+    # No holder, address, account number, or balance leaves the app.
+    for secret in ("Budi Contoh", "Mawar", "1234567890", "123-456", "Saldo", "14.8", "15.000"):
+        assert secret not in sent, secret
+
+
+def test_a_last_number_that_is_not_a_running_balance_stays() -> None:
+    text = "01/02/2026 Kopi 2 x 12.500 25.000\n02/02/2026 Teh 3 x 5.000 15.000\n"
+    assert candidate_lines(text) == [
+        "01/02/2026 Kopi 2 x 12.500 25.000",
+        "02/02/2026 Teh 3 x 5.000 15.000",
+    ]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Budi Contoh",
+        "Kopi Contoh 25.000",  # no date
+        "01/02/2026 Kopi Contoh",  # no amount
+        "45/45 Kopi 25.000",  # not a date
+        "01/02/2026 Limit Kredit 20.000.000",
+        "Jatuh Tempo 15/03/2026 Pembayaran Minimum 500.000",
+        "NPWP 01/02/2026 12.345.678",
+        "Alamat 01/02/2026 Blok 1234",
+        "01/02/2026 Kartu 1234 5678 9012 3456",  # the only number is masked
+    ],
+)
+def test_lines_that_are_never_sent(line: str) -> None:
+    assert candidate_lines(line) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Februari 2026\n01/02/2026 x\n31/12/2025 y", 2026),
+        ("01/02 Kopi 25.000", None),
+        ("Rek 1234202612 dan 2.026", None),
+    ],
+)
+def test_year_hint(text: str, expected: int | None) -> None:
+    assert year_hint(text) == expected
