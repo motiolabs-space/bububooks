@@ -16,8 +16,8 @@ from watchdog.events import FileSystemEvent, FileSystemEventHandler
 from watchdog.observers import Observer
 from watchdog.observers.api import BaseObserver
 
+from bububook.ai.base import AIProvider
 from bububook.core.settings import Settings
-from bububook.parsers.pdf_text import PdfTransactionExtractor
 from bububook.services.errors import NotFoundError
 from bububook.services.imports import import_path, inbox_files, is_ignored
 
@@ -55,12 +55,12 @@ class InboxWatcher:
         settings: Settings,
         session_factory: sessionmaker[Session],
         *,
-        extractor: PdfTransactionExtractor | None = None,
+        ai: AIProvider | None = None,
         settle_seconds: float = SETTLE_SECONDS,
     ) -> None:
         self._settings = settings
         self._session_factory = session_factory
-        self._extractor = extractor
+        self._ai = ai
         self._settle_seconds = settle_seconds
         self._queue: queue.Queue[Path | None] = queue.Queue()
         self._waiting: set[Path] = set()
@@ -150,4 +150,4 @@ class InboxWatcher:
         if not path.is_file():
             return
         with self._session_factory() as session:
-            import_path(session, self._settings, path, extractor=self._extractor)
+            import_path(session, self._settings, path, ai=self._ai)

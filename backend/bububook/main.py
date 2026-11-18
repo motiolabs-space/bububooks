@@ -12,10 +12,12 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 
 from bububook import __version__
+from bububook.ai import build_provider
 from bububook.api.router import api_router
 from bububook.core.db import make_engine, make_session_factory, sqlite_url
 from bububook.core.migrations import upgrade_database
 from bububook.core.settings import Settings, get_settings
+from bububook.services.categorize import backfill_once
 from bububook.services.errors import DomainError
 from bububook.services.imports import clean_staging
 from bububook.services.seed import seed_database
@@ -55,6 +57,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        # A provider that cannot work (no model name, no key) stops the start with a
+        # clear message instead of failing later in the middle of an import.
+        ai = build_provider(settings)
         # Open the database, bring it to the latest schema, and seed a fresh one.
         settings.ensure_data_dirs()
         engine = make_engine(sqlite_url(settings.db_path))
@@ -64,13 +69,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             session_factory = make_session_factory(engine)
             with session_factory() as session:
                 seed_database(session)
+                # Rows imported before categorization existed (rules only, no AI call).
+                backfill_once(session)
             app.state.engine = engine
             app.state.session_factory = session_factory
-            # Reads transactions out of PDF text. Set when an AI provider is wired in.
-            app.state.pdf_extractor = None
+            # Categorizes transactions and reads PDF statement lines. `none` does neither.
+            app.state.ai = ai
             clean_staging(settings)
             if settings.watch_inbox:
-                watcher = InboxWatcher(settings, session_factory)
+                watcher = InboxWatcher(settings, session_factory, ai=ai)
                 watcher.start()
             app.state.inbox_watcher = watcher
             yield

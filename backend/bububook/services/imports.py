@@ -26,6 +26,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from bububook.ai.base import MAX_BATCH, AIError, AIProvider
 from bububook.core.settings import Settings
 from bububook.models import Account, ImportFile, Setting, Transaction
 from bububook.models.enums import ImportStatus, TransactionType
@@ -47,13 +48,15 @@ from bububook.parsers.generic_csv import (
     source_type_for,
 )
 from bububook.parsers.pdf_text import (
+    MAX_CANDIDATE_LINES,
     SOURCE_PDF,
-    PdfTransactionExtractor,
+    candidate_lines,
     extract_pdf_text,
-    mask_numbers,
     parse_extracted_json,
+    year_hint,
 )
 from bububook.parsers.registry import file_kind, find_plugin, load_plugins, read_head_text
+from bububook.services.categorize import categorize_transactions
 from bububook.services.errors import ConflictError, InvalidInputError, NotFoundError
 
 logger = logging.getLogger(__name__)
@@ -78,8 +81,12 @@ MSG_PDF_AI_OFF = (
     "PDF ini belum dikenali dan AI sedang nonaktif. Aktifkan AI di Pengaturan, "
     "atau unduh mutasi dalam bentuk CSV atau XLSX, lalu impor lagi."
 )
-MSG_PDF_AI_NOT_READY = (
-    "PDF ini belum dikenali dan pembacaan PDF dengan AI belum tersedia. "
+MSG_PDF_NO_LINES = (
+    "Tidak ada baris transaksi (tanggal dan jumlah) yang bisa dikenali di PDF ini. "
+    "Unduh mutasi dalam bentuk CSV atau XLSX, lalu impor lagi."
+)
+MSG_PDF_TOO_LONG = (
+    "PDF ini terlalu panjang untuk dibaca dengan AI. "
     "Unduh mutasi dalam bentuk CSV atau XLSX, lalu impor lagi."
 )
 MSG_UNEXPECTED = "Terjadi kesalahan tak terduga saat membaca berkas ({kind})."
@@ -304,6 +311,16 @@ def _check_account(session: Session, account_id: int | None) -> None:
         raise NotFoundError("Akun tidak ditemukan.")
 
 
+def _categorize_import(session: Session, import_id: int, ai: AIProvider | None) -> None:
+    """Categorize the rows a file just added. Never raises: the import already succeeded."""
+    try:
+        categorize_transactions(session, ai, import_file_id=import_id)
+    except Exception as exc:
+        session.rollback()
+        # Rows without a category are picked up by the next categorization run.
+        logger.error("import %s: categorization stopped with %s", import_id, type(exc).__name__)
+
+
 def _finish(
     session: Session,
     settings: Settings,
@@ -312,6 +329,7 @@ def _finish(
     rows: Sequence[RawTransaction],
     *,
     account_id: int | None,
+    ai: AIProvider | None,
 ) -> None:
     if not rows:
         raise ParseError(MSG_NO_TRANSACTIONS)
@@ -326,6 +344,8 @@ def _finish(
     session.commit()
     _file_away(settings, record, path)
     logger.info("import %s: processed, %d new, %d duplicate", record.id, added, duplicates)
+    if added:
+        _categorize_import(session, record.id, ai)
 
 
 def _fail(
@@ -363,7 +383,12 @@ def skipped_rows_of(record: ImportFile) -> int:
 
 
 def _process_table(
-    session: Session, settings: Settings, record: ImportFile, path: Path, account_id: int | None
+    session: Session,
+    settings: Settings,
+    record: ImportFile,
+    path: Path,
+    account_id: int | None,
+    ai: AIProvider | None,
 ) -> None:
     record.source_type = source_type_for(path)
     grid = read_grid(path)
@@ -386,7 +411,7 @@ def _process_table(
             _remember(session, detection.signature, mapping, account_id)
         parsed = parse_grid(grid, mapping)
         record.mapping = _mapping_blob(mapping, 1.0, detection.signature, parsed.skipped_rows)
-        _finish(session, settings, record, path, parsed.transactions, account_id=account_id)
+        _finish(session, settings, record, path, parsed.transactions, account_id=account_id, ai=ai)
         return
     if detection.mapping is None and not data_rows(grid, None):
         raise ParseError(MSG_EMPTY)
@@ -397,7 +422,7 @@ def _process_table(
         )
         if account_id is not None:
             _remember(session, detection.signature, detection.mapping, account_id)
-        _finish(session, settings, record, path, parsed.transactions, account_id=account_id)
+        _finish(session, settings, record, path, parsed.transactions, account_id=account_id, ai=ai)
         return
     # Not sure enough: keep the file and let the user confirm the columns.
     record.mapping = _mapping_blob(detection.mapping, detection.confidence, detection.signature)
@@ -414,18 +439,31 @@ def _process_pdf(
     record: ImportFile,
     path: Path,
     account_id: int | None,
-    extractor: PdfTransactionExtractor | None,
+    ai: AIProvider | None,
 ) -> None:
     record.source_type = SOURCE_PDF
     text = extract_pdf_text(path)
     if not text.strip():
         raise ParseError(MSG_PDF_NO_TEXT)
-    if extractor is None:
-        raise ParseError(MSG_PDF_AI_OFF if settings.ai_provider == "none" else MSG_PDF_AI_NOT_READY)
-    # Account and card numbers are masked before the text leaves the app.
-    rows = parse_extracted_json(extractor.extract_transactions(mask_numbers(text)))
+    if ai is None or not ai.enabled:
+        raise ParseError(MSG_PDF_AI_OFF)
+    # The provider never gets the statement: only the lines with a date and an amount,
+    # numbers masked, without the lines about the holder, the account, or its balance.
+    lines = candidate_lines(text)
+    if not lines:
+        raise ParseError(MSG_PDF_NO_LINES)
+    if len(lines) > MAX_CANDIDATE_LINES:
+        raise ParseError(MSG_PDF_TOO_LONG)
+    year = year_hint(text)
+    rows: list[RawTransaction] = []
+    for start in range(0, len(lines), MAX_BATCH):
+        try:
+            answer = ai.extract_transactions(lines[start : start + MAX_BATCH], year)
+        except AIError as exc:
+            raise ParseError(exc.message) from exc
+        rows.extend(parse_extracted_json(answer))
     record.needs_review = True
-    _finish(session, settings, record, path, rows, account_id=account_id)
+    _finish(session, settings, record, path, rows, account_id=account_id, ai=ai)
 
 
 def import_path(
@@ -435,7 +473,7 @@ def import_path(
     *,
     original_name: str | None = None,
     account_id: int | None = None,
-    extractor: PdfTransactionExtractor | None = None,
+    ai: AIProvider | None = None,
     plugins: Sequence[StatementParser] | None = None,
 ) -> ImportOutcome:
     """Run the pipeline on one file. The file is moved out of where it was.
@@ -495,11 +533,19 @@ def import_path(
             if plugin is not None:
                 source_type = plugin.source_type
                 record.source_type = source_type
-                _finish(session, settings, record, path, plugin.parse(path), account_id=account_id)
+                _finish(
+                    session,
+                    settings,
+                    record,
+                    path,
+                    plugin.parse(path),
+                    account_id=account_id,
+                    ai=ai,
+                )
             elif kind in ("csv", "xlsx"):
-                _process_table(session, settings, record, path, account_id)
+                _process_table(session, settings, record, path, account_id, ai)
             elif kind == "pdf":
-                _process_pdf(session, settings, record, path, account_id, extractor)
+                _process_pdf(session, settings, record, path, account_id, ai)
             else:
                 raise ParseError(MSG_UNSUPPORTED)
         except Exception as exc:
@@ -521,12 +567,10 @@ def import_inbox(
     session: Session,
     settings: Settings,
     *,
-    extractor: PdfTransactionExtractor | None = None,
+    ai: AIProvider | None = None,
 ) -> list[ImportOutcome]:
     """Import every file that sits in `inbox/` right now."""
-    return [
-        import_path(session, settings, path, extractor=extractor) for path in inbox_files(settings)
-    ]
+    return [import_path(session, settings, path, ai=ai) for path in inbox_files(settings)]
 
 
 def is_ignored(path: Path) -> bool:
@@ -611,6 +655,7 @@ def confirm_mapping(
     *,
     account_id: int | None = None,
     remember: bool = True,
+    ai: AIProvider | None = None,
 ) -> ImportFile:
     """Import a waiting file with the columns the user chose, and remember the choice."""
     with _IMPORT_LOCK:
@@ -643,6 +688,8 @@ def confirm_mapping(
         session.commit()
         _file_away(settings, record, path)
         logger.info("import %s: processed, %d new, %d duplicate", record.id, added, duplicates)
+        if added:
+            _categorize_import(session, record.id, ai)
         return record
 
 

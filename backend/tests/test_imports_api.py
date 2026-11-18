@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from httpx import Response
+from httpx2 import Response
 
 from bububook.api import imports as imports_api
 from bububook.core.settings import Settings
@@ -126,7 +126,7 @@ def test_pdf_upload_without_ai_fails_clearly(client: TestClient, tmp_path: Path)
 
 
 def test_pdf_upload_uses_the_extractor_of_the_app(client: TestClient, tmp_path: Path) -> None:
-    client.app.state.pdf_extractor = FakeExtractor(GOOD_EXTRACTOR_ANSWER)  # type: ignore[attr-defined]
+    client.app.state.ai = FakeExtractor(GOOD_EXTRACTOR_ANSWER)  # type: ignore[attr-defined]
     content = write_pdf(tmp_path / "laporan.pdf", PDF_LINES).read_bytes()
     response = _upload(client, "laporan.pdf", content)
     assert response.status_code == 201

@@ -11,6 +11,8 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from bububook.ai.base import AIError
+from bububook.ai.none_provider import NoneProvider
 from bububook.core.settings import Settings
 from bububook.models import Account, ImportFile, Setting, Transaction
 from bububook.models.enums import AccountType, ImportStatus, TransactionType
@@ -256,7 +258,7 @@ def test_a_failed_import_can_be_tried_again(session: Session, settings: Settings
         session,
         settings,
         settings.inbox_dir / "laporan.pdf",
-        extractor=FakeExtractor(GOOD_EXTRACTOR_ANSWER),
+        ai=FakeExtractor(GOOD_EXTRACTOR_ANSWER),
     )
     assert retried.duplicate is False
     assert retried.import_file.id == failed.import_file.id
@@ -532,11 +534,35 @@ def test_pdf_without_ai_fails_with_a_clear_message(session: Session, settings: S
     assert len(_names(settings.failed_dir)) == 1
 
 
-def test_pdf_with_ai_configured_but_no_extractor_yet(session: Session, settings: Settings) -> None:
-    with_ai = settings.model_copy(update={"ai_provider": "ollama"})
-    write_pdf(with_ai.inbox_dir / "laporan.pdf", PDF_LINES)
-    outcome = service.import_path(session, with_ai, with_ai.inbox_dir / "laporan.pdf")
-    assert outcome.import_file.error == service.MSG_PDF_AI_NOT_READY
+def test_pdf_with_the_none_provider_fails_like_no_ai(session: Session, settings: Settings) -> None:
+    write_pdf(settings.inbox_dir / "laporan.pdf", PDF_LINES)
+    outcome = service.import_path(
+        session, settings, settings.inbox_dir / "laporan.pdf", ai=NoneProvider()
+    )
+    assert outcome.import_file.status == ImportStatus.FAILED
+    assert outcome.import_file.error == service.MSG_PDF_AI_OFF
+
+
+def test_pdf_without_transaction_lines_sends_nothing(session: Session, settings: Settings) -> None:
+    extractor = FakeExtractor(GOOD_EXTRACTOR_ANSWER)
+    write_pdf(settings.inbox_dir / "surat.pdf", ["Yth. Budi Contoh", "Nomor 1234567890123456"])
+    outcome = service.import_path(session, settings, settings.inbox_dir / "surat.pdf", ai=extractor)
+    assert outcome.import_file.status == ImportStatus.FAILED
+    assert outcome.import_file.error == service.MSG_PDF_NO_LINES
+    assert extractor.received == []
+
+
+def test_pdf_ai_failure_fails_the_import_with_its_message(
+    session: Session, settings: Settings
+) -> None:
+    extractor = FakeExtractor(error=AIError("Tidak bisa terhubung ke AI."))
+    write_pdf(settings.inbox_dir / "laporan.pdf", PDF_LINES)
+    outcome = service.import_path(
+        session, settings, settings.inbox_dir / "laporan.pdf", ai=extractor
+    )
+    assert outcome.import_file.status == ImportStatus.FAILED
+    assert outcome.import_file.error == "Tidak bisa terhubung ke AI."
+    assert _count(session) == 0
 
 
 def test_pdf_with_an_extractor_is_imported_and_flagged_for_review(
@@ -545,16 +571,16 @@ def test_pdf_with_an_extractor_is_imported_and_flagged_for_review(
     extractor = FakeExtractor(GOOD_EXTRACTOR_ANSWER)
     write_pdf(settings.inbox_dir / "laporan.pdf", PDF_LINES)
     outcome = service.import_path(
-        session, settings, settings.inbox_dir / "laporan.pdf", extractor=extractor
+        session, settings, settings.inbox_dir / "laporan.pdf", ai=extractor
     )
     assert outcome.import_file.status == ImportStatus.PROCESSED
     assert outcome.import_file.needs_review is True
     assert outcome.import_file.row_count == 2
-    # The extractor saw the text, with the long number masked down to its last 4 digits.
-    assert len(extractor.received) == 1
-    assert "Kopi Contoh" in extractor.received[0]
-    assert "1234567890123456" not in extractor.received[0]
-    assert "************3456" in extractor.received[0]
+    # The extractor saw the two transaction lines only: no title, no account number.
+    assert extractor.received == [
+        ["01/02/2026 Gaji Contoh 5.000.000", "02/02/2026 Kopi Contoh -25.000"]
+    ]
+    assert extractor.year_hints == [2026]
 
 
 @pytest.mark.parametrize(
@@ -573,7 +599,7 @@ def test_pdf_extractor_answers_are_validated(
 ) -> None:
     write_pdf(settings.inbox_dir / "laporan.pdf", PDF_LINES)
     outcome = service.import_path(
-        session, settings, settings.inbox_dir / "laporan.pdf", extractor=FakeExtractor(answer)
+        session, settings, settings.inbox_dir / "laporan.pdf", ai=FakeExtractor(answer)
     )
     assert outcome.import_file.status == ImportStatus.FAILED
     assert outcome.import_file.needs_review is False
@@ -586,7 +612,7 @@ def test_pdf_without_text_and_broken_pdf(session: Session, settings: Settings) -
         session,
         settings,
         settings.inbox_dir / "pindai.pdf",
-        extractor=FakeExtractor(GOOD_EXTRACTOR_ANSWER),
+        ai=FakeExtractor(GOOD_EXTRACTOR_ANSWER),
     )
     assert scanned.import_file.error == service.MSG_PDF_NO_TEXT
 

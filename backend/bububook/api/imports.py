@@ -75,7 +75,7 @@ def upload_import(
             staged,
             original_name=name,
             account_id=account_id,
-            extractor=getattr(request.app.state, "pdf_extractor", None),
+            ai=getattr(request.app.state, "ai", None),
         )
     finally:
         # The pipeline moves the file away; this only clears what an error left behind.
@@ -102,7 +102,11 @@ def preview_import(
 
 @router.post("/{import_id}/mapping", response_model=ImportRead)
 def confirm_mapping(
-    import_id: ImportId, data: MappingConfirm, session: SessionDep, settings: SettingsDep
+    request: Request,
+    import_id: ImportId,
+    data: MappingConfirm,
+    session: SessionDep,
+    settings: SettingsDep,
 ) -> ImportFile:
     """Confirm the columns of a waiting CSV/XLSX file and import it."""
     return service.confirm_mapping(
@@ -112,4 +116,5 @@ def confirm_mapping(
         data.mapping,
         account_id=data.account_id,
         remember=data.remember,
+        ai=getattr(request.app.state, "ai", None),
     )

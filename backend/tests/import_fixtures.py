@@ -4,11 +4,13 @@ Everything here is made up and generic: no real bank, app, account, or person.
 The layouts are plain tables, not copies of any institution's export.
 """
 
+from collections.abc import Sequence
 from datetime import date, datetime
 from pathlib import Path
 
 from openpyxl import Workbook
 
+from bububook.ai.base import AICategory, AIError, AIItem, AISuggestion
 from bububook.parsers.base import RawTransaction
 
 # A plain signed-amount table: 4 rows, one income and three expenses.
@@ -121,15 +123,50 @@ PDF_LINES = [
 
 
 class FakeExtractor:
-    """Stands in for an AI provider: returns a fixed answer and records what it was given."""
+    """Stands in for an AI provider: returns fixed answers and records what it was given.
 
-    def __init__(self, answer: str) -> None:
+    `suggest` maps a word in a description to a category id, for the categorization step.
+    """
+
+    name = "fake"
+    enabled = True
+
+    def __init__(
+        self,
+        answer: str = '{"transactions": []}',
+        *,
+        suggest: dict[str, int] | None = None,
+        error: AIError | None = None,
+    ) -> None:
         self.answer = answer
-        self.received: list[str] = []
+        self.suggest = suggest or {}
+        self.error = error
+        # One entry per extraction call: the lines it got.
+        self.received: list[list[str]] = []
+        self.year_hints: list[int | None] = []
+        # One entry per categorization call: the items it got.
+        self.batches: list[list[AIItem]] = []
 
-    def extract_transactions(self, text: str) -> str:
-        self.received.append(text)
+    def extract_transactions(self, lines: Sequence[str], year_hint: int | None = None) -> str:
+        self.received.append(list(lines))
+        self.year_hints.append(year_hint)
+        if self.error is not None:
+            raise self.error
         return self.answer
+
+    def categorize(
+        self, items: Sequence[AIItem], categories: Sequence[AICategory]
+    ) -> list[AISuggestion]:
+        self.batches.append(list(items))
+        if self.error is not None:
+            raise self.error
+        found: list[AISuggestion] = []
+        for item in items:
+            for word, category_id in self.suggest.items():
+                if word in item.description.casefold():
+                    found.append(AISuggestion(item.id, category_id, None, 0.75))
+                    break
+        return found
 
 
 GOOD_EXTRACTOR_ANSWER = (

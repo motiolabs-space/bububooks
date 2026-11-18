@@ -17,6 +17,8 @@ dependencies = [
     "pdfplumber>=0.11",
     "watchdog>=6.0",
     "python-multipart>=0.0.12",
+    "anthropic>=1.0",
+    "httpx2>=2.0",
 ]
 
 [project.scripts]
@@ -25,7 +27,6 @@ bububook = "bububook.cli:app"
 [dependency-groups]
 dev = [
     "pytest>=8.3",
-    "httpx>=0.27",
     "ruff>=0.7",
     "mypy>=1.13",
     # uv lives inside the project venv (no global install), so keep it on sync.
