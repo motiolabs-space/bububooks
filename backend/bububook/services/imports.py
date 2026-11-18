@@ -62,9 +62,12 @@ SOURCE_UNKNOWN = "unknown"
 MAPPING_SETTING_PREFIX = "import.mapping."
 STAGING_PREFIX = "staging-"
 HASH_CHUNK = 1024 * 1024
+# The same limit for every way in: upload, inbox, and the CLI.
+MAX_IMPORT_BYTES = 25 * 1024 * 1024
 QUERY_CHUNK = 500
 
 MSG_UNSUPPORTED = "Jenis berkas ini belum didukung. Gunakan CSV, XLSX, atau PDF."
+MSG_TOO_LARGE = "Berkas terlalu besar. Batasnya 25 MB."
 MSG_EMPTY = "Berkas ini kosong atau tidak berisi baris transaksi."
 MSG_NO_TRANSACTIONS = "Tidak ada transaksi yang bisa dibaca dari berkas ini."
 MSG_PDF_NO_TEXT = (
@@ -339,13 +342,24 @@ def _fail(
 
 
 def _mapping_blob(
-    mapping: ColumnMapping | None, confidence: float, signature: str | None
+    mapping: ColumnMapping | None,
+    confidence: float,
+    signature: str | None,
+    skipped_rows: int = 0,
 ) -> dict[str, Any]:
     return {
         "mapping": mapping.model_dump() if mapping is not None else None,
         "confidence": confidence,
         "signature": signature,
+        # Data rows without a readable date or amount (totals, notes, wrapped lines).
+        "skipped_rows": skipped_rows,
     }
+
+
+def skipped_rows_of(record: ImportFile) -> int:
+    """How many data rows of the file were left out because they could not be read."""
+    value = (record.mapping or {}).get("skipped_rows")
+    return value if isinstance(value, int) and not isinstance(value, bool) else 0
 
 
 def _process_table(
@@ -355,6 +369,13 @@ def _process_table(
     grid = read_grid(path)
     detection = detect_columns(grid)
     remembered = _load_remembered(session, detection.signature)
+    if remembered is not None:
+        # The header may sit on another row than in the file the mapping was made from
+        # (a longer or shorter preamble): the columns are remembered, the row is not.
+        remembered = (
+            remembered[0].model_copy(update={"header_row": find_header_row(grid)}),
+            remembered[1],
+        )
     if remembered is not None and mapping_fits(grid, remembered[0]):
         # The same kind of file as one the user confirmed before: reuse the columns, and
         # the account too unless another one was named, so overlapping files still match.
@@ -363,18 +384,20 @@ def _process_table(
             account_id = remembered_account
         elif account_id != remembered_account:
             _remember(session, detection.signature, mapping, account_id)
-        record.mapping = _mapping_blob(mapping, 1.0, detection.signature)
-        rows = parse_grid(grid, mapping).transactions
-        _finish(session, settings, record, path, rows, account_id=account_id)
+        parsed = parse_grid(grid, mapping)
+        record.mapping = _mapping_blob(mapping, 1.0, detection.signature, parsed.skipped_rows)
+        _finish(session, settings, record, path, parsed.transactions, account_id=account_id)
         return
     if detection.mapping is None and not data_rows(grid, None):
         raise ParseError(MSG_EMPTY)
     if detection.mapping is not None and detection.confidence >= CONFIDENT:
-        record.mapping = _mapping_blob(detection.mapping, detection.confidence, detection.signature)
+        parsed = parse_grid(grid, detection.mapping)
+        record.mapping = _mapping_blob(
+            detection.mapping, detection.confidence, detection.signature, parsed.skipped_rows
+        )
         if account_id is not None:
             _remember(session, detection.signature, detection.mapping, account_id)
-        rows = parse_grid(grid, detection.mapping).transactions
-        _finish(session, settings, record, path, rows, account_id=account_id)
+        _finish(session, settings, record, path, parsed.transactions, account_id=account_id)
         return
     # Not sure enough: keep the file and let the user confirm the columns.
     record.mapping = _mapping_blob(detection.mapping, detection.confidence, detection.signature)
@@ -455,14 +478,23 @@ def import_path(
         session.commit()
         record_id = record.id
 
+        # Kept outside the record: a rollback forgets what was set on it.
+        source_type = SOURCE_UNKNOWN
         try:
+            kind = file_kind(path)
+            if kind in ("csv", "xlsx"):
+                source_type = source_type_for(path)
+            elif kind == "pdf":
+                source_type = SOURCE_PDF
+            if path.stat().st_size > MAX_IMPORT_BYTES:
+                raise ParseError(MSG_TOO_LARGE)
             active_plugins = list(plugins) if plugins is not None else load_plugins()
             plugin = (
                 find_plugin(path, read_head_text(path), active_plugins) if active_plugins else None
             )
-            kind = file_kind(path)
             if plugin is not None:
-                record.source_type = plugin.source_type
+                source_type = plugin.source_type
+                record.source_type = source_type
                 _finish(session, settings, record, path, plugin.parse(path), account_id=account_id)
             elif kind in ("csv", "xlsx"):
                 _process_table(session, settings, record, path, account_id)
@@ -477,7 +509,7 @@ def import_path(
                 # The exception text may quote the statement, so only its type is kept.
                 message = MSG_UNEXPECTED.format(kind=type(exc).__name__)
                 logger.error("import %s: unexpected %s", record_id, type(exc).__name__)
-            source_type = record.source_type
+            # Roll back first: after a failed flush the record cannot even be read.
             session.rollback()
             record = session.get_one(ImportFile, record_id)
             record.source_type = source_type
@@ -587,7 +619,8 @@ def confirm_mapping(
         width = max((len(row) for row in grid), default=0)
         if any(column >= width for column in mapping.columns_used()):
             raise InvalidInputError("Kolom yang dipilih tidak ada di berkas ini.")
-        rows = parse_grid(grid, mapping).transactions
+        parsed = parse_grid(grid, mapping)
+        rows = parsed.transactions
         if not rows:
             raise InvalidInputError(
                 "Dengan pilihan kolom ini tidak ada transaksi yang terbaca. "
@@ -596,7 +629,7 @@ def confirm_mapping(
         if account_id is None:
             account_id = record.account_id
         signature = header_signature(grid, mapping.header_row)
-        record.mapping = _mapping_blob(mapping, 1.0, signature)
+        record.mapping = _mapping_blob(mapping, 1.0, signature, parsed.skipped_rows)
         if remember:
             _remember(session, signature, mapping, account_id)
         added, duplicates = insert_new_transactions(
@@ -619,10 +652,12 @@ def describe_outcome(outcome: ImportOutcome) -> str:
     if outcome.duplicate:
         return f"{record.filename}: sudah pernah diimpor, dilewati."
     if record.status == ImportStatus.PROCESSED:
-        return (
+        line = (
             f"{record.filename}: {record.row_count} transaksi baru, "
             f"{record.duplicate_count} duplikat dilewati."
         )
+        skipped = skipped_rows_of(record)
+        return f"{line} {skipped} baris tidak terbaca." if skipped else line
     if record.status == ImportStatus.PENDING:
         return f"{record.filename}: kolomnya perlu dikonfirmasi di halaman Impor."
     return f"{record.filename}: gagal. {record.error or ''}".rstrip()

@@ -9,6 +9,7 @@ from httpx import Response
 from bububook.api import imports as imports_api
 from bububook.core.settings import Settings
 from tests.import_fixtures import (
+    DEBIT_CREDIT_CSV,
     GOOD_EXTRACTOR_ANSWER,
     PDF_LINES,
     SIMPLE_CSV,
@@ -199,3 +200,14 @@ def test_account_with_imported_transactions_cannot_be_deleted(client: TestClient
     account = client.post("/api/accounts", json={"name": "Akun Contoh", "type": "bank"}).json()
     _upload(client, "mutasi.csv", SIMPLE_CSV, account_id=account["id"])
     assert client.delete(f"/api/accounts/{account['id']}").status_code == 409
+
+
+def test_skipped_rows_are_part_of_the_answer(client: TestClient) -> None:
+    # Review M1: rows that could not be read are counted, not dropped without a trace.
+    with_total = _upload(client, "dk.csv", DEBIT_CREDIT_CSV).json()
+    assert (with_total["row_count"], with_total["skipped_count"]) == (3, 1)
+    clean = _upload(client, "mutasi.csv", SIMPLE_CSV).json()
+    assert clean["skipped_count"] == 0
+    listed = {item["filename"]: item["skipped_count"] for item in client.get("/api/imports").json()}
+    assert listed == {"dk.csv": 1, "mutasi.csv": 0}
+    assert "mapping" not in with_total

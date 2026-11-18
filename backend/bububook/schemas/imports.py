@@ -45,6 +45,13 @@ class ImportRead(BaseModel):
         value = self.mapping.get("confidence")
         return float(value) if isinstance(value, int | float) else None
 
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def skipped_count(self) -> int:
+        """Data rows left out because their date or amount could not be read."""
+        value = (self.mapping or {}).get("skipped_rows")
+        return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
 
 class ImportUploadResult(ImportRead):
     # True when exactly this file was imported before; nothing was added.

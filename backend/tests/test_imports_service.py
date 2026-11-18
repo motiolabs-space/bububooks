@@ -634,3 +634,187 @@ def test_list_imports_newest_first(session: Session, settings: Settings) -> None
     service.import_path(session, settings, _inbox(settings, "a.csv", SIMPLE_CSV))
     service.import_path(session, settings, _inbox(settings, "b.csv", OVERLAP_CSV))
     assert [record.filename for record in service.list_imports(session)] == ["b.csv", "a.csv"]
+
+
+# --- review fixes (docs/reviews/phase-2.md) ------------------------------------------------
+
+
+def test_whole_rupiah_amounts_are_not_taken_as_negative(
+    session: Session, settings: Settings
+) -> None:
+    # H1: `Rp 5.000.000,-` is a whole amount. Nothing tells income from expense here, so
+    # the file must wait for the user instead of being imported as expenses.
+    text = (
+        "Tanggal,Keterangan,Jumlah\n"
+        '01/02/2026,Gaji Contoh,"Rp 5.000.000,-"\n'
+        '02/02/2026,Bonus Contoh,"Rp 250.000,-"\n'
+    )
+    outcome = service.import_path(session, settings, _inbox(settings, "bulat.csv", text))
+    assert outcome.import_file.status == ImportStatus.PENDING
+    assert _count(session) == 0
+
+    mapping = ColumnMapping(header_row=0, date_column=0, description_column=1, amount_column=2)
+    service.confirm_mapping(session, settings, outcome.import_file.id, mapping)
+    rows = session.scalars(select(Transaction).order_by(Transaction.date)).all()
+    assert [(row.amount, row.type) for row in rows] == [
+        (5_000_000, TransactionType.PEMASUKAN),
+        (250_000, TransactionType.PEMASUKAN),
+    ]
+
+
+def _statement(preamble_lines: int, first_day: int, count: int) -> str:
+    lines = [f"Laporan Contoh {index},," for index in range(preamble_lines)]
+    lines.append("Tanggal,Keterangan,Jumlah")
+    lines += [
+        f"{first_day + index:02d}/02/2026,Belanja Contoh {first_day + index},-{1000 + index}"
+        for index in range(count)
+    ]
+    return "\n".join(lines) + "\n"
+
+
+@pytest.mark.parametrize("later_preamble", [0, 1, 3, 6])
+def test_a_remembered_mapping_follows_the_header_row(
+    session: Session, settings: Settings, later_preamble: int
+) -> None:
+    # H2: the remembered mapping was made from a file with three lines above the header.
+    # A later file of the same source has more or fewer of them; no row may be lost.
+    account = _account(session)
+    first = service.import_path(
+        session,
+        settings,
+        _inbox(settings, "satu.csv", _statement(3, first_day=1, count=4)),
+        account_id=account.id,
+    )
+    assert first.import_file.row_count == 4
+    assert session.scalar(select(func.count()).select_from(Setting)) == 1
+
+    later = service.import_path(
+        session,
+        settings,
+        _inbox(settings, "dua.csv", _statement(later_preamble, first_day=10, count=12)),
+    )
+    assert later.import_file.status == ImportStatus.PROCESSED
+    assert later.import_file.account_id == account.id
+    assert later.import_file.row_count == 12
+    assert later.import_file.mapping is not None
+    assert later.import_file.mapping["mapping"]["header_row"] == later_preamble
+    assert service.skipped_rows_of(later.import_file) == 0
+    assert _count(session) == 16
+
+
+class _OverflowPlugin(FakePlugin):
+    """Rows that pass the parser but cannot be stored: the flush itself fails."""
+
+    def parse(self, path: Path) -> list[RawTransaction]:
+        return [RawTransaction(date=date(2026, 2, 7), amount=10**30, description="Contoh")]
+
+
+def test_a_database_error_still_files_the_import_as_failed(
+    session: Session, settings: Settings
+) -> None:
+    # M2: after a failed flush the session must be rolled back before the record is read.
+    source = _inbox(settings, "plugin.csv", "PLUGIN-CONTOH\nisi contoh\n")
+    outcome = service.import_path(session, settings, source, plugins=[_OverflowPlugin()])
+    record = outcome.import_file
+    assert record.status == ImportStatus.FAILED
+    assert record.source_type == "contoh_plugin"
+    assert record.error is not None and "tak terduga" in record.error
+    assert _names(settings.inbox_dir) == []
+    assert _names(settings.failed_dir) == [record.stored_name]
+    assert _count(session) == 0
+    # The session keeps working, and the file may be tried again.
+    again = service.import_path(
+        session,
+        settings,
+        _inbox(settings, "plugin.csv", "PLUGIN-CONTOH\nisi contoh\n"),
+        plugins=[FakePlugin()],
+    )
+    assert again.import_file.id == record.id
+    assert again.import_file.status == ImportStatus.PROCESSED
+
+
+def test_skipped_rows_are_counted_and_reported(session: Session, settings: Settings) -> None:
+    # M1: the total row of this file has no date. It is left out, and that is visible.
+    outcome = service.import_path(session, settings, _inbox(settings, "dk.csv", DEBIT_CREDIT_CSV))
+    assert outcome.import_file.row_count == 3
+    assert service.skipped_rows_of(outcome.import_file) == 1
+    assert service.describe_outcome(outcome) == (
+        "dk.csv: 3 transaksi baru, 0 duplikat dilewati. 1 baris tidak terbaca."
+    )
+    clean = service.import_path(session, settings, _inbox(settings, "a.csv", SIMPLE_CSV))
+    assert service.skipped_rows_of(clean.import_file) == 0
+
+
+def test_skipped_rows_are_counted_after_a_confirmed_mapping(
+    session: Session, settings: Settings
+) -> None:
+    text = UNSIGNED_CSV + "Catatan,baris ini bukan transaksi,\n"
+    record = service.import_path(session, settings, _inbox(settings, "ragu.csv", text)).import_file
+    assert record.status == ImportStatus.PENDING
+    mapping = ColumnMapping(header_row=0, date_column=0, description_column=1, amount_column=2)
+    confirmed = service.confirm_mapping(session, settings, record.id, mapping)
+    assert confirmed.row_count == 2
+    assert service.skipped_rows_of(confirmed) == 1
+
+
+def test_a_file_above_the_size_limit_fails_with_a_message(
+    session: Session, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # M6: the inbox and the CLI get the same limit as an upload.
+    monkeypatch.setattr(service, "MAX_IMPORT_BYTES", 10)
+    outcome = service.import_path(session, settings, _inbox(settings, "besar.csv", SIMPLE_CSV))
+    assert outcome.import_file.status == ImportStatus.FAILED
+    assert outcome.import_file.error == service.MSG_TOO_LARGE
+    assert outcome.import_file.source_type == "generic_csv"
+    assert _names(settings.inbox_dir) == []
+    assert len(_names(settings.failed_dir)) == 1
+    assert _count(session) == 0
+
+
+def test_zero_fillers_in_a_debit_credit_pair(session: Session, settings: Settings) -> None:
+    text = (
+        "Tanggal;Uraian;Debit;Kredit\n"
+        "01/02/2026;Gaji Contoh;0,00;5.000.000,00\n"
+        "02/02/2026;Kopi Contoh;25.000,00;0,00\n"
+    )
+    outcome = service.import_path(session, settings, _inbox(settings, "nol.csv", text))
+    assert outcome.import_file.status == ImportStatus.PROCESSED
+    amounts = session.scalars(select(Transaction.amount).order_by(Transaction.date)).all()
+    assert list(amounts) == [5_000_000, -25_000]
+
+
+def test_dash_fillers_in_a_debit_credit_pair_wait_for_the_user(
+    session: Session, settings: Settings
+) -> None:
+    # A `-` is not a number, so the columns are not trusted and nothing is imported unasked.
+    text = (
+        "Tanggal;Uraian;Debit;Kredit\n"
+        "01/02/2026;Gaji Contoh;-;5.000.000,00\n"
+        "02/02/2026;Kopi Contoh;25.000,00;-\n"
+    )
+    outcome = service.import_path(session, settings, _inbox(settings, "strip.csv", text))
+    assert outcome.import_file.status == ImportStatus.PENDING
+    assert _count(session) == 0
+
+
+def test_a_move_that_fails_does_not_lose_or_repeat_the_import(
+    session: Session, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(source: Path, target: Path) -> None:
+        raise PermissionError("berkas sedang dipakai")
+
+    source = _inbox(settings, "mutasi.csv", SIMPLE_CSV)
+    with monkeypatch.context() as patch:
+        patch.setattr(service, "_move", refuse)
+        first = service.import_path(session, settings, source)
+    assert first.import_file.status == ImportStatus.PROCESSED
+    assert _names(settings.inbox_dir) == ["mutasi.csv"]
+    assert _count(session) == 4
+
+    # The next start finds the file again: it is recognized, nothing is added, and it is
+    # put away this time.
+    again = service.import_path(session, settings, source)
+    assert again.duplicate is True
+    assert _count(session) == 4
+    assert _names(settings.inbox_dir) == []
+    assert _names(settings.processed_dir) == [first.import_file.stored_name]
