@@ -62,7 +62,18 @@ class ImportFile(Base):
         enum_column(ImportStatus), default=ImportStatus.PENDING
     )
     error: Mapped[str | None] = mapped_column(Text)
+    # Transactions added by this file. Rows that already existed are in duplicate_count.
     row_count: Mapped[int] = mapped_column(Integer, default=0)
+    duplicate_count: Mapped[int] = mapped_column(Integer, default=0)
+    # The account the rows belong to, when the user named one.
+    account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), index=True)
+    # File name inside data/pending, data/processed, or data/failed (the status says which).
+    stored_name: Mapped[str | None] = mapped_column(String(255))
+    # Generic CSV/XLSX only: {"mapping": {...}, "confidence": 0.0-1.0, "signature": str | None}.
+    # While status is pending this is the proposal the user still has to confirm.
+    mapping: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    # True when the rows came from a guess that the user should check (AI-read PDF).
+    needs_review: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 class Category(Base):

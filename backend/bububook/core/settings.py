@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     ai_provider: AIProvider = "none"
     ai_model: str = ""
     frontend_dist: Path = REPO_ROOT / "frontend" / "dist"
+    # Import files dropped into data/inbox while the app runs (BUBU_WATCH_INBOX=false to stop).
+    watch_inbox: bool = True
 
     # These two keep their conventional names (no BUBU_ prefix).
     anthropic_api_key: str = Field(default="", validation_alias="ANTHROPIC_API_KEY")
@@ -57,6 +59,11 @@ class Settings(BaseSettings):
         return self.data_dir / "inbox"
 
     @property
+    def pending_dir(self) -> Path:
+        """Uploads being read, and files that wait for the user to confirm their columns."""
+        return self.data_dir / "pending"
+
+    @property
     def processed_dir(self) -> Path:
         return self.data_dir / "processed"
 
@@ -66,7 +73,13 @@ class Settings(BaseSettings):
 
     def ensure_data_dirs(self) -> None:
         """Create the data folder layout if it does not exist yet."""
-        for folder in (self.data_dir, self.inbox_dir, self.processed_dir, self.failed_dir):
+        for folder in (
+            self.data_dir,
+            self.inbox_dir,
+            self.pending_dir,
+            self.processed_dir,
+            self.failed_dir,
+        ):
             folder.mkdir(parents=True, exist_ok=True)
 
 
