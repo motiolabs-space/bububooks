@@ -10,6 +10,8 @@ dependencies = [
     "pydantic>=2.9",
     "pydantic-settings>=2.6",
     "typer>=0.12",
+    "sqlalchemy>=2.0.36",
+    "alembic>=1.14",
 ]
 
 [project.scripts]
@@ -44,6 +46,10 @@ extend-exclude = ["docs", "frontend"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "C4", "RUF"]
+
+[tool.ruff.lint.isort]
+# backend/alembic/ is the migration folder, not the library: keep `alembic` third-party.
+known-third-party = ["alembic"]
 
 [tool.mypy]
 python_version = "3.12"
