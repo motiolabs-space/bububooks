@@ -71,11 +71,50 @@ Branch `phase-4`. Backend only; the screens are Phase 6.
 
 ## Acceptance checks
 
-VERIFY_TABLE
+Phase 4 check from the build spec: unit tests for each item below.
+
+| Check | Result | Where |
+|---|---|---|
+| Income split and rounding | PASS | `test_money.py` (floor, remainder to first, totals for many amounts), `test_allocations.py::test_an_income_is_split_when_it_is_recorded`, `::test_the_rounding_remainder_goes_to_emas` |
+| Override (must total the income) | PASS | `test_allocations.py::test_a_single_income_can_get_its_own_split`, `::test_an_override_must_total_the_income_exactly` (8 bad cases), `::test_an_override_can_be_given_when_recording` |
+| The 100% validation | PASS | `test_strategies.py::test_a_strategy_that_does_not_total_100_percent_is_refused`, `::test_the_number_of_funds_must_be_2_to_8`, `::test_validation_also_holds_below_the_api` |
+| Seeded 3 Warna Uang default | PASS | `test_strategies.py::test_the_seeded_default_is_3_warna_uang`, `::test_templates_come_from_the_prd` |
+| Reset to original | PASS | `test_strategies.py::test_reset_restores_the_original_template`, `::test_reset_of_a_custom_strategy_goes_to_3_warna_uang` |
+| Tips links endpoint, empty URLs hidden | PASS | `test_dashboard.py::test_tips_links_hide_entries_without_a_url`, `::test_the_shipped_links_file_has_no_url_so_every_card_is_hidden`, `::test_tips_links_survive_a_broken_file` |
+| Strategy versioning: earlier months unchanged | PASS | `test_strategies.py::test_changing_the_strategy_leaves_earlier_months_unchanged` (splits, fund figures, and ledger of January and February compared before and after a March change) |
+| Fund month summary with carry over | PASS | `test_funds.py::test_unused_balance_carries_over_to_the_next_month`, `::test_a_fund_that_resets_monthly_does_not_carry_over`, `::test_a_fund_may_go_negative_and_the_debt_carries_over`, `::test_balances_follow_the_funds_across_a_template_switch` |
+| Required-saving math | PASS | `test_plans.py::test_required_monthly_saving` (15 cases: rounding up, no months left, date passed, target reached or exceeded), `::test_months_between_rounds_up` |
+
+Extra points from the phase notes:
+
+| Point | Result | Where |
+|---|---|---|
+| Expenses still land in a fund after a template switch | PASS | `test_strategies.py::test_switching_template_moves_every_expense_category_to_a_fund_that_exists`, `::test_every_seeded_expense_category_maps_into_every_template` |
+| Imported and existing incomes get allocations | PASS | `test_allocations.py::test_imported_incomes_are_allocated_and_expenses_get_a_fund`, `::test_rows_from_before_this_phase_are_backfilled_at_start` |
+| Edit, delete, amount, date, type keep allocations consistent | PASS | `test_allocations.py` section "edits keep the ledger consistent" (5 tests) |
+| Endpoints of kickoff row 9 | PASS | `POST /transactions`, `DELETE /transactions/{id}`, `POST /life-plans/{id}/contributions`, `GET /settings`, `GET /allocations/export`, all tested |
+| Dashboard under 1 second with 50.000 transactions | PASS | `test_dashboard.py::test_dashboard_stays_fast_with_50000_transactions`: best of three under 1.0 s; measured 0.04 to 0.08 s on this machine, and the sums are checked against the seeded rows |
+| No URL or handle added to `content/links.json` | PASS | file unchanged; a test asserts every URL is empty |
 
 ## Verify output
 
-VERIFY_SUMMARY
+`bash scripts/verify.sh`: exit 0, `VERIFY OK: all checks passed`.
+
+| Step | Result |
+|---|---|
+| backend: ruff check | PASS |
+| backend: ruff format --check | PASS |
+| backend: mypy (strict, 97 source files) | PASS |
+| backend: pytest | PASS, 702 passed in about 107 s (450 before this phase) |
+| frontend: eslint | PASS |
+| frontend: prettier --check | PASS |
+| frontend: typecheck | PASS |
+| frontend: vitest | PASS, 3 passed |
+| frontend: build | PASS |
+
+The script itself changed in one place: `BUBU_CONTENT_DIR` is unset with the other
+variables. It needs no network and no Docker; the test suite still refuses every
+connection that leaves this machine.
 
 ## Skipped or uncertain
 
