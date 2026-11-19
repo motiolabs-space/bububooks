@@ -5,6 +5,7 @@ import pytest
 from typer.testing import CliRunner
 
 from bububook.cli import app
+from bububook.core.hosts import allowed_hosts
 from bububook.core.settings import get_settings
 from tests.import_fixtures import OVERLAP_CSV, SIMPLE_CSV, write_text
 
@@ -58,6 +59,27 @@ def test_start_runs_uvicorn_with_settings(monkeypatch: pytest.MonkeyPatch, tmp_p
         }
     ]
     assert (tmp_path / "data" / "inbox").is_dir()
+
+
+def test_start_with_a_host_option_tells_the_app_which_address_it_listens_on(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Registered with monkeypatch first, so the value the command sets is undone.
+    monkeypatch.setenv("BUBU_HOST", "127.0.0.1")
+    get_settings.cache_clear()
+    seen: list[str] = []
+
+    def fake_run(target: str, **kwargs: object) -> None:
+        # What `create_app` will read when uvicorn builds the app.
+        seen.append(get_settings().host)
+        assert kwargs["host"] == "10.8.0.1"
+
+    monkeypatch.setattr("uvicorn.run", fake_run)
+    result = runner.invoke(app, ["start", "--host", "10.8.0.1"])
+    assert result.exit_code == 0, result.output
+    assert seen == ["10.8.0.1"]
+    assert "10.8.0.1" in allowed_hosts(get_settings().allowed_hosts, get_settings().host)
+    get_settings.cache_clear()
 
 
 def _transaction_count(tmp_path: Path) -> int:

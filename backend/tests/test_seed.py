@@ -2,7 +2,6 @@
 
 from collections import Counter
 
-from fastapi.testclient import TestClient
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
@@ -18,6 +17,7 @@ from bububook.services.strategy_templates import (
     STRATEGY_TEMPLATES,
     TOTAL_BASIS_POINTS,
 )
+from tests.local_client import local_client
 
 
 def _count(session: Session, model: type[AllocationStrategy] | type[Category] | type[Fund]) -> int:
@@ -168,7 +168,7 @@ def test_existing_data_is_never_overwritten(session: Session) -> None:
 
 def test_app_start_migrates_and_seeds_once(settings: Settings) -> None:
     for _ in range(2):  # the second start must not seed again
-        with TestClient(create_app(settings)) as client:
+        with local_client(create_app(settings)) as client:
             assert client.get("/api/health").status_code == 200
     assert settings.db_path.is_file()
 

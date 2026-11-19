@@ -17,6 +17,7 @@ from bububook.ai import build_provider
 from bububook.api.imports import MAX_UPLOAD_BYTES
 from bububook.api.router import api_router
 from bububook.core.db import make_engine, make_session_factory, sqlite_url
+from bububook.core.hosts import HostCheckMiddleware, allowed_hosts
 from bububook.core.limits import BodyLimitMiddleware
 from bububook.core.migrations import upgrade_database
 from bububook.core.settings import Settings, get_settings
@@ -124,6 +125,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     # The largest honest request is one upload; the form around the file needs a little room.
     app.add_middleware(BodyLimitMiddleware, max_bytes=MAX_UPLOAD_BYTES + REQUEST_OVERHEAD_BYTES)
+    # Added last, so it runs first: a request under a foreign name reaches nothing.
+    app.add_middleware(
+        HostCheckMiddleware, allowed=allowed_hosts(settings.allowed_hosts, settings.host)
+    )
     app.include_router(api_router)
 
     @app.exception_handler(DomainError)

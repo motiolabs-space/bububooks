@@ -24,6 +24,7 @@ from tests.ledger_fixtures import (
     save_strategy,
     split_of,
 )
+from tests.local_client import local_client
 
 DEFAULT_SPLIT = {"emas": 1_000_000, "merah": 6_000_000, "biru": 2_000_000, "hijau": 1_000_000}
 
@@ -382,7 +383,7 @@ def test_imported_incomes_are_allocated_and_expenses_get_a_fund(client: TestClie
 
 
 def test_rows_from_before_this_phase_are_backfilled_at_start(settings: Settings) -> None:
-    with TestClient(create_app(settings)) as first, _session(first) as session:
+    with local_client(create_app(settings)) as first, _session(first) as session:
         for number, amount in enumerate((3_000_000, -45_000, 1_234_567, -9_000)):
             session.add(
                 Transaction(
@@ -395,7 +396,7 @@ def test_rows_from_before_this_phase_are_backfilled_at_start(settings: Settings)
             )
         session.commit()
         assert session.scalar(select(func.count()).select_from(IncomeAllocation)) == 0
-    with TestClient(create_app(settings)) as second:
+    with local_client(create_app(settings)) as second:
         assert _check_every_income_is_allocated(second) == 2
         items = second.get("/api/transactions").json()["items"]
         merah = _fund_ids(second)["merah"]

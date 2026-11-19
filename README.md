@@ -167,6 +167,18 @@ Pilih salah satu cara berikut:
    **wajib** meminta kata sandi (misalnya HTTP Basic Auth) sebelum meneruskan
    permintaan apa pun, termasuk ke `/api`.
 
+   BubuBook hanya menjawab permintaan yang memakai nama yang dikenalnya. Tulis
+   nama host publikmu di `.env`, lalu jalankan `docker compose up -d` lagi:
+
+   ```bash
+   BUBU_ALLOWED_HOSTS=buku.example.com
+   ```
+
+   Tanpa itu, halaman yang dibuka lewat `https://buku.example.com` dijawab
+   HTTP 400 ("Alamat ini tidak dikenali BubuBook"). Proxy harus meneruskan
+   header `Host` apa adanya (Caddy melakukannya sendiri; di Nginx tambahkan
+   `proxy_set_header Host $host;`).
+
 Tutup juga port 8787 di firewall VPS.
 
 ### Menyesuaikan kontainer
@@ -191,6 +203,7 @@ opsional; tanpa berkas `.env` pun BubuBook jalan dengan nilai bawaan.
 | `BUBU_DATA_DIR` | `./data` | Folder data (basis data dan berkas impor). Dengan Docker selalu `/data` di dalam volume. |
 | `BUBU_PORT` | `8787` | Port aplikasi. Dengan Docker: port yang dibuka di mesin host. |
 | `BUBU_HOST` | `127.0.0.1` | Alamat yang didengarkan. Biarkan `127.0.0.1` karena belum ada login. Di dalam kontainer sudah diatur. |
+| `BUBU_ALLOWED_HOSTS` | kosong | Nama tambahan yang boleh dipakai untuk membuka BubuBook, dipisah koma (misalnya `buku.example.com`). `localhost`, `127.0.0.1`, dan `[::1]` selalu boleh; nama lain dijawab HTTP 400. `*` mengizinkan semua nama: hanya di belakang reverse proxy yang memeriksa nama host sendiri. |
 | `BUBU_AI_PROVIDER` | `none` | `none`, `anthropic`, atau `ollama`. |
 | `BUBU_AI_MODEL` | kosong | Nama model. Wajib diisi kalau penyedia AI dipilih; BubuBook tidak menebak nama model. |
 | `ANTHROPIC_API_KEY` | kosong | Kunci API, wajib untuk `anthropic`. |

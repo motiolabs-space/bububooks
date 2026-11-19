@@ -12,6 +12,7 @@ from bububook.core.settings import REPO_ROOT, Settings
 from bububook.main import create_app
 from bububook.services import mascots
 from tests.ledger_fixtures import expense, income, pin_today
+from tests.local_client import local_client
 
 SVG = (
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><circle cx="4" cy="4" r="3"/></svg>'
@@ -52,7 +53,7 @@ def packs_dir(tmp_path: Path) -> Path:
 def pack_client(app_settings: Settings, packs_dir: Path) -> Iterator[TestClient]:
     """An app that reads its packs from a folder the test fills."""
     custom = app_settings.model_copy(update={"mascots_dir": packs_dir})
-    with TestClient(create_app(custom)) as test_client:
+    with local_client(create_app(custom)) as test_client:
         pin_today(test_client)
         yield test_client
 

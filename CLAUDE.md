@@ -143,6 +143,13 @@ bash scripts/docker-check.sh           # container acceptance check (needs the d
 - Backup: `GET /api/backup` (`services/backup.py`) copies the database with the SQLite
   backup API of the driver connection, into `data/pending/` under the staging prefix,
   and removes the copy after sending. No SQL, and never a shared temp folder.
+- `core/hosts.HostCheckMiddleware` serves a request only when its `Host` is `localhost`,
+  `127.0.0.1`, `[::1]`, the address in `BUBU_HOST` (unless that is `0.0.0.0`), or a name
+  in `BUBU_ALLOWED_HOSTS` (comma separated; `*` allows all). Any other host gets 400, and
+  a non-GET request with an `Origin` from a host that is not allowed gets 403. This is
+  the protection against DNS rebinding; never add a name to the default list. Tests
+  build their client with `tests/local_client.local_client` (base URL `127.0.0.1`),
+  because Starlette's default host `testserver` is refused.
 - `core/limits.BodyLimitMiddleware` refuses a request whose Content-Length is above the
   upload limit before the body is read. The app has no login: the default bind stays
   `127.0.0.1`, and the compose file must never publish on `0.0.0.0`.

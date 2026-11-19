@@ -27,6 +27,10 @@ class Settings(BaseSettings):
     data_dir: Path = REPO_ROOT / "data"
     host: str = "127.0.0.1"
     port: int = Field(default=8787, ge=1, le=65535)
+    # Extra names the app answers under, comma separated (`buku.example.com`). The local
+    # names always work. `*` allows every name: only behind a reverse proxy that checks
+    # the Host header itself. See `core/hosts.py`.
+    allowed_hosts: str = ""
     tips_base_url: str = ""
     ai_provider: AIProvider = "none"
     ai_model: str = ""

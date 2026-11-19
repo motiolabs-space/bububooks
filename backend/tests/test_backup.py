@@ -13,6 +13,7 @@ from bububook.core.settings import Settings
 from bububook.services.backup import write_backup
 from bububook.services.errors import DomainError
 from tests.ledger_fixtures import income, pin_today
+from tests.local_client import local_client
 
 
 def test_backup_is_a_whole_sqlite_copy_with_the_users_rows(
@@ -63,7 +64,7 @@ def test_a_restored_backup_starts_as_the_same_book(
     )
     restored.ensure_data_dirs()
     restored.db_path.write_bytes(backup)
-    with TestClient(create_app(restored)) as second:
+    with local_client(create_app(restored)) as second:
         items = second.get("/api/transactions").json()["items"]
     assert [(item["amount"], item["description"]) for item in items] == [
         (2_500_000, "Proyek sampingan")

@@ -16,6 +16,9 @@ services:
       # do not publish it on a public address. See "Pasang di VPS" in README.md.
       - "127.0.0.1:${BUBU_PORT:-8787}:8787"
     environment:
+      # Names the app answers under besides localhost and 127.0.0.1, for example the
+      # host name of a reverse proxy (see "Pasang di VPS" in README.md).
+      BUBU_ALLOWED_HOSTS: ${BUBU_ALLOWED_HOSTS:-}
       BUBU_AI_PROVIDER: ${BUBU_AI_PROVIDER:-none}
       BUBU_AI_MODEL: ${BUBU_AI_MODEL:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}

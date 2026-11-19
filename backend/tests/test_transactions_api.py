@@ -10,6 +10,7 @@ from bububook.ai.base import AIError
 from bububook.core.settings import Settings
 from bububook.main import create_app
 from tests.import_fixtures import SIMPLE_CSV, FakeExtractor
+from tests.local_client import local_client
 
 SECOND_CSV = """Tanggal,Keterangan,Jumlah
 05/03/2026,Toko Serba Ada 0091,-75000
@@ -338,14 +339,14 @@ def test_the_app_does_not_start_with_a_provider_but_no_model(
     settings: Settings, provider: str
 ) -> None:
     broken = settings.model_copy(update={"ai_provider": provider, "anthropic_api_key": "test-key"})
-    with pytest.raises(AIConfigError) as excinfo, TestClient(create_app(broken)):
+    with pytest.raises(AIConfigError) as excinfo, local_client(create_app(broken)):
         pass
     assert "BUBU_AI_MODEL" in excinfo.value.message
 
 
 def test_the_app_starts_with_a_configured_provider_without_calling_it(settings: Settings) -> None:
     configured = settings.model_copy(update={"ai_provider": "ollama", "ai_model": "model-contoh"})
-    with TestClient(create_app(configured)) as client:
+    with local_client(create_app(configured)) as client:
         assert client.app.state.ai.name == "ollama"  # type: ignore[attr-defined]
         assert client.get("/api/health").status_code == 200
 

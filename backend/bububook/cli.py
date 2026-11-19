@@ -1,5 +1,6 @@
 """Command line interface: `bububook start`, `import`, `categorize`, and `doctor`."""
 
+import os
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated
@@ -48,6 +49,11 @@ def start(
     configure_logging()
     bind_host = host or settings.host
     bind_port = port or settings.port
+    if host:
+        # The app is built by uvicorn from the settings; it must learn the address given
+        # here, because the Host check serves the address the app listens on.
+        os.environ["BUBU_HOST"] = host
+        get_settings.cache_clear()
     typer.echo(f"BubuBook berjalan di http://localhost:{bind_port}")
     typer.echo(f"Folder data: {settings.data_dir.resolve()}")
     uvicorn.run(

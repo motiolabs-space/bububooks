@@ -19,6 +19,7 @@ from bububook.models.enums import CheckinKind, ImportStatus
 from bububook.services import checkins
 from bububook.services.watcher import InboxWatcher
 from tests.import_fixtures import OVERLAP_CSV, SIMPLE_CSV, write_text
+from tests.local_client import local_client
 
 DEADLINE_SECONDS = 15.0
 
@@ -158,7 +159,7 @@ def test_the_app_runs_the_watcher_and_stops_it_on_shutdown(tmp_path: Path) -> No
         frontend_dist=tmp_path / "dist",
         watch_inbox=True,
     )
-    with TestClient(create_app(settings)) as client:
+    with local_client(create_app(settings)) as client:
         inbox_watcher = client.app.state.inbox_watcher  # type: ignore[attr-defined]
         assert inbox_watcher.running
         write_text(settings.inbox_dir / "a.csv", SIMPLE_CSV)

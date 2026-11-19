@@ -17,11 +17,13 @@ from bububook.core.migrations import upgrade_database
 from bububook.core.settings import Settings
 from bububook.main import create_app
 from bububook.services.seed import seed_database
+from tests.local_client import local_client
 
 ENV_NAMES = (
     "BUBU_DATA_DIR",
     "BUBU_HOST",
     "BUBU_PORT",
+    "BUBU_ALLOWED_HOSTS",
     "BUBU_TIPS_BASE_URL",
     "BUBU_AI_PROVIDER",
     "BUBU_AI_MODEL",
@@ -136,7 +138,7 @@ def app_settings(settings: Settings, database_templates: DatabaseTemplates) -> S
 
 @pytest.fixture
 def client(app_settings: Settings) -> Iterator[TestClient]:
-    with TestClient(create_app(app_settings)) as test_client:
+    with local_client(create_app(app_settings)) as test_client:
         yield test_client
 
 
