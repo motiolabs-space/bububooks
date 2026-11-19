@@ -256,3 +256,50 @@ Design mismatch count: HIGH 3 (H1, H2, H3), MEDIUM 8 (M4 to M11), LOW 19 (D1 to 
 CRITICAL 0, HIGH 3, MEDIUM 11, LOW 32 (L1 to L13 and D1 to D19).
 
 VERDICT: FIX
+
+## Fixes applied
+
+Fixed on branch `phase-6` after the review. `bash scripts/verify.sh` passes (`VERIFY OK`, exit 0; Vitest 17 files, 90 tests).
+Seen in the built-in browser against the built frontend and a backend on port 8797 with
+`BUBU_DATA_DIR` in a temp folder (stopped afterwards): Beranda at 360px and 460px, Strategi
+Alokasi at 800, 1024, 1280 and 1440px, Catat Transaksi in the dark theme at 1280px, Riwayat
+Transaksi at 360px.
+
+| Finding | Status | What was done |
+|---|---|---|
+| H1 Strategy editor rows collapse | FIXED | `StrategyEditor.tsx`: the five-column row is a container query on the row list (`@min-[520px]`), with `minmax(140px,1fr)` for the name; below it the row wraps to two lines. Measured name width: 112px at 800px, 176px at 1024px, 285px at 1280px, 365px at 1440px (was 17, 17, 66, 146). Test: `StrategyEditor.test.tsx` (row layout). |
+| H2 Dark theme: active chip and sidebar item | FIXED | `index.css`: `html.dark .nav-link:hover/.active`, `html.dark .chip.active/:hover` and `html.dark .nav-import` now carry the light-surface colors. Measured: chip `rgb(42,106,72)` on `rgb(232,242,233)`, nav `rgb(37,91,63)` on `rgb(228,241,232)`. Test: `theme.test.ts` computes the WCAG contrast (at least 4.5) from the stylesheet. |
+| H3 Beranda totals clipped at 360px | FIXED | `index.css`: `.grid-3.keep-3` keeps three columns only from 441px to 520px; below it the cards stack at the normal size, and `.kpi .metric` wraps (`overflow-wrap:anywhere`). Measured at 360px: `scrollWidth` equals `clientWidth` (302px) for `Rp10.000.001`; at 460px 116px, one line. Test: `theme.test.ts`. This also settles D5 for the stacked case. |
+| M1 422 shown as the generic message | FIXED | `api/client.ts` maps a list `detail` to `Isian "<field>" belum pas...` through `id.errors.fields`. Form checks: the import mapping refuses "neither debit nor credit" before sending; Detail Rencana shows "not found" for a non-numeric id without a request; date inputs have `min`/`max`. Tests: `api/client.test.ts`, `Impor.test.tsx`, `Rencana.test.tsx`. |
+| M2 `1.500rb` read as Rp1.500 | FIXED | `lib/money.ts`: with a suffix a dot only groups thousands, a comma is the decimal mark, other dotted forms (`1.5jt`) are refused. Tests in `money.test.ts` (`1.500rb`, `2.500 ribu`, `1.5jt`, ...). |
+| M3 Rules and category mapping not manageable | DEFERRED | A new feature (list and delete rules, add categories, change a category's Pos Dana: five unused endpoints, a new card, forms and strings), not a small and safe fix. To be planned as its own task. |
+| M4 Brand mark is a cropped wordmark | FIXED | `AppShell.tsx` uses the mascot pack's `avatar` (cat-face fallback while loading). Test: `App.test.tsx`. |
+| M5 Sidebar footer not pinned | FIXED | Removed `mt-4`; `.side-footer{margin-top:auto}` applies. Test: `App.test.tsx`. |
+| M6 Dark theme: muted text on light surfaces | FIXED | `.callout .muted,.drop .muted{color:#758179}` next to `.hero .muted`. Test: `theme.test.ts`. |
+| M7 Beranda without "Transaksi terbaru" | FIXED | `Beranda.tsx`: a `grid-2` with the three newest transactions beside the reminders. Test: `App.test.tsx`. |
+| M8 Riwayat edit form vs design 14 | FIXED | `RiwayatTransaksi.tsx`: `grid-2` with the form card and a "Sumber & status" card (source, categorised by, Darurat). Test: `RiwayatTransaksi.test.tsx`. |
+| M9 Scope select truncated at 360px | FIXED | `.table-wrap td select.input{min-width:104px}`. Measured 104px at 360px, no page scroll. Test: `theme.test.ts`. |
+| M10 Import result as a sentence | FIXED | `Impor.tsx`: `grid-3 keep-3` of three `Kpi` cards (Dibaca, Duplikat, Perlu dicek) above the sentence. Test: `Impor.test.tsx`. |
+| M11 Create plan form not two cards | FIXED | `PlanForm.tsx` has a split layout (`splitTitle`): form card plus a card with the compact Bubu hero and the estimate as a `.metric`; `RencanaKeuangan.tsx` uses it. The edit form on Detail Rencana keeps the single-card layout. Test: `Rencana.test.tsx`. |
+| L1 to L13, D1 to D19 | DEFERRED | LOW: left alone as instructed. (L11 is partly covered by the new tests for `1.500rb`, the 422 path, the dark theme and the widths.) |
+
+Design mismatches at MEDIUM or above, by row of the table above:
+
+| Screen | Mismatch | Status |
+|---|---|---|
+| Beranda | Month totals clipped at 360px (H3) | FIXED |
+| Beranda | Recent transactions row dropped (M7) | FIXED |
+| Catat Transaksi | Selected scope chip blank in dark (H2) | FIXED |
+| Catat Transaksi | Muted text on light callout in dark (M6) | FIXED |
+| Riwayat Transaksi | Edit form layout (M8) | FIXED |
+| Riwayat Transaksi | Scope select truncated at 360px (M9) | FIXED |
+| Impor | Result as a sentence, not KPI cards (M10) | FIXED |
+| Strategi Alokasi | Editor rows collapse 521 to 1300px (H1) | FIXED |
+| Rencana Keuangan | Create form layout (M11) | FIXED |
+| Shared | Active sidebar item unreadable in dark (H2) | FIXED |
+| Shared | Brand mark is a cropped wordmark (M4) | FIXED |
+| Shared | Sidebar footer not pinned (M5) | FIXED |
+
+Not seen in the browser after the fix (covered by tests only): the import result cards, the
+edit form of Riwayat Transaksi, the create form of Rencana Keuangan, the drop zone in the dark
+theme.
