@@ -18,6 +18,11 @@ model, phases), `docs/DECISIONS.md`, `docs/KICKOFF.md`, `docs/ASSUMPTIONS.md`, a
   `data/` holds `bububook.db`, `inbox/` (watched), `pending/` (uploads being read and
   files waiting for a column mapping), `processed/`, `failed/`.
 - `scripts/verify.sh`: every lint and test command; keep it current.
+- `scripts/docker-check.sh`: builds and starts the container in a throwaway Compose
+  project and checks it (needs Docker and network; not part of verify).
+- `Dockerfile`, `docker-compose.yml`, `.dockerignore`: one container, one process, port
+  8787 published on `127.0.0.1` only, data in the volume at `/data`, non-root user.
+- `README.md` (Bahasa Indonesia, users) and `CONTRIBUTING.md` (English, contributors).
 - `pyproject.toml` and `uv.lock` are at the repo root; the venv is `.venv/`.
 
 ## Commands
@@ -45,6 +50,10 @@ npm run build        # output in frontend/dist, served by FastAPI
 npm run lint && npm run format:check && npm run typecheck && npm test
 
 bash scripts/verify.sh                 # everything; must pass before a phase is done
+
+docker compose config                  # validate the compose file (no daemon needed)
+docker compose up -d --build           # build and run the container on 127.0.0.1:8787
+bash scripts/docker-check.sh           # container acceptance check (needs the daemon)
 ```
 
 ## Conventions
@@ -125,6 +134,19 @@ bash scripts/verify.sh                 # everything; must pass before a phase is
   template database that `conftest.py` migrates and seeds once per run; a test of the
   migrations or of the first start uses its own engine or `create_app(settings)`.
   Tests use synthetic fixtures and `tmp_path`, never `data/` or `samples/`.
-- New dependency: add it to `pyproject.toml` or `frontend/package.json`, sync, and
-  commit the lock file. Log workarounds in `docs/ASSUMPTIONS.md` (append one line).
+- Backup: `GET /api/backup` (`services/backup.py`) copies the database with the SQLite
+  backup API of the driver connection, into `data/pending/` under the staging prefix,
+  and removes the copy after sending. No SQL, and never a shared temp folder.
+- `core/limits.BodyLimitMiddleware` refuses a request whose Content-Length is above the
+  upload limit before the body is read. The app has no login: the default bind stays
+  `127.0.0.1`, and the compose file must never publish on `0.0.0.0`.
+- Packaging: the image installs the project in place (editable) because the app finds
+  `backend/alembic`, `frontend/dist`, `content/`, and `mascots/` relative to the repo
+  root (`core/settings.REPO_ROOT`). A new top-level folder the app reads at runtime
+  needs a `COPY` in the `Dockerfile`; `tests/test_packaging.py` checks the COPY paths,
+  the `.dockerignore`, the compose port, and that `uv.lock` matches `pyproject.toml`.
+- Every command or path written in `README.md` or `CONTRIBUTING.md` must be real: run
+  it or check it against the code before writing it down.
+- New dependency: add it to `pyproject.toml` or `frontend/package.json`, run
+  `.venv/Scripts/uv lock` and sync, and commit the lock file. Log workarounds in `docs/ASSUMPTIONS.md` (append one line).
 - Do not run anything inside `docs/design-reference/`.

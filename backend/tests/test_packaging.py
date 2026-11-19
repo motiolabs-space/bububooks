@@ -78,3 +78,28 @@ def test_compose_publishes_only_on_this_machine_and_keeps_data_in_a_volume() -> 
     # No key and no model name is written into the file.
     assert "ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}" in text
     assert "BUBU_AI_MODEL: ${BUBU_AI_MODEL:-}" in text
+
+
+def _requirements(entries: list[str]) -> set[tuple[str, str]]:
+    found = set()
+    for entry in entries:
+        match = re.fullmatch(r"([A-Za-z0-9._-]+)\s*(.*)", entry.strip())
+        assert match, entry
+        found.add((match.group(1).lower().replace("_", "-"), match.group(2).replace(" ", "")))
+    return found
+
+
+def test_the_lock_file_matches_pyproject() -> None:
+    """`uv sync --locked` (CI and the Docker build) refuses a lock file that is behind."""
+    project = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    lock = tomllib.loads((REPO_ROOT / "uv.lock").read_text(encoding="utf-8"))
+    (locked,) = [package for package in lock["package"] if package["name"] == "bububook"]
+    metadata = locked["metadata"]
+
+    def pairs(items: list[dict[str, str]]) -> set[tuple[str, str]]:
+        return {(item["name"], item.get("specifier", "")) for item in items}
+
+    assert pairs(metadata["requires-dist"]) == _requirements(project["project"]["dependencies"])
+    assert pairs(metadata["requires-dev"]["dev"]) == _requirements(
+        project["dependency-groups"]["dev"]
+    )

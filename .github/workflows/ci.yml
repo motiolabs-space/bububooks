@@ -37,3 +37,14 @@ jobs:
 
       - name: Lint and tests (backend and frontend)
         run: bash scripts/verify.sh
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Builds the image, starts it, and checks the app, the non-root user, the
+      # healthcheck, and that data survives a new container on the same volume.
+      - name: Build, start, and check the container
+        run: bash scripts/docker-check.sh
