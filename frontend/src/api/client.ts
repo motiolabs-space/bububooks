@@ -1,4 +1,6 @@
 // Thin fetch wrapper. All requests go to the local BubuBook backend under /api.
+import { id } from "../i18n/id";
+
 export const API_BASE = "/api";
 
 export class ApiError extends Error {
@@ -11,13 +13,79 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, {
-    headers: { Accept: "application/json" },
-    signal,
-  });
-  if (!response.ok) {
-    throw new ApiError(response.status, `GET ${path} failed with ${response.status}`);
+/** The backend answers errors as `{"detail": "..."}` in Bahasa Indonesia. */
+async function errorMessage(response: Response): Promise<string> {
+  try {
+    const body: unknown = await response.json();
+    if (body && typeof body === "object" && "detail" in body) {
+      const detail = (body as { detail: unknown }).detail;
+      if (typeof detail === "string" && detail.trim()) return detail;
+    }
+  } catch {
+    // Not JSON: fall through to the generic message.
   }
+  return id.common.requestFailed;
+}
+
+async function request<T>(method: string, path: string, init: RequestInit = {}): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      ...init,
+      method,
+      headers: { Accept: "application/json", ...init.headers },
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    throw new ApiError(0, id.common.serverUnreachable);
+  }
+  if (!response.ok) {
+    throw new ApiError(response.status, await errorMessage(response));
+  }
+  if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
+}
+
+export function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> {
+  return request<T>("GET", path, { signal });
+}
+
+function withJson(body: unknown): RequestInit {
+  if (body === undefined) return {};
+  return { body: JSON.stringify(body), headers: { "Content-Type": "application/json" } };
+}
+
+export function apiPost<T>(path: string, body?: unknown): Promise<T> {
+  return request<T>("POST", path, withJson(body));
+}
+
+export function apiPut<T>(path: string, body?: unknown): Promise<T> {
+  return request<T>("PUT", path, withJson(body));
+}
+
+export function apiPatch<T>(path: string, body?: unknown): Promise<T> {
+  return request<T>("PATCH", path, withJson(body));
+}
+
+export function apiDelete<T = void>(path: string): Promise<T> {
+  return request<T>("DELETE", path);
+}
+
+/** Multipart upload; the browser sets the content type and boundary. */
+export function apiUpload<T>(path: string, form: FormData): Promise<T> {
+  return request<T>("POST", path, { body: form });
+}
+
+/** Builds `?a=1&b=2`, leaving out empty values. */
+export function query(params: Record<string, string | number | null | undefined>): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== null && value !== undefined && value !== "") search.set(key, String(value));
+  }
+  const text = search.toString();
+  return text ? `?${text}` : "";
+}
+
+export function errorText(error: unknown): string {
+  return error instanceof ApiError ? error.message : id.common.requestFailed;
 }

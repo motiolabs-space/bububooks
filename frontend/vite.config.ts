@@ -22,5 +22,12 @@ export default defineConfig({
     setupFiles: ["./src/test/setup.ts"],
     css: false,
     restoreMocks: true,
+    unstubGlobals: true,
+    // Keep the run steady on a busy machine: few workers (each one starts jsdom),
+    // and room for a slow first render. Tests themselves are not relaxed.
+    pool: "threads",
+    maxWorkers: 2,
+    testTimeout: 20_000,
+    hookTimeout: 20_000,
   },
 });

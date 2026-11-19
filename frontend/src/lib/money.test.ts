@@ -1,0 +1,98 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  formatAmountInput,
+  formatPercent,
+  formatRupiah,
+  formatSignedRupiah,
+  parsePercent,
+  parseRupiah,
+  splitAmount,
+} from "./money";
+
+describe("formatRupiah", () => {
+  it("formats integer rupiah the Indonesian way", () => {
+    expect(formatRupiah(1250000)).toBe("Rp1.250.000");
+    expect(formatRupiah(0)).toBe("Rp0");
+    expect(formatRupiah(999)).toBe("Rp999");
+    expect(formatRupiah(1000)).toBe("Rp1.000");
+    expect(formatRupiah(-48000)).toBe("-Rp48.000");
+  });
+
+  it("formats signed amounts", () => {
+    expect(formatSignedRupiah(50000)).toBe("+Rp50.000");
+    expect(formatSignedRupiah(-50000)).toBe("-Rp50.000");
+  });
+
+  it("formats an amount for an input", () => {
+    expect(formatAmountInput(1250000)).toBe("1.250.000");
+    expect(formatAmountInput(null)).toBe("");
+  });
+});
+
+describe("parseRupiah", () => {
+  it("reads Indonesian formatting and returns integers", () => {
+    expect(parseRupiah("1.250.000")).toBe(1250000);
+    expect(parseRupiah("Rp1.250.000")).toBe(1250000);
+    expect(parseRupiah("Rp 1.250.000")).toBe(1250000);
+    expect(parseRupiah("rp. 48.000")).toBe(48000);
+    expect(parseRupiah("1250000")).toBe(1250000);
+    expect(parseRupiah("1.250.000,00")).toBe(1250000);
+    expect(parseRupiah(" 125000 ")).toBe(125000);
+  });
+
+  it("reads the short forms people type", () => {
+    expect(parseRupiah("25rb")).toBe(25000);
+    expect(parseRupiah("25 ribu")).toBe(25000);
+    expect(parseRupiah("1,5jt")).toBe(1500000);
+    expect(parseRupiah("2 juta")).toBe(2000000);
+  });
+
+  it("refuses what is not an amount", () => {
+    expect(parseRupiah("")).toBeNull();
+    expect(parseRupiah("abc")).toBeNull();
+    expect(parseRupiah("-5000")).toBeNull();
+    expect(parseRupiah("1.25.000")).toBeNull();
+    expect(parseRupiah("12,345")).toBeNull();
+    expect(parseRupiah("99999999999999999")).toBeNull();
+  });
+
+  it("round-trips with the formatter", () => {
+    for (const amount of [0, 1, 999, 1000, 1250000, 987654321]) {
+      expect(parseRupiah(formatRupiah(amount))).toBe(amount);
+    }
+  });
+});
+
+describe("percent helpers", () => {
+  it("formats basis points", () => {
+    expect(formatPercent(6000)).toBe("60%");
+    expect(formatPercent(1250)).toBe("12,5%");
+    expect(formatPercent(1205)).toBe("12,05%");
+    expect(formatPercent(0)).toBe("0%");
+  });
+
+  it("parses percentages into basis points", () => {
+    expect(parsePercent("60")).toBe(6000);
+    expect(parsePercent("12,5")).toBe(1250);
+    expect(parsePercent("12.5%")).toBe(1250);
+    expect(parsePercent("100")).toBe(10000);
+    expect(parsePercent("101")).toBeNull();
+    expect(parsePercent("")).toBeNull();
+    expect(parsePercent("x")).toBeNull();
+  });
+});
+
+describe("splitAmount", () => {
+  it("splits like the PRD example", () => {
+    expect(splitAmount(10_000_000, [1000, 6000, 2000, 1000])).toEqual([
+      1_000_000, 6_000_000, 2_000_000, 1_000_000,
+    ]);
+  });
+
+  it("gives the rounding remainder to the first fund", () => {
+    const shares = splitAmount(1001, [1000, 6000, 2000, 1000]);
+    expect(shares).toEqual([101, 600, 200, 100]);
+    expect(shares.reduce((a, b) => a + b, 0)).toBe(1001);
+  });
+});
