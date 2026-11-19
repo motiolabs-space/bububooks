@@ -9,8 +9,12 @@ import re
 import tomllib
 from pathlib import Path
 
+import pytest
+
+import bububook
 from bububook.core.hosts import allowed_hosts
-from bububook.core.settings import REPO_ROOT
+from bububook.core.migrations import ALEMBIC_DIR
+from bububook.core.settings import REPO_ROOT, Settings
 
 DOCKERFILE = REPO_ROOT / "Dockerfile"
 COMPOSE = REPO_ROOT / "docker-compose.yml"
@@ -196,3 +200,182 @@ def test_the_lock_file_matches_pyproject() -> None:
     assert pairs(metadata["requires-dev"]["dev"]) == _requirements(
         project["dependency-groups"]["dev"]
     )
+
+
+# --- review fixes (Phase 7 M5) ----------------------------------------------------------------
+
+
+def _pattern_regex(pattern: str) -> re.Pattern[str]:
+    """A .dockerignore pattern as a regular expression over a path from the context root.
+
+    Docker's rules: `*` and `?` stay inside one path segment, `**` crosses segments, and
+    a pattern has no leading or trailing slash. A pattern that matches a folder also
+    covers everything in it.
+    """
+    parts: list[str] = []
+    index = 0
+    while index < len(pattern):
+        if pattern.startswith("**/", index):
+            parts.append("(?:.*/)?")
+            index += 3
+        elif pattern.startswith("**", index):
+            parts.append(".*")
+            index += 2
+        elif pattern[index] == "*":
+            parts.append("[^/]*")
+            index += 1
+        elif pattern[index] == "?":
+            parts.append("[^/]")
+            index += 1
+        elif pattern[index] == "[":
+            end = pattern.index("]", index)
+            parts.append(pattern[index : end + 1])
+            index = end + 1
+        else:
+            parts.append(re.escape(pattern[index]))
+            index += 1
+    return re.compile("".join(parts) + "(?:/.*)?")
+
+
+def _is_ignored(path: str, patterns: list[str] | None = None) -> bool:
+    """Whether the build context leaves `path` out. The last matching line decides."""
+    lines = patterns if patterns is not None else _lines(DOCKERIGNORE)
+    ignored = False
+    for line in lines:
+        if not line or line.startswith("#"):
+            continue
+        keep = line.startswith("!")
+        pattern = line.lstrip("!").strip("/")
+        if _pattern_regex(pattern).fullmatch(path.strip("/")):
+            ignored = not keep
+    return ignored
+
+
+def test_the_ignore_matcher_reads_patterns_the_way_docker_does() -> None:
+    rules = ["*.md", "!README.md", "front*/", "**/*.pyc", "docs/", ".env.*", "!.env.example"]
+    assert _is_ignored("CLAUDE.md", rules)
+    assert not _is_ignored("README.md", rules)
+    assert not _is_ignored("content/README.md", rules)  # `*` stays in one segment
+    assert _is_ignored("frontend/src/main.tsx", rules)  # a folder takes its files along
+    assert _is_ignored("backend/bububook/__pycache__/x.pyc", rules)
+    assert _is_ignored("x.pyc", rules)
+    assert _is_ignored("docs/reviews/phase-7.md", rules)
+    assert _is_ignored(".env.local", rules) and not _is_ignored(".env.example", rules)
+    assert not _is_ignored("backend/.env.local", rules)  # no `**/`: the root only
+
+
+def _copied_from_the_context() -> list[str]:
+    sources: list[str] = []
+    for line in _lines(DOCKERFILE):
+        if line.startswith("COPY ") and "--from=" not in line:
+            sources.extend(line.split()[1:-1])
+    return sources
+
+
+def test_no_ignore_pattern_removes_something_the_build_copies() -> None:
+    """A glob such as `front*/` or `*.md` would pass a literal comparison and break the build."""
+    for source in _copied_from_the_context():
+        assert not _is_ignored(source), source
+    needed = [
+        "frontend/index.html",
+        "frontend/vite.config.ts",
+        "frontend/tsconfig.json",
+        "content/links.json",
+        "mascots/bubu/manifest.json",
+        "backend/alembic/env.py",
+        "backend/alembic/script.py.mako",
+    ]
+    for folder, pattern in (
+        ("backend/bububook", "*.py"),
+        ("backend/bububook", "py.typed"),
+        ("backend/alembic/versions", "*.py"),
+        ("frontend/src", "*"),
+        ("mascots", "*"),
+        ("content", "*"),
+    ):
+        needed.extend(
+            path.relative_to(REPO_ROOT).as_posix()
+            for path in (REPO_ROOT / folder).rglob(pattern)
+            if path.is_file() and "__pycache__" not in path.parts
+        )
+    assert len(needed) > 150
+    for path in needed:
+        assert (REPO_ROOT / path).is_file(), path
+        assert not _is_ignored(path), path
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "data/bububook.db",
+        "data/inbox/mutasi.csv",
+        "data/pending/_staging_ab12.db",
+        "data/processed/2026/11/laporan.pdf",
+        "samples/bank/contoh.pdf",
+        "samples/a/b/c/contoh.xlsx",
+        "logs/app.log",
+        "bububook.db",
+        "backend/bububook.db",
+        "frontend/public/cadangan.db",
+        "backend/uvicorn.log",
+        ".env",
+        ".env.local",
+        ".env.production",
+        "backend/.env",
+        "frontend/.env",
+        "frontend/.env.local",
+        "backend/bububook/core/.env.production",
+        "mascots/bubu/.env",
+        ".git/config",
+        ".venv/pyvenv.cfg",
+        "frontend/node_modules/react/index.js",
+        "docs/design-reference/index.html",
+        "backend/tests/test_backup.py",
+    ],
+)
+def test_user_data_and_secrets_are_ignored_at_any_depth(path: str) -> None:
+    assert _is_ignored(path), path
+
+
+def test_the_example_env_file_is_the_only_env_file_that_may_be_sent() -> None:
+    assert not _is_ignored(".env.example")
+    assert not _is_ignored("frontend/.env.example")
+    # It holds no secret: every key in it is empty or a default.
+    example = (REPO_ROOT / ".env.example").read_text(encoding="utf-8")
+    assert re.search(r"^ANTHROPIC_API_KEY=$", example, flags=re.MULTILINE)
+
+
+def test_every_folder_the_app_reads_at_runtime_is_in_the_image() -> None:
+    """The app finds these relative to the repo root, so each needs its place under /app."""
+    defaults = Settings(_env_file=None)
+    read_at_runtime = {
+        ALEMBIC_DIR,
+        defaults.frontend_dist,
+        defaults.content_dir,
+        defaults.mascots_dir,
+        Path(bububook.__file__).parent,
+    }
+    wanted = {path.relative_to(REPO_ROOT).as_posix() for path in read_at_runtime}
+    assert wanted == {
+        "backend/alembic",
+        "frontend/dist",
+        "content",
+        "mascots",
+        "backend/bububook",
+    }
+    text = DOCKERFILE.read_text(encoding="utf-8")
+    assert re.search(r"^WORKDIR /app$", text, flags=re.MULTILINE)
+    copied_to = {
+        line.split()[-1].rstrip("/")
+        for line in _lines(DOCKERFILE)
+        if line.startswith("COPY ") and not line.split()[-1].startswith(("/", "."))
+    }
+    assert wanted <= copied_to, wanted - copied_to
+    # The package and the migrations reach the last stage through the backend stage.
+    assert "COPY --from=backend /app /app" in text
+    assert "COPY --from=frontend /build/frontend/dist frontend/dist" in text
+    # The data folder is the volume, never a folder of the image.
+    assert defaults.data_dir.relative_to(REPO_ROOT).as_posix() == "data"
+    assert "COPY data" not in text and 'VOLUME ["/data"]' in text
+    # The data folder inside the container is writable for the user the app runs as.
+    assert "chown bubu:bubu /data" in text

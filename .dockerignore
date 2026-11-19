@@ -1,16 +1,22 @@
 # Keep user data, secrets, and everything the image does not need out of the build context.
 
-# User data: never in an image
+# User data: never in an image. A pattern without `**/` only matches at the root, so
+# database and log files are named at any depth.
 data/
 samples/
 logs/
-*.db
-*.log
+**/*.db
+**/*.db-journal
+**/*.db-wal
+**/*.db-shm
+**/*.log
 
-# Secrets and local configuration
+# Secrets and local configuration, wherever they are
 .env
 .env.*
-!.env.example
+**/.env
+**/.env.*
+!**/.env.example
 
 # Version control and tooling
 .git/
@@ -47,6 +53,7 @@ CLAUDE.md
 CONTRIBUTING.md
 Dockerfile
 docker-compose.yml
+docker-compose.vpn.yml
 .dockerignore
 **/.DS_Store
 **/Thumbs.db
