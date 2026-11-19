@@ -61,6 +61,15 @@ def _resolve_static_file(dist: Path, requested: str) -> Path | None:
     return None
 
 
+def _looks_like_a_file(requested: str) -> bool:
+    """True for a path under assets/ or one whose last segment has a file extension.
+
+    Client routes have no extension, so they still get the app shell.
+    """
+    last_segment = requested.rsplit("/", 1)[-1]
+    return requested.startswith("assets/") or "." in last_segment.strip(".")
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
 
@@ -133,6 +142,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         static_file = _resolve_static_file(dist, full_path)
         if static_file is not None and static_file.resolve() != index.resolve():
             return FileResponse(static_file)
+        # A file that is not there is a 404, not the shell: a page kept from before an
+        # update asks for an old hashed bundle and must not get HTML in its place.
+        if static_file is None and _looks_like_a_file(full_path):
+            raise HTTPException(status_code=404, detail="Not Found")
         # Single page app: every other path gets the shell. The shell names the hashed
         # bundle, so the browser must ask again each time; a shell kept from before an
         # update would keep loading the old app.

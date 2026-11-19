@@ -35,6 +35,16 @@ def test_spa_fallback_for_client_routes(built_frontend: Path, client: TestClient
     assert '<div id="root">' in response.text
 
 
+def test_missing_static_file_is_a_404_not_shell(built_frontend: Path, client: TestClient) -> None:
+    for path in ("/assets/nope.js", "/assets/old-hash", "/favicon.ico", "/gambar/logo.png"):
+        response = client.get(path)
+        assert response.status_code == 404, path
+        assert '<div id="root">' not in response.text, path
+    # Client routes have no file extension and still get the shell.
+    for path in ("/transaksi", "/rencana/1", "/kategori"):
+        assert client.get(path).status_code == 200, path
+
+
 def test_path_traversal_is_blocked(built_frontend: Path, client: TestClient) -> None:
     secret = built_frontend.parent / "secret.txt"
     secret.write_text("rahasia", encoding="utf-8")
