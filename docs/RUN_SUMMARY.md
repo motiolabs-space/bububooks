@@ -63,6 +63,11 @@ No CRITICAL or HIGH finding is open. Open MEDIUM findings:
 
 Phase 1 M3 and M4 and Phase 0 M1 and M2 were fixed in later phases.
 
+Update (branch `review-fixes`): the rows above for Phase 0 M3, Phase 1 M1 and M2,
+Phase 2 M6, Phase 3 M3, Phase 5 M2, Phase 6 M3, and Phase 7 M1, M2, M4, and M5 are
+closed; see `docs/reviews/open-findings-fixes.md`. Still open: Phase 1 M5 (no
+PostgreSQL server), Phase 2 M4 (owner decision), Phase 7 M3 (needs Docker).
+
 LOW findings were left alone by rule. They are listed in each review file:
 phase 0 (about 12 open), phase 1 (8), phase 2 (11), phase 3 (5), phase 4 (6),
 phase 5 (7), phase 6 (13), phase 7 (10).
