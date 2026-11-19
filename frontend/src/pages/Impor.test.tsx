@@ -1,0 +1,125 @@
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
+import { describe, expect, it } from "vitest";
+
+import type { ImportFile } from "../api/types";
+import { ToastProvider } from "../components/Toast";
+import { id } from "../i18n/id";
+import { mockApi } from "../test/fixtures";
+import Impor from "./Impor";
+
+function makeImport(overrides: Partial<ImportFile> = {}): ImportFile {
+  return {
+    id: 1,
+    filename: "mutasi.csv",
+    source_type: "generic_csv",
+    status: "processed",
+    error: null,
+    row_count: 12,
+    duplicate_count: 3,
+    account_id: null,
+    needs_review: false,
+    created_at: "2026-11-18T09:00:00",
+    needs_mapping: false,
+    confidence: 0.9,
+    skipped_count: 0,
+    ...overrides,
+  };
+}
+
+function setup(routes: Record<string, unknown>) {
+  const api = mockApi({ "GET /api/accounts": [], "GET /api/imports": [], ...routes });
+  render(
+    <MemoryRouter>
+      <ToastProvider>
+        <Impor />
+      </ToastProvider>
+    </MemoryRouter>,
+  );
+  return api;
+}
+
+const FILE = new File(["tanggal,keterangan,jumlah\n"], "mutasi.csv", { type: "text/csv" });
+
+describe("Impor", () => {
+  it("uploads a file and reports new rows and skipped duplicates", async () => {
+    const user = userEvent.setup();
+    const api = setup({ "POST /api/imports": { ...makeImport(), duplicate: false } });
+    await user.upload(screen.getByLabelText(id.impor.fileInput), FILE);
+
+    const result = await screen.findByTestId("import-result");
+    expect(within(result).getByText(id.impor.resultProcessed(12, 3))).toBeInTheDocument();
+    const post = api.calls.find((call) => call.method === "POST");
+    expect(post?.path).toBe("/api/imports");
+    expect(post?.body).toBeInstanceOf(FormData);
+    expect((post?.body as FormData).get("file")).toBeInstanceOf(File);
+  });
+
+  it("says so when the same file was imported before", async () => {
+    const user = userEvent.setup();
+    setup({ "POST /api/imports": { ...makeImport({ row_count: 0 }), duplicate: true } });
+    await user.upload(screen.getByLabelText(id.impor.fileInput), FILE);
+    expect(await screen.findByText(id.impor.resultDuplicateFile)).toBeInTheDocument();
+  });
+
+  it("shows the history and confirms the column mapping of a waiting file", async () => {
+    const user = userEvent.setup();
+    const waiting = makeImport({
+      id: 4,
+      filename: "aneh.csv",
+      status: "pending",
+      needs_mapping: true,
+      row_count: 0,
+      duplicate_count: 0,
+    });
+    const api = setup({
+      "GET /api/imports": [
+        waiting,
+        makeImport({ id: 3, filename: "gagal.pdf", status: "failed", error: "Berkas ini kosong." }),
+      ],
+      "GET /api/imports/4/preview": {
+        import_id: 4,
+        columns: ["Tgl", "Uraian", "Keluar", "Masuk"],
+        rows: [["01/11/2026", "Kopi", "25.000", ""]],
+        mapping: null,
+        confidence: 0.3,
+      },
+      "POST /api/imports/4/mapping": makeImport({ id: 4, filename: "aneh.csv", row_count: 1 }),
+    });
+
+    const failed = await screen.findByTestId("import-3");
+    expect(within(failed).getByText(id.impor.status.failed)).toBeInTheDocument();
+    expect(within(failed).getByText("Berkas ini kosong.")).toBeInTheDocument();
+
+    await user.click(
+      within(screen.getByTestId("import-4")).getByRole("button", { name: id.impor.mapColumns }),
+    );
+    expect(await screen.findByText(id.impor.mapping.title("aneh.csv"))).toBeInTheDocument();
+    expect(screen.getByText("01/11/2026")).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText(id.impor.mapping.headerRow), "0");
+    await user.selectOptions(screen.getByLabelText(id.impor.mapping.amountMode), "pair");
+    await user.selectOptions(screen.getByLabelText(id.impor.mapping.debit), "2");
+    await user.selectOptions(screen.getByLabelText(id.impor.mapping.credit), "3");
+    await user.click(screen.getByRole("button", { name: id.impor.mapping.confirm }));
+
+    expect(await screen.findByText(id.impor.mapping.done(1))).toBeInTheDocument();
+    const post = api.calls.find((call) => call.method === "POST");
+    expect(post?.body).toEqual({
+      mapping: {
+        header_row: 0,
+        date_column: 0,
+        description_column: 1,
+        amount_column: null,
+        debit_column: 2,
+        credit_column: 3,
+        direction_column: null,
+        day_first: true,
+        negate_amount: false,
+      },
+      account_id: null,
+      remember: true,
+    });
+  });
+});
