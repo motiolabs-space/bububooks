@@ -323,8 +323,12 @@ export interface LifePlan {
 export interface FundWarning {
   fund_key: string;
   required_total: number;
+  /** The planned share: `fund_percent` of `basis_income`. */
   monthly_allocation: number;
   basis_month: string;
+  /** Basis points. */
+  fund_percent: number;
+  basis_income: number;
 }
 
 export interface LifePlanList {

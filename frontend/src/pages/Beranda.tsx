@@ -39,6 +39,9 @@ function Warnings({ data }: { data: Dashboard }) {
             fundName(data, warning.fund_key),
             formatRupiah(warning.required_total),
             formatRupiah(warning.monthly_allocation),
+            formatPercent(warning.fund_percent),
+            formatMonth(warning.basis_month),
+            formatRupiah(warning.basis_income),
           )}
         </p>
       ))}

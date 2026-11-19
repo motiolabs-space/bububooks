@@ -19,9 +19,9 @@ from bububook.schemas.plans import ContributionCreate, LifePlanCreate, LifePlanU
 from bububook.schemas.transactions import TransactionCreate
 from bububook.services import transactions as transaction_service
 from bububook.services.errors import InvalidInputError, NotFoundError
-from bububook.services.funds import allocated_by_fund, previous_month_start
+from bububook.services.funds import previous_month_start
 from bububook.services.money import TOTAL_BASIS_POINTS, ceil_div
-from bububook.services.strategies import active_fund_keys, load_timeline
+from bububook.services.strategies import active_fund_keys, get_active_strategy
 
 MAX_CHECKLIST_MONTHS = 1200
 
@@ -128,8 +128,13 @@ class FundWarning:
 
     fund_key: str
     required_total: int
+    # The planned share: `fund_percent` of `basis_income`, whole rupiah rounded down.
     monthly_allocation: int
     basis_month: str
+    # Basis points of the fund in the strategy in force today.
+    fund_percent: int
+    # Everything that came in during `basis_month`.
+    basis_income: int
 
 
 def view_of(plan: LifePlan, today: date) -> PlanView:
@@ -174,13 +179,15 @@ def get_plan(session: Session, plan_id: int) -> LifePlan:
 def fund_warnings(session: Session, views: Sequence[PlanView], today: date) -> list[FundWarning]:
     """PRD F4: warn when the plans of a fund need more than its monthly allocation.
 
-    The allocation is what the fund received this month; before the first income of the
-    month it is what the fund received last month. With no income in either month
-    there is nothing to compare with, so no warning is given.
+    The monthly allocation is the *planned* share of the fund: its percentage in the
+    strategy in force today, applied to everything that came in this month (before the
+    first income of the month: last month). What the fund really received is not used,
+    because one income with a hand-made split (a bonus sent whole to one fund) would
+    make its "jatah per bulan" look far larger, or smaller, than it normally is. With
+    no income in either month there is nothing to compare with, so no warning is given.
 
-    Plans name their fund with the keys of the newest strategy version. What a month
-    received under an earlier version is counted for the funds that replaced the old
-    ones, so last month still compares after a strategy change.
+    Plans name their fund with the keys of the strategy in force today, and so does
+    this share, so last month still compares after a strategy change.
     """
     needed: dict[str, int] = defaultdict(int)
     for view in views:
@@ -188,8 +195,12 @@ def fund_warnings(session: Session, views: Sequence[PlanView], today: date) -> l
             needed[view.plan.fund_key] += view.required_monthly
     if not any(needed.values()):
         return []
+    strategy = get_active_strategy(session)
+    if strategy is None:
+        return []
+    percents = {fund.key: fund.percent for fund in strategy.funds}
     this_month = today.replace(day=1)
-    received: dict[str, int] = {}
+    income = 0
     basis = this_month
     for start in (this_month, previous_month_start(this_month)):
         end = (
@@ -197,25 +208,28 @@ def fund_warnings(session: Session, views: Sequence[PlanView], today: date) -> l
             if start.month == 12
             else date(start.year, start.month + 1, 1)
         )
-        received = allocated_by_fund(session, Transaction.date >= start, Transaction.date < end)
+        income = int(
+            session.scalar(
+                select(func.coalesce(func.sum(Transaction.amount), 0)).where(
+                    Transaction.type == TransactionType.PEMASUKAN,
+                    Transaction.date >= start,
+                    Transaction.date < end,
+                )
+            )
+            or 0
+        )
         basis = start
-        if received:
+        if income > 0:
             break
-    if not received:
+    if income <= 0:
         return []
-    timeline = load_timeline(session)
-    source = timeline.index_at(basis)
-    if source is not None:
-        newest = len(timeline.versions) - 1
-        moved: dict[str, int] = defaultdict(int)
-        for key, amount in received.items():
-            moved[timeline.carry_target(source, newest, key)] += amount
-        received = moved
-    return [
-        FundWarning(key, total, received.get(key, 0), f"{basis:%Y-%m}")
-        for key, total in sorted(needed.items())
-        if total > received.get(key, 0)
-    ]
+    warnings: list[FundWarning] = []
+    for key, total in sorted(needed.items()):
+        percent = percents.get(key, 0)
+        share = income * percent // TOTAL_BASIS_POINTS
+        if total > share:
+            warnings.append(FundWarning(key, total, share, f"{basis:%Y-%m}", percent, income))
+    return warnings
 
 
 def _month_key(when: date) -> str:

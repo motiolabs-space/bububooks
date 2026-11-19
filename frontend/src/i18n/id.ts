@@ -212,8 +212,15 @@ export const id = {
     celebrationTitle: (name: string, percent: number) => `🎉 ${name} sudah ${percent}%!`,
     celebrationDismiss: "Hore!",
     warningTitle: "Rencana di Pos Dana ini butuh lebih dari jatahnya",
-    warningBody: (fund: string, required: string, allocation: string) =>
-      `${fund}: butuh ${required}/bulan, jatahnya ${allocation}/bulan. Boleh atur ulang target atau tanggalnya.`,
+    warningBody: (
+      fund: string,
+      required: string,
+      allocation: string,
+      percent: string,
+      month: string,
+      income: string,
+    ) =>
+      `${fund}: butuh ${required}/bulan, sedangkan jatahnya sekitar ${allocation}/bulan (${percent} dari pemasukan ${month}, ${income}). Boleh atur ulang target atau tanggalnya.`,
     tipsHint: "Mau ide mengatur Pos Dana? Mampir ke Tips Keuangan →",
   },
   funds: {

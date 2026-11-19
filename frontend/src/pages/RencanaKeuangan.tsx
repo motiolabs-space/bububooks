@@ -18,7 +18,7 @@ import {
   Progress,
 } from "../components/ui";
 import { id } from "../i18n/id";
-import { formatDate } from "../lib/dates";
+import { formatDate, formatMonth } from "../lib/dates";
 import { formatPercent, formatRupiah } from "../lib/money";
 import { MascotImage } from "../mascot/MascotContext";
 
@@ -146,6 +146,9 @@ export default function RencanaKeuangan() {
                         fundName(warning.fund_key),
                         formatRupiah(warning.required_total),
                         formatRupiah(warning.monthly_allocation),
+                        formatPercent(warning.fund_percent),
+                        formatMonth(warning.basis_month),
+                        formatRupiah(warning.basis_income),
                       )}
                     </p>
                   ))}

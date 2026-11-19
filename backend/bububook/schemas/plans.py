@@ -69,9 +69,15 @@ class LifePlanRead(BaseModel):
 class FundWarningRead(BaseModel):
     fund_key: str
     required_total: int
+    # The planned share per month: `fund_percent` of `basis_income`, rounded down.
+    # Not what the fund really received, so a hand-made split of one income cannot skew it.
     monthly_allocation: int
     # The month whose income the comparison uses (YYYY-MM).
     basis_month: str
+    # Basis points of the fund in the strategy in force today.
+    fund_percent: int
+    # Total income of `basis_month`, whole rupiah.
+    basis_income: int
 
 
 class LifePlanList(BaseModel):

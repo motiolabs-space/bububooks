@@ -71,6 +71,8 @@ describe("Rencana Keuangan", () => {
             required_total: 9_000_000,
             monthly_allocation: 2_000_000,
             basis_month: "2026-10",
+            fund_percent: 2000,
+            basis_income: 10_000_000,
           },
         ],
       },
@@ -86,7 +88,8 @@ describe("Rencana Keuangan", () => {
     );
     expect(within(screen.getByTestId("plan-2")).getByText("Tertinggal")).toBeInTheDocument();
     expect(screen.getByTestId("fund-warning")).toHaveTextContent(
-      "Uang Biru: butuh Rp9.000.000/bulan, jatahnya Rp2.000.000/bulan.",
+      "Uang Biru: butuh Rp9.000.000/bulan, sedangkan jatahnya sekitar Rp2.000.000/bulan " +
+        "(20% dari pemasukan Oktober 2026, Rp10.000.000).",
     );
   });
 

@@ -455,6 +455,8 @@ def test_m1_the_plan_warning_compares_last_month_under_the_keys_of_today(
             "required_total": 3_000_000,
             "monthly_allocation": 2_000_000,
             "basis_month": "2026-11",
+            "fund_percent": 2000,
+            "basis_income": 10_000_000,
         }
     ]
     dashboard = client.get("/api/dashboard").json()

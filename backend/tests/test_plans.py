@@ -328,6 +328,8 @@ def test_warning_when_plans_need_more_than_the_fund_receives(client: TestClient)
             "required_total": 1_500_000,
             "monthly_allocation": 1_000_000,
             "basis_month": "2026-10",
+            "fund_percent": 1000,
+            "basis_income": 10_000_000,
         }
     ]
     income(client, 15_000_000, "2026-11-01")  # Uang Hijau now receives exactly Rp1.500.000
@@ -344,6 +346,49 @@ def test_warning_when_plans_need_more_than_the_fund_receives(client: TestClient)
     mobil = client.get("/api/life-plans").json()["items"][-1]
     client.patch(f"/api/life-plans/{mobil['id']}", json={"status": "archived"})
     assert client.get("/api/life-plans").json()["fund_warnings"] == []
+
+
+def test_the_warning_uses_the_planned_share_not_what_one_bonus_was_sent_to(
+    client: TestClient,
+) -> None:
+    # E2E finding B7. Uang Hijau gets 10%; its plans need Rp3.500.000 a month.
+    _plan(client, name="Dana Darurat", target_amount=42_000_000)
+    income(client, 10_000_000, "2026-11-01")
+    before = client.get("/api/life-plans").json()["fund_warnings"]
+    assert [(w["fund_key"], w["monthly_allocation"]) for w in before] == [("hijau", 1_000_000)]
+
+    # A bonus sent whole to Uang Hijau: the fund really received Rp21.000.000 this
+    # month, but its share of a month's income is still 10%.
+    income(
+        client, 20_000_000, "2026-11-05", allocations=[{"fund_key": "hijau", "amount": 20_000_000}]
+    )
+    assert client.get("/api/life-plans").json()["fund_warnings"] == [
+        {
+            "fund_key": "hijau",
+            "required_total": 3_500_000,
+            "monthly_allocation": 3_000_000,
+            "basis_month": "2026-11",
+            "fund_percent": 1000,
+            "basis_income": 30_000_000,
+        }
+    ]
+    assert client.get("/api/dashboard").json()["fund_warnings"][0]["monthly_allocation"] == (
+        3_000_000
+    )
+
+    # The other way round: an income sent whole elsewhere does not shrink the share.
+    income(
+        client, 5_000_000, "2026-11-06", allocations=[{"fund_key": "merah", "amount": 5_000_000}]
+    )
+    assert client.get("/api/life-plans").json()["fund_warnings"] == []
+
+
+def test_the_planned_share_is_floored_to_whole_rupiah(client: TestClient) -> None:
+    _plan(client, name="Dana Darurat", target_amount=12_000_000)  # Rp1.000.000 a month
+    income(client, 9_999_999, "2026-11-01")
+    warning = client.get("/api/life-plans").json()["fund_warnings"][0]
+    assert warning["monthly_allocation"] == 999_999
+    assert isinstance(warning["monthly_allocation"], int)
 
 
 def test_plans_follow_their_fund_through_a_template_switch(client: TestClient) -> None:
