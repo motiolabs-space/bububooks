@@ -51,6 +51,7 @@ from bububook.parsers.pdf_text import (
     MAX_CANDIDATE_LINES,
     SOURCE_PDF,
     candidate_lines,
+    check_against_lines,
     extract_pdf_text,
     parse_extracted_json,
     year_hint,
@@ -458,10 +459,12 @@ def _process_pdf(
     rows: list[RawTransaction] = []
     for start in range(0, len(lines), MAX_BATCH):
         try:
-            answer = ai.extract_transactions(lines[start : start + MAX_BATCH], year)
+            batch = lines[start : start + MAX_BATCH]
+            answer = ai.extract_transactions(batch, year)
         except AIError as exc:
             raise ParseError(exc.message) from exc
-        rows.extend(parse_extracted_json(answer))
+        # The answer may only hold what the lines of this batch hold.
+        rows.extend(check_against_lines(parse_extracted_json(answer), batch))
     record.needs_review = True
     _finish(session, settings, record, path, rows, account_id=account_id, ai=ai)
 

@@ -8,6 +8,7 @@ import pytest
 from bububook.parsers.base import ParseError, RawTransaction, StatementParser
 from bububook.parsers.pdf_text import (
     candidate_lines,
+    check_against_lines,
     extract_pdf_text,
     mask_numbers,
     parse_extracted_json,
@@ -176,3 +177,61 @@ def test_lines_that_are_never_sent(line: str) -> None:
 )
 def test_year_hint(text: str, expected: int | None) -> None:
     assert year_hint(text) == expected
+
+
+# --- review fixes -------------------------------------------------------------------------
+
+GROUPED_STATEMENT = """12/11/2026 TRF KE 123 456 7890 BUDI SANTOSO 250.000,00
+13/11/2026 BAYAR KARTU 3782 822463 10005 1.000.000
+15/11 TARIK TUNAI 12345 67890 100.000
+16/11/2026 PEMBELIAN 1.234.567.890 75.000
+17/11/2026 TRF 123.456.789.0 TOKO 75.000
+18/11/2026 QR 0812 3456 7890 20.000
+19/11/2026 TRF 1234 - 5678 - 9012 - 3456 30.000 DB
+"""
+
+
+def test_candidate_lines_mask_numbers_written_in_groups() -> None:
+    assert candidate_lines(GROUPED_STATEMENT) == [
+        "12/11/2026 TRF KE *** *** 7890 BUDI SANTOSO 250.000,00",
+        "13/11/2026 BAYAR KARTU **** ****** *0005 1.000.000",
+        "15/11 TARIK TUNAI ***** *7890 100.000",
+        "16/11/2026 PEMBELIAN *.***.**7.890 75.000",
+        "17/11/2026 TRF ***.***.789.0 TOKO 75.000",
+        "18/11/2026 QR **** **** 7890 20.000",
+        "19/11/2026 TRF **** - **** - **** - 3456 30.000 DB",
+    ]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "12/11/2026 TRF KE 123 456 7890",  # a number in groups is not an amount
+        "12/11/2026 TRF 12345 67890",
+        "12/11/2026 TRF 123.456.789.0",
+        "12/11/2026 KARTU 3782 822463 10005",
+        "12/11/2026 HP 0812 3456 7890",
+    ],
+)
+def test_a_line_whose_only_number_is_an_account_number_is_not_sent(line: str) -> None:
+    assert candidate_lines(line) == []
+
+
+LINES_SENT = ["01/02/2026 Gaji Contoh 5.000.000", "02/02/2026 Kopi Contoh -25.000,50 DB"]
+
+
+def test_an_answer_with_more_rows_than_lines_is_rejected() -> None:
+    rows = [RawTransaction(date(2026, 2, 1), 5_000_000, "Gaji Contoh")] * 3
+    with pytest.raises(ParseError) as excinfo:
+        check_against_lines(rows, LINES_SENT)
+    assert "lebih banyak" in excinfo.value.message
+
+
+def test_a_row_whose_amount_is_on_no_line_is_dropped() -> None:
+    real = RawTransaction(date(2026, 2, 1), 5_000_000, "Gaji Contoh")
+    rounded = RawTransaction(date(2026, 2, 2), -25_001, "Kopi Contoh")
+    invented = RawTransaction(date(2026, 2, 3), -9_999_999, "Transfer ke orang lain")
+    assert check_against_lines([real, invented], LINES_SENT) == [real]
+    assert check_against_lines([rounded, real], LINES_SENT) == [rounded, real]
+    assert check_against_lines([invented], LINES_SENT) == []
+    assert check_against_lines([], LINES_SENT) == []

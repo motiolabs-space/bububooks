@@ -19,9 +19,9 @@ from typing import Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from bububook.ai.privacy import blank_statement_numbers, mask_statement_line
+from bububook.ai.privacy import Span, mask_statement_line, read_statement_line
 from bububook.parsers.base import ParseError, RawTransaction
-from bububook.parsers.values import MONTHS, parse_amount
+from bububook.parsers.values import parse_amount
 
 SOURCE_PDF = "pdf_text"
 PDF_SUFFIXES = {".pdf"}
@@ -38,48 +38,14 @@ _SUMMARY_WORDS = re.compile(
     # address words: `RT 01/02` looks like a date, a postal code like an amount
     r"|jl|jln|jalan|rt|rw|kelurahan|kecamatan|kabupaten|provinsi)\b"
 )
-_MONTH_NAMES = "|".join(sorted(MONTHS, key=len, reverse=True))
-_DATE_IN_LINE = re.compile(
-    r"(?i)(?<![\w/.*-])(?:"
-    r"\d{4}[-/]\d{1,2}[-/]\d{1,2}"
-    r"|(?P<a>\d{1,2})[-/](?P<b>\d{1,2})(?:[-/](?:\d{4}|\d{2}))?"
-    r"|(?P<c>\d{1,2})\.(?P<d>\d{1,2})\.(?:\d{4}|\d{2})"
-    rf"|\d{{1,2}}[- ]?(?:{_MONTH_NAMES})\.?(?:[- ,]+(?:\d{{4}}|\d{{2}}))?"
-    r")(?![\w/*-])"
-)
-_AMOUNT_IN_LINE = re.compile(
-    r"(?<![\w*.,/])(?:\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?|\d{4,7}(?:[.,]\d{1,2})?)"
-    r"(?![\w*/]|[.,]\d)"
-)
 _YEAR = re.compile(r"(?<![\d*.,/-])(20\d{2})(?![\d*])")
 
-_Row = tuple[str, list[re.Match[str]]]
+_Row = tuple[str, tuple[Span, ...]]
 
 
 def mask_numbers(text: str) -> str:
     """Hide account and card numbers, keeping the last 4 digits, before text leaves the app."""
     return mask_statement_line(text)
-
-
-def _is_day_and_month(first: str, second: str) -> bool:
-    one, two = int(first), int(second)
-    return (1 <= one <= 31 and 1 <= two <= 12) or (1 <= one <= 12 and 1 <= two <= 31)
-
-
-def _blank_dates(line: str) -> tuple[str, bool]:
-    """The line with every date turned into spaces (positions stay), and whether it had one."""
-    found = False
-
-    def blank(match: re.Match[str]) -> str:
-        nonlocal found
-        first = match.group("a") or match.group("c")
-        second = match.group("b") or match.group("d")
-        if first and second and not _is_day_and_month(first, second):
-            return match.group(0)
-        found = True
-        return " " * len(match.group(0))
-
-    return _DATE_IN_LINE.sub(blank, line), found
 
 
 def _without_running_balance(rows: list[_Row]) -> list[str]:
@@ -91,7 +57,7 @@ def _without_running_balance(rows: list[_Row]) -> list[str]:
     checks = hits = 0
     previous: int | None = None
     for _, amounts in rows:
-        values = [abs(parse_amount(match.group(0)) or 0) for match in amounts]
+        values = [abs(parse_amount(span.text) or 0) for span in amounts]
         if len(values) < 2:
             previous = None
             continue
@@ -106,7 +72,7 @@ def _without_running_balance(rows: list[_Row]) -> list[str]:
     for line, amounts in rows:
         if len(amounts) >= 2:
             last = amounts[-1]
-            line = f"{line[: last.start()].rstrip()} {line[last.end() :].lstrip()}".strip()
+            line = f"{line[: last.start].rstrip()} {line[last.end :].lstrip()}".strip()
         cleaned.append(line)
     return cleaned
 
@@ -123,14 +89,10 @@ def candidate_lines(text: str) -> list[str]:
         plain = " ".join(raw.split())
         if not plain or _SUMMARY_WORDS.search(plain):
             continue
-        # Masking keeps every character in place, so positions found below fit `line`.
-        line = mask_numbers(plain)
-        without_dates, has_date = _blank_dates(blank_statement_numbers(plain))
-        if not has_date:
-            continue
-        amounts = list(_AMOUNT_IN_LINE.finditer(without_dates))
-        if amounts:
-            rows.append((line, amounts))
+        # Masking keeps every character in place, so the amount positions fit the text.
+        line = read_statement_line(plain)
+        if line.has_date and line.amounts:
+            rows.append((line.text, line.amounts))
     return _without_running_balance(rows)
 
 
@@ -210,3 +172,27 @@ def parse_extracted_json(raw: str) -> list[RawTransaction]:
         for item in statement.transactions
         if item.amount != 0
     ]
+
+
+def check_against_lines(
+    rows: Sequence[RawTransaction], lines: Sequence[str]
+) -> list[RawTransaction]:
+    """Hold an extractor's answer against the lines it was given.
+
+    One line is at most one transaction, so an answer with more rows than lines is
+    rejected as a whole. A row is kept only when its amount stands on one of the lines
+    (to the rupiah, give or take one for rounded decimals): an amount the model made up,
+    or one that a line told it to write, is dropped.
+    """
+    if len(rows) > len(lines):
+        raise ParseError(
+            "AI mengembalikan lebih banyak transaksi daripada baris yang dikirim. "
+            "Coba lagi, atau impor versi CSV/XLSX."
+        )
+    known: set[int] = set()
+    for line in lines:
+        for span in read_statement_line(line).amounts:
+            value = abs(parse_amount(span.text) or 0)
+            known.update((value - 1, value, value + 1))
+    known.discard(0)
+    return [row for row in rows if abs(row.amount) in known]

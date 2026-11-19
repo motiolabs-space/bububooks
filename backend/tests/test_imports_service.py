@@ -844,3 +844,38 @@ def test_a_move_that_fails_does_not_lose_or_repeat_the_import(
     assert _count(session) == 4
     assert _names(settings.inbox_dir) == []
     assert _names(settings.processed_dir) == [first.import_file.stored_name]
+
+
+# --- review fixes (Phase 3) ---------------------------------------------------------------
+
+
+def test_a_pdf_answer_with_more_rows_than_lines_fails_the_import(
+    session: Session, settings: Settings
+) -> None:
+    row = '{"date": "2026-02-01", "amount": 5000000, "description": "Gaji Contoh"}'
+    answer = '{"transactions": [' + ", ".join([row] * 3) + "]}"
+    write_pdf(settings.inbox_dir / "laporan.pdf", PDF_LINES)
+    outcome = service.import_path(
+        session, settings, settings.inbox_dir / "laporan.pdf", ai=FakeExtractor(answer)
+    )
+    assert outcome.import_file.status == ImportStatus.FAILED
+    assert "lebih banyak" in (outcome.import_file.error or "")
+    assert _count(session) == 0
+
+
+def test_a_pdf_row_with_an_amount_that_is_on_no_line_is_not_imported(
+    session: Session, settings: Settings
+) -> None:
+    answer = (
+        '{"transactions": ['
+        '{"date": "2026-02-01", "amount": 5000000, "description": "Gaji Contoh"},'
+        '{"date": "2026-02-02", "amount": -7500000, "description": "Transfer karangan"}'
+        "]}"
+    )
+    write_pdf(settings.inbox_dir / "laporan.pdf", PDF_LINES)
+    outcome = service.import_path(
+        session, settings, settings.inbox_dir / "laporan.pdf", ai=FakeExtractor(answer)
+    )
+    assert outcome.import_file.status == ImportStatus.PROCESSED
+    assert outcome.import_file.row_count == 1
+    assert session.scalars(select(Transaction.amount)).all() == [5_000_000]
