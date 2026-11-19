@@ -131,9 +131,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not index.is_file():
             return HTMLResponse(FRONTEND_MISSING_HTML)
         static_file = _resolve_static_file(dist, full_path)
-        if static_file is not None:
+        if static_file is not None and static_file.resolve() != index.resolve():
             return FileResponse(static_file)
-        # Single page app: every other path gets the shell.
-        return FileResponse(index)
+        # Single page app: every other path gets the shell. The shell names the hashed
+        # bundle, so the browser must ask again each time; a shell kept from before an
+        # update would keep loading the old app.
+        return FileResponse(index, headers={"Cache-Control": "no-cache"})
 
     return app

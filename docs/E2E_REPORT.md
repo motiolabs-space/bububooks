@@ -179,3 +179,33 @@ Behavior the owner should know about:
   that instance now shows the new frontend with its old backend process until it is
   restarted (new fields such as `scheduled` are optional in the frontend, but the
   contribution check and scheduling need the new backend).
+
+## Re-test after the fixes (orchestrator, 20 November 2026)
+
+Run against branch `e2e-fixes` on a fresh throwaway instance (port 8799).
+`bash scripts/verify.sh` passes: 846 backend tests, 115 frontend tests.
+
+| # | Result | How it was re-checked |
+|---|---|---|
+| B1 | Fixed | Browser: the field starts empty with a "Pakai Rp750.000" chip. Typing `750.0003.000.000` shows "Nominal ini belum terbaca" and saves nothing. Typing `20.000.000` asks "Setor Rp20.000.000?" with both reasons (above the remaining target, above the Pos Dana balance) and saves nothing until confirmed. |
+| B2 | Fixed | Browser at 360 px: Strategi Alokasi is 360 px wide, percentages and the month picker are visible. Pencatatan Alokasi and Riwayat also fit. |
+| B3 | Fixed (rollover not seen live) | API: a template scheduled for next month is stored as `scheduled`, today's incomes still split 10 / 60 / 20 / 10, and `DELETE /api/strategies/scheduled` cancels it. The moment the month changes was not observed on a running instance; it is covered by unit tests only. Cancelling from the screen was not clicked. |
+| B4 | Fixed | Browser: import history shows "20 Nov 2026, 06.08" (local time). |
+| B5 | Fixed (UI question not clicked) | API: a 2031 date is refused with a clear message; a date 30 days ahead is accepted. The confirmation in the form was not clicked. |
+| B6 | Fixed | API: an empty book says "Halo, aku Bubu! Mangkukku masih kosong, nih." |
+| B7 | Fixed | API: the warning now reports `monthly_allocation` as 20% of the month's income, not the overridden amount. |
+| B8 | Fixed | The same 2-row XLSX imported in about 0,06 s on a running instance (was about 6 s). |
+
+API scenarios re-run: `s2_money.py` 37 of 38 (the one failure is the wrong test
+D5, kept for the record) and `s3_rest.py` 51 of 51. E12 (schedule for next
+month) now passes.
+
+### B9, found during the re-test and fixed
+
+**The browser kept showing the old app after an update.** The page shell
+(`index.html`) was sent without a `Cache-Control` header, so the browser reused
+a stored copy and kept loading the old script bundle; each route had its own
+stale copy. Fixed in `backend/bububook/main.py`: the shell is now sent with
+`Cache-Control: no-cache` (test `test_shell_is_never_served_from_a_stale_cache`).
+A browser that stored the old shell before this fix may need one hard reload
+(Ctrl+F5) per page.

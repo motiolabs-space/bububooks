@@ -17,6 +17,12 @@ def test_serves_index(built_frontend: Path, client: TestClient) -> None:
     assert '<div id="root">' in response.text
 
 
+def test_shell_is_never_served_from_a_stale_cache(built_frontend: Path, client: TestClient) -> None:
+    # The shell names the hashed bundle; a cached shell keeps loading the old app after an update.
+    for path in ("/", "/index.html", "/transaksi", "/rencana/1"):
+        assert client.get(path).headers.get("cache-control") == "no-cache", path
+
+
 def test_serves_static_asset(built_frontend: Path, client: TestClient) -> None:
     response = client.get("/assets/app.js")
     assert response.status_code == 200
