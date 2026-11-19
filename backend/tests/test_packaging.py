@@ -1,0 +1,80 @@
+"""Static checks of the Docker packaging. They need no Docker and no network.
+
+They guard what a build would only show late: a COPY of a path that does not exist,
+user data in the build context, a port published to the whole network.
+"""
+
+import re
+import tomllib
+from pathlib import Path
+
+from bububook.core.settings import REPO_ROOT
+
+DOCKERFILE = REPO_ROOT / "Dockerfile"
+COMPOSE = REPO_ROOT / "docker-compose.yml"
+DOCKERIGNORE = REPO_ROOT / ".dockerignore"
+
+
+def _lines(path: Path) -> list[str]:
+    return [line.strip() for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+def _ignored() -> set[str]:
+    return {line for line in _lines(DOCKERIGNORE) if line and not line.startswith("#")}
+
+
+def test_every_path_copied_from_the_build_context_exists() -> None:
+    sources: list[str] = []
+    for line in _lines(DOCKERFILE):
+        if not line.startswith("COPY ") or "--from=" in line:
+            continue
+        *paths, _target = line.split()[1:]
+        sources.extend(paths)
+    assert {"pyproject.toml", "uv.lock", "content", "mascots", "frontend/"} <= set(sources)
+    for source in sources:
+        assert (REPO_ROOT / source).exists(), source
+        # A path that .dockerignore removes would be missing in the build.
+        assert source.rstrip("/") + "/" not in _ignored(), source
+        assert source not in _ignored(), source
+
+
+def test_the_image_runs_one_process_as_a_normal_user_with_a_healthcheck() -> None:
+    lines = _lines(DOCKERFILE)
+    users = [line for line in lines if line.startswith("USER ")]
+    assert users and users[-1] not in {"USER root", "USER 0"}
+    assert 'CMD ["bububook", "start"]' in lines
+    assert any(line.startswith("HEALTHCHECK ") for line in lines)
+    text = DOCKERFILE.read_text(encoding="utf-8")
+    assert "/api/health" in text
+    assert "BUBU_HOST=0.0.0.0" in text
+    assert "BUBU_DATA_DIR=/data" in text
+    assert "EXPOSE 8787" in lines
+    # Python as in the build spec; the lock file decides every dependency.
+    assert sum(line.startswith("FROM python:3.12") for line in lines) == 2
+    assert "uv sync --locked --no-dev" in text
+    assert "LICENSE" not in text
+
+
+def test_the_console_script_the_image_starts_is_declared() -> None:
+    project = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    assert project["project"]["scripts"]["bububook"] == "bububook.cli:app"
+
+
+def test_user_data_and_secrets_stay_out_of_the_build_context() -> None:
+    ignored = _ignored()
+    for entry in ("data/", "samples/", "logs/", ".venv/", ".git/", ".env", "**/node_modules/"):
+        assert entry in ignored, entry
+    # docs/ as a whole, which covers docs/design-reference/.
+    assert "docs/" in ignored
+
+
+def test_compose_publishes_only_on_this_machine_and_keeps_data_in_a_volume() -> None:
+    text = COMPOSE.read_text(encoding="utf-8")
+    ports = re.findall(r'^\s*- "([^"]*:8787)"\s*$', text, flags=re.MULTILINE)
+    assert ports == ["127.0.0.1:${BUBU_PORT:-8787}:8787"]
+    assert "0.0.0.0" not in text
+    assert re.search(r"^\s*- bububook-data:/data\s*$", text, flags=re.MULTILINE)
+    assert re.search(r"^volumes:\n  bububook-data:", text, flags=re.MULTILINE)
+    # No key and no model name is written into the file.
+    assert "ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}" in text
+    assert "BUBU_AI_MODEL: ${BUBU_AI_MODEL:-}" in text

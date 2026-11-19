@@ -1,0 +1,42 @@
+# BubuBook with Docker: `docker compose up -d --build`, then open http://localhost:8787
+#
+# Values such as BUBU_PORT and BUBU_AI_PROVIDER are read from a `.env` file next to
+# this file (copy `.env.example`). Every value is optional.
+
+name: bububook
+
+services:
+  bububook:
+    build: .
+    image: bububook:local
+    restart: unless-stopped
+    init: true
+    ports:
+      # Local first: only this machine can reach the app. BubuBook has no login, so
+      # do not publish it on a public address. See "Pasang di VPS" in README.md.
+      - "127.0.0.1:${BUBU_PORT:-8787}:8787"
+    environment:
+      BUBU_AI_PROVIDER: ${BUBU_AI_PROVIDER:-none}
+      BUBU_AI_MODEL: ${BUBU_AI_MODEL:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # Inside a container "localhost" is the container itself. An Ollama that runs
+      # on the host is reached through host.docker.internal.
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      BUBU_WATCH_INBOX: ${BUBU_WATCH_INBOX:-true}
+      BUBU_TIPS_BASE_URL: ${BUBU_TIPS_BASE_URL:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      # The database and the imported files (inbox, pending, processed, failed).
+      - bububook-data:/data
+      # Your own Tips Keuangan links:
+      # - ./content/links.json:/app/content/links.json:ro
+      # An extra mascot pack (one line per pack; the folder name is the pack id):
+      # - ./mascots/nama-paket:/app/mascots/nama-paket:ro
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  bububook-data:
