@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useParams } from "react-router";
 
-import { errorText } from "../api/client";
+import { ApiError, errorText } from "../api/client";
 import { api } from "../api/endpoints";
 import type { LifePlanCreate, LifePlanDetail, LifePlanStatus } from "../api/types";
 import { useLoad } from "../api/useLoad";
@@ -95,7 +95,12 @@ export default function DetailRencana() {
   const { planId } = useParams();
   const { toast } = useToast();
   const numericId = Number(planId);
-  const plan = useLoad(() => api.plan(numericId), String(planId));
+  // A plan id is a positive whole number; anything else is "not found" without a request.
+  const validId = Number.isInteger(numericId) && numericId > 0;
+  const plan = useLoad(
+    () => (validId ? api.plan(numericId) : Promise.reject(new ApiError(404, id.detail.notFound))),
+    String(planId),
+  );
   const strategy = useLoad(() => api.activeStrategy());
   // A milestone (25/50/75/100%) is celebrated once: the backend lists it until it is seen.
   const mood = useLoad(() => api.mood(), String(planId));

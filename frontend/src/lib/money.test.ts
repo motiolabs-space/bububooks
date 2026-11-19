@@ -48,6 +48,17 @@ describe("parseRupiah", () => {
     expect(parseRupiah("2 juta")).toBe(2000000);
   });
 
+  it("reads a dot before a suffix as a thousands separator, never as a decimal mark", () => {
+    expect(parseRupiah("1.500rb")).toBe(1_500_000);
+    expect(parseRupiah("2.500 ribu")).toBe(2_500_000);
+    expect(parseRupiah("1.250,5rb")).toBe(1_250_500);
+    expect(parseRupiah("2,5 juta")).toBe(2_500_000);
+    // Ambiguous: 1,5 juta or a typo of 1.500? Refused instead of guessed.
+    expect(parseRupiah("1.5jt")).toBeNull();
+    expect(parseRupiah("1.50rb")).toBeNull();
+    expect(parseRupiah("12.5000rb")).toBeNull();
+  });
+
   it("refuses what is not an amount", () => {
     expect(parseRupiah("")).toBeNull();
     expect(parseRupiah("abc")).toBeNull();

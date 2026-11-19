@@ -281,6 +281,7 @@ export default function CatatTransaksi() {
                 <input
                   id="catat-date"
                   type="date"
+                  min="1970-01-01"
                   className="input"
                   value={date}
                   max="2999-12-31"

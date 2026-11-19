@@ -97,6 +97,7 @@ function ReminderForm({
           <input
             id="reminder-due"
             type="date"
+            min="1970-01-01"
             className="input"
             max="2999-12-31"
             value={nextDue}

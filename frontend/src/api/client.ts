@@ -13,6 +13,26 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * A validation error (422) lists the fields that were refused, in English. Name the
+ * first field we know in Bahasa Indonesia; the English text is never shown.
+ */
+function validationMessage(detail: unknown[]): string {
+  const labels: Record<string, string> = id.errors.fields;
+  for (const item of detail) {
+    if (!item || typeof item !== "object" || !("loc" in item)) continue;
+    const loc = (item as { loc: unknown }).loc;
+    if (!Array.isArray(loc)) continue;
+    for (let index = loc.length - 1; index >= 0; index -= 1) {
+      const part: unknown = loc[index];
+      if (typeof part === "string" && Object.hasOwn(labels, part)) {
+        return id.errors.invalidField(labels[part] ?? part);
+      }
+    }
+  }
+  return id.errors.invalid;
+}
+
 /** The backend answers errors as `{"detail": "..."}` in Bahasa Indonesia. */
 async function errorMessage(response: Response): Promise<string> {
   try {
@@ -20,6 +40,7 @@ async function errorMessage(response: Response): Promise<string> {
     if (body && typeof body === "object" && "detail" in body) {
       const detail = (body as { detail: unknown }).detail;
       if (typeof detail === "string" && detail.trim()) return detail;
+      if (Array.isArray(detail) && detail.length > 0) return validationMessage(detail);
     }
   } catch {
     // Not JSON: fall through to the generic message.

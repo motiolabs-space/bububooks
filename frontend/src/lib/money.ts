@@ -25,8 +25,9 @@ const MAX_RUPIAH = 10 ** 13;
 
 /**
  * Reads what a person types: `1.250.000`, `Rp 1.250.000`, `1250000`, `1.250.000,00`,
- * `25rb`, `1,5jt`. Returns whole rupiah, or null when the text is not an amount.
- * A dot is a thousands separator and a comma is the decimal mark (Indonesian style).
+ * `25rb`, `1,5jt`, `1.500rb`. Returns whole rupiah, or null when the text is not an amount.
+ * A dot is a thousands separator and a comma is the decimal mark (Indonesian style),
+ * with or without a suffix: `1.500rb` is 1.500 ribu, and `1.5jt` is refused, not guessed.
  */
 export function parseRupiah(text: string): number | null {
   let value = text.trim().toLowerCase().replace(/\s+/g, "");
@@ -54,9 +55,9 @@ export function parseRupiah(text: string): number | null {
     }
     normalized = value.replace(/\./g, "").replace(",", ".");
   } else {
-    // Short form: `1,5jt` or `1.5jt`.
-    if (!/^\d+([.,]\d{1,3})?$/.test(value)) return null;
-    normalized = value.replace(",", ".");
+    // Short form: `1,5jt`, `25rb`, `1.500rb`. A dot still only groups thousands.
+    if (!/^(\d+|\d{1,3}(\.\d{3})+)(,\d{1,3})?$/.test(value)) return null;
+    normalized = value.replace(/\./g, "").replace(",", ".");
   }
 
   const amount = Math.round(Number(normalized) * multiplier);
