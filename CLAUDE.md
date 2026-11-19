@@ -91,6 +91,10 @@ bash scripts/verify.sh                 # everything; must pass before a phase is
 - Strategy versions: `services/strategies.py` (`load_timeline`, `Timeline.at(date)`,
   `resolve_fund`), saving and reset in `services/strategy_changes.py`. Never edit a
   version in place; `save_strategy` adds a row and applies it from `effective_from`.
+  A fund key means something only inside one version. For a date in an earlier version
+  use `Timeline.expense_fund` / `category_key` (reads `strategy.catmap.<id>`, the category
+  keys recorded when that version was replaced) and `Timeline.translate` (key maps
+  between two versions); never resolve a current key directly against an old version.
 - The ledger (`services/ledger.py`) keeps `income_allocations` and `transactions.fund_id`
   right. Any code that creates a transaction or changes its amount, date, type, or
   category must call `refresh_transaction` (one row) or `sync_ledger` (bulk, fills only

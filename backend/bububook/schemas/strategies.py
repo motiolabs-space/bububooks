@@ -47,6 +47,7 @@ class FundInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     # Keep the key of an existing fund to keep its history; leave it out for a new fund.
+    # Without a key, a fund named like a current fund (any letter case) keeps that key.
     key: FundKey | None = None
     name: Name
     percent: BasisPoints

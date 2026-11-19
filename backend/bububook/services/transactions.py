@@ -191,7 +191,9 @@ def create_transaction(session: Session, data: TransactionCreate) -> Transaction
                 raise InvalidInputError("Rencana ini sudah diarsipkan.")
             if data.fund_key is not None and data.fund_key != plan.fund_key:
                 raise InvalidInputError(MSG_PLAN_FUND)
-            fund_key = plan.fund_key
+            # The plan names its fund with the key of today; a back-dated deposit
+            # draws from the fund that stood for it on that date.
+            fund_key = ledger.plan_fund_key_on(timeline, data.date, plan)
         elif data.fund_key is not None:
             fund_key = data.fund_key
             _check_fund_on_date(timeline, data.date, fund_key)
@@ -302,6 +304,7 @@ def update_transaction(
     transaction = get_transaction(session, transaction_id)
     changes = data.model_dump(exclude_unset=True)
     suggestion: RuleSuggestion | None = None
+    old_type, old_category = transaction.type, transaction.category_id
     money_fields = {"date", "type", "amount", "description", "fund_key"} & changes.keys()
     setoran_fund_key = _apply_money_fields(session, transaction, changes) if money_fields else None
 
@@ -333,7 +336,12 @@ def update_transaction(
                 suggestion = _suggest_rule(session, transaction)
     if money_fields - {"description"} or "category_id" in changes:
         ledger.refresh_transaction(
-            session, transaction, setoran_fund_key=setoran_fund_key, keep_override=True
+            session,
+            transaction,
+            setoran_fund_key=setoran_fund_key,
+            keep_override=True,
+            # Only the amount or the date changed: an expense keeps the Pos Dana it has.
+            keep_fund=transaction.type == old_type and transaction.category_id == old_category,
         )
     session.commit()
     return transaction, suggestion

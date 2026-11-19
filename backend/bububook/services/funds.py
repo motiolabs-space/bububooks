@@ -18,7 +18,7 @@ from bububook.models import AllocationStrategy, Fund, IncomeAllocation, Transact
 from bububook.models.enums import TransactionType
 from bububook.services.ledger import SPENDING_TYPES
 from bububook.services.money import share_bp
-from bububook.services.strategies import Timeline, load_timeline, ordered_funds
+from bububook.services.strategies import Timeline, load_timeline, ordered_funds, resolve_fund
 from bububook.services.transactions import month_range
 
 
@@ -84,50 +84,78 @@ def _used(session: Session, *conditions: ColumnElement[bool]) -> dict[str, tuple
     return {key: (-int(total or 0), -int(urgent or 0)) for key, total, urgent in rows}
 
 
-def _net_before(session: Session, before: date) -> dict[str, int]:
-    """Per fund key: everything allocated minus everything used before a date."""
+def _between(first: date | None, after: date) -> list[ColumnElement[bool]]:
+    conditions: list[ColumnElement[bool]] = [Transaction.date < after]
+    if first is not None:
+        conditions.append(Transaction.date >= first)
+    return conditions
+
+
+def _net_between(session: Session, first: date | None, after: date) -> dict[str, int]:
+    """Per fund key: everything allocated minus everything used from `first` to `after`."""
     net: dict[str, int] = defaultdict(int)
-    for key, amount in allocated_by_fund(session, Transaction.date < before).items():
+    if first is not None and first >= after:
+        return net
+    conditions = _between(first, after)
+    for key, amount in allocated_by_fund(session, *conditions).items():
         net[key] += amount
-    for key, (amount, _) in _used(session, Transaction.date < before).items():
+    for key, (amount, _) in _used(session, *conditions).items():
         net[key] -= amount
     return net
 
 
-def _reset_point(timeline: Timeline, index: int, key: str) -> date | None:
-    """First day of the last month in which the fund `key` was reset monthly, if ever.
+def _own_key(timeline: Timeline, index: int, key: str) -> str:
+    """A key stored on rows dated inside version `index`, as a key of that version.
 
-    A fund that resets monthly forgets its balance at each month end, so only its last
-    such month can still matter to a later month that carries over.
+    Rows are recorded with the keys of the version that covers their date, so this is
+    the key itself. Only a row that names a fund the version does not have (data from
+    outside the app) is sent to the fund that stands for it.
     """
-    for position in range(index - 1, -1, -1):
-        for fund in timeline.versions[position].funds:
-            if fund.key == key and not fund.carry_over:
-                return previous_month_start(timeline.versions[position + 1].effective_from)
-    return None
+    strategy = timeline.versions[index]
+    if not strategy.funds or any(fund.key == key for fund in strategy.funds):
+        return key
+    return resolve_fund(strategy, key, timeline.keymap(strategy)).key
 
 
 def _carry_in(
     session: Session, timeline: Timeline, index: int, month_start: date
 ) -> dict[str, int]:
-    strategy = timeline.versions[index]
-    carrying = {fund.key for fund in strategy.funds if fund.carry_over}
-    if not carrying:
-        return {}
-    before = _net_before(session, month_start)
-    cache: dict[date, dict[str, int]] = {}
-    carry: dict[str, int] = defaultdict(int)
-    for key, amount in before.items():
-        target = timeline.carry_target(index, key)
-        if target not in carrying:
-            continue
-        reset = _reset_point(timeline, index, key)
-        if reset is not None:
-            if reset not in cache:
-                cache[reset] = _net_before(session, reset)
-            amount -= cache[reset].get(key, 0)
-        carry[target] += amount
-    return carry
+    """What each carry-over fund of version `index` brings into the month.
+
+    The balance is built version by version: the net of each version is added under the
+    keys of that version, and on every change of version the balances move to the funds
+    that replace the old ones (one step, with the map of the newer version). Money
+    recorded under a key is therefore never sent through versions older than itself.
+
+    A fund that resets monthly forgets its balance at each month end, so when its
+    version ends only its last month can still matter to a later carry-over fund.
+    """
+    balance: dict[str, int] = defaultdict(int)
+    for position in range(index + 1):
+        version = timeline.versions[position]
+        if position > 0:
+            moved: dict[str, int] = defaultdict(int)
+            for key, amount in balance.items():
+                moved[timeline.carry_target(position - 1, position, key)] += amount
+            balance = moved
+        first = None if position == 0 else version.effective_from
+        is_target = position == index
+        after = month_start if is_target else timeline.versions[position + 1].effective_from
+        resetting = {fund.key for fund in version.funds if not fund.carry_over}
+        for key, amount in _net_between(session, first, after).items():
+            balance[_own_key(timeline, position, key)] += amount
+        for key in resetting:
+            balance.pop(key, None)
+        if resetting and not is_target:
+            last_month = previous_month_start(after)
+            if first is not None:
+                last_month = max(last_month, first)
+            for key, amount in _net_between(session, last_month, after).items():
+                own = _own_key(timeline, position, key)
+                if own in resetting:
+                    balance[own] += amount
+    carrying = {fund.key for fund in timeline.versions[index].funds if fund.carry_over}
+    return {key: amount for key, amount in balance.items() if key in carrying}
 
 
 def fund_summary(session: Session, month: str, *, timeline: Timeline | None = None) -> FundSummary:
@@ -140,13 +168,14 @@ def fund_summary(session: Session, month: str, *, timeline: Timeline | None = No
     strategy = timeline.versions[index]
     in_month = (Transaction.date >= start, Transaction.date < end)
 
+    # Rows of the month carry the keys of the version that covers the month: no remap.
     allocated: dict[str, int] = defaultdict(int)
     for key, amount in allocated_by_fund(session, *in_month).items():
-        allocated[timeline.carry_target(index, key)] += amount
+        allocated[_own_key(timeline, index, key)] += amount
     used: dict[str, int] = defaultdict(int)
     urgent: dict[str, int] = defaultdict(int)
     for key, (amount, emergency) in _used(session, *in_month).items():
-        target = timeline.carry_target(index, key)
+        target = _own_key(timeline, index, key)
         used[target] += amount
         urgent[target] += emergency
     carry = _carry_in(session, timeline, index, start)

@@ -21,7 +21,7 @@ from bububook.services import transactions as transaction_service
 from bububook.services.errors import InvalidInputError, NotFoundError
 from bububook.services.funds import allocated_by_fund, previous_month_start
 from bububook.services.money import TOTAL_BASIS_POINTS, ceil_div
-from bububook.services.strategies import active_fund_keys
+from bububook.services.strategies import active_fund_keys, load_timeline
 
 MAX_CHECKLIST_MONTHS = 1200
 
@@ -177,6 +177,10 @@ def fund_warnings(session: Session, views: Sequence[PlanView], today: date) -> l
     The allocation is what the fund received this month; before the first income of the
     month it is what the fund received last month. With no income in either month
     there is nothing to compare with, so no warning is given.
+
+    Plans name their fund with the keys of the newest strategy version. What a month
+    received under an earlier version is counted for the funds that replaced the old
+    ones, so last month still compares after a strategy change.
     """
     needed: dict[str, int] = defaultdict(int)
     for view in views:
@@ -199,6 +203,14 @@ def fund_warnings(session: Session, views: Sequence[PlanView], today: date) -> l
             break
     if not received:
         return []
+    timeline = load_timeline(session)
+    source = timeline.index_at(basis)
+    if source is not None:
+        newest = len(timeline.versions) - 1
+        moved: dict[str, int] = defaultdict(int)
+        for key, amount in received.items():
+            moved[timeline.carry_target(source, newest, key)] += amount
+        received = moved
     return [
         FundWarning(key, total, received.get(key, 0), f"{basis:%Y-%m}")
         for key, total in sorted(needed.items())

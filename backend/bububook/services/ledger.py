@@ -6,6 +6,9 @@
 - Every `pengeluaran` and `setoran` carries `fund_id`: the fund it draws from, in the
   strategy version that covers its date. Because the fund is stamped on the row, a
   later strategy or category change never moves the spending of earlier months.
+- When a fund has to be worked out for a date in an earlier version (an edit, a
+  back-dated record, an import of an old statement), the category is read as it was
+  under that version (`Timeline.category_key`), never with the fund keys of today.
 - `pemasukan` and `transfer` rows carry no fund.
 """
 
@@ -86,13 +89,22 @@ def allocation_rows(session: Session, transaction_id: int) -> Sequence[IncomeAll
 
 
 def expense_fund_key(session: Session, category_id: int | None) -> str | None:
-    """The fund key an expense in this category draws from. None: the fallback fund."""
+    """The fund key an expense in this category draws from today. None: the fallback fund."""
     if category_id is None:
         return None
     category = session.get(Category, category_id)
     if category is None or category.kind != CategoryKind.EXPENSE:
         return None
     return category.fund_key
+
+
+def _stamp_is_current(session: Session, transaction: Transaction, timeline: Timeline) -> bool:
+    """True when the row already has a fund of the version that covers its date."""
+    if transaction.fund_id is None:
+        return False
+    fund = session.get(Fund, transaction.fund_id)
+    strategy = timeline.at(transaction.date)
+    return fund is not None and strategy is not None and fund.strategy_id == strategy.id
 
 
 def refresh_transaction(
@@ -102,12 +114,16 @@ def refresh_transaction(
     timeline: Timeline | None = None,
     setoran_fund_key: str | None = None,
     keep_override: bool = False,
+    keep_fund: bool = False,
 ) -> None:
     """Bring the allocations and the fund of one transaction in line with its fields.
 
     Call it after a transaction is created or its amount, date, type, or category
     changes. `keep_override` keeps a hand-made split when it still fits (same total,
     every fund still exists on the new date); otherwise the automatic split returns.
+    `keep_fund` says that neither the type nor the category of an expense changed: its
+    fund then stays as stamped while the row stays inside the same strategy version.
+    `setoran_fund_key` is a fund key of the strategy version that covers the date.
     Does not commit.
     """
     session.flush()
@@ -123,26 +139,58 @@ def refresh_transaction(
         )
         return
     _delete_allocations(session, transaction.id)
-    if transaction.type == TransactionType.PENGELUARAN:
-        key = expense_fund_key(session, transaction.category_id)
-    elif transaction.type == TransactionType.SETORAN:
-        key = setoran_fund_key or _current_fund_key(session, transaction)
-    else:
+    if transaction.type not in SPENDING_TYPES:
         transaction.fund_id = None
         return
-    fund = timeline.fund_for(transaction.date, key)
+    index = timeline.index_at(transaction.date)
+    if index is None:
+        transaction.fund_id = None
+        return
+    fund: Fund | None
+    if transaction.type == TransactionType.PENGELUARAN:
+        if keep_fund and _stamp_is_current(session, transaction, timeline):
+            return
+        fund = timeline.expense_fund(
+            index,
+            transaction.category_id,
+            expense_fund_key(session, transaction.category_id),
+        )
+    else:
+        key = setoran_fund_key or _deposit_fund_key(session, transaction, timeline, index)
+        fund = timeline.fund_for(transaction.date, key)
     transaction.fund_id = fund.id if fund is not None else None
 
 
-def _current_fund_key(session: Session, transaction: Transaction) -> str | None:
-    if transaction.life_plan_id is not None:
-        plan = session.get(LifePlan, transaction.life_plan_id)
-        if plan is not None:
-            return plan.fund_key
+def plan_fund_key_on(timeline: Timeline, when: date, plan: LifePlan) -> str | None:
+    """The fund key a plan draws from on a date.
+
+    A plan carries the key of the newest strategy version; for a date in an earlier
+    version that key is followed back through the versions in between.
+    """
+    index = timeline.index_at(when)
+    if index is None:
+        return None
+    return timeline.current_key_at(index, plan.fund_key)
+
+
+def _deposit_fund_key(
+    session: Session, transaction: Transaction, timeline: Timeline, index: int
+) -> str | None:
+    """The fund key, on its date, of a deposit whose fund was not named by the caller.
+
+    A deposit that already has a fund keeps it: unchanged inside the same strategy
+    version, translated when the date moved to another version. Only a deposit without
+    a fund falls back to the fund of its plan.
+    """
     if transaction.fund_id is not None:
         fund = session.get(Fund, transaction.fund_id)
         if fund is not None:
-            return fund.key
+            source = timeline.index_of(fund.strategy_id)
+            return fund.key if source is None else timeline.translate(fund.key, source, index)
+    if transaction.life_plan_id is not None:
+        plan = session.get(LifePlan, transaction.life_plan_id)
+        if plan is not None:
+            return timeline.current_key_at(index, plan.fund_key)
     return None
 
 
@@ -272,10 +320,12 @@ def _stamp_expenses(
 
     `only_missing` leaves rows that already have a fund alone (history stays put);
     otherwise every row dated `start` or later is brought in line with its category.
+    In each strategy version a category counts with the fund key it had under that
+    version, so an old statement imported today is filed as it would have been then.
     """
     categories = session.execute(select(Category.id, Category.kind, Category.fund_key)).all()
     changed = 0
-    for first, after, strategy in timeline.intervals():
+    for index, (first, after, strategy) in enumerate(timeline.intervals()):
         if not strategy.funds:
             continue
         if start is not None and after is not None and after <= start:
@@ -285,7 +335,8 @@ def _stamp_expenses(
         by_fund: dict[int, list[int]] = defaultdict(list)
         for category in categories:
             key = category.fund_key if category.kind == CategoryKind.EXPENSE else None
-            by_fund[resolve_fund(strategy, key, timeline.keymap(strategy)).id].append(category.id)
+            fund = timeline.expense_fund(index, category.id, key) or fallback
+            by_fund[fund.id].append(category.id)
         by_fund.setdefault(fallback.id, [])
         for fund_id, category_ids in by_fund.items():
             in_fund: ColumnElement[bool] = Transaction.category_id.in_(category_ids)

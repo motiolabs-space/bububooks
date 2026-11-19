@@ -13,11 +13,17 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from bububook.models import AllocationStrategy, Category, Fund, LifePlan, Setting
+from bububook.models.enums import CategoryKind
 from bububook.schemas.strategies import FundInput, StrategyCreate
 from bububook.services.errors import InvalidInputError
 from bububook.services.ledger import resync_from
 from bububook.services.money import TOTAL_BASIS_POINTS, format_percent
-from bububook.services.strategies import KEYMAP_PREFIX, get_active_strategy, resolve_fund
+from bububook.services.strategies import (
+    CATMAP_PREFIX,
+    KEYMAP_PREFIX,
+    get_active_strategy,
+    resolve_fund,
+)
 from bububook.services.strategy_templates import (
     DEFAULT_TEMPLATE_KEY,
     STRATEGY_TEMPLATES,
@@ -48,13 +54,20 @@ def _slug(name: str, taken: set[str]) -> str:
     return key
 
 
-def _from_inputs(inputs: list[FundInput]) -> list[_FundSpec]:
+def _from_inputs(inputs: list[FundInput], current: AllocationStrategy | None) -> list[_FundSpec]:
+    """A fund sent without a key is the current fund of the same name, when there is one.
+
+    Only a name that is new gets a new key, so a client that leaves `key` out does not
+    turn every fund into a new one (and send its categories and balance elsewhere).
+    """
     taken = {fund.key for fund in inputs if fund.key}
+    by_name = {fund.name.casefold(): fund.key for fund in current.funds} if current else {}
     specs: list[_FundSpec] = []
     for fund in inputs:
         key = fund.key
         if not key:
-            key = _slug(fund.name, taken)
+            known = by_name.get(fund.name.casefold())
+            key = known if known and known not in taken else _slug(fund.name, taken)
             taken.add(key)
         specs.append(
             _FundSpec(key, fund.name, fund.percent, fund.color, fund.icon, fund.carry_over)
@@ -124,6 +137,57 @@ def _dropped_keys(session: Session, kept: set[str]) -> set[str]:
     return used - kept
 
 
+def _record_category_keys(session: Session, strategy: AllocationStrategy) -> None:
+    """Keep the fund key of every expense category as it is under `strategy`.
+
+    Called right before a newer version rewrites the categories. From then on a date
+    inside `strategy` reads this record, not the category, so history stays put.
+    """
+    name = f"{CATMAP_PREFIX}{strategy.id}"
+    if session.scalar(select(Setting.id).where(Setting.key == name)) is not None:
+        return
+    keys = {
+        str(category_id): key
+        for category_id, key in session.execute(
+            select(Category.id, Category.fund_key).where(
+                Category.kind == CategoryKind.EXPENSE, Category.fund_key.is_not(None)
+            )
+        ).all()
+    }
+    session.add(Setting(key=name, value=json.dumps(keys)))
+
+
+def _followed(session: Session, new_id: int, old: str) -> str:
+    """Where the earlier versions already sent the dropped key `old`.
+
+    A key that left several versions ago was mapped to a fund of the version after it,
+    which may be dropped in turn (`emas -> d`, then `d -> f`). The maps are followed in
+    order, starting after the last version that still had the key.
+    """
+    strategies = session.execute(
+        select(AllocationStrategy.id)
+        .where(AllocationStrategy.id != new_id)
+        .order_by(AllocationStrategy.effective_from, AllocationStrategy.id)
+    ).all()
+    order = [row.id for row in strategies]
+    having = set(session.scalars(select(Fund.strategy_id).where(Fund.key == old)).all())
+    last = max((position for position, sid in enumerate(order) if sid in having), default=-1)
+    key = old
+    for strategy_id in order[last + 1 :]:
+        setting = session.scalar(
+            select(Setting.value).where(Setting.key == f"{KEYMAP_PREFIX}{strategy_id}")
+        )
+        if setting is None:
+            continue
+        try:
+            stored = json.loads(setting)
+        except ValueError:
+            continue
+        if isinstance(stored, dict) and isinstance(stored.get(key), str):
+            key = stored[key]
+    return key
+
+
 def save_strategy(session: Session, data: StrategyCreate, *, today: date) -> AllocationStrategy:
     """Validate and store a new strategy version, then apply it from its first month."""
     current = get_active_strategy(session)
@@ -139,7 +203,7 @@ def save_strategy(session: Session, data: StrategyCreate, *, today: date) -> All
             raise InvalidInputError("Template strategi tidak dikenal.")
 
     if data.funds is not None:
-        funds = _from_inputs(data.funds)
+        funds = _from_inputs(data.funds, current)
     elif template is not None and template_given:
         funds = _from_template(template)
     else:
@@ -161,6 +225,8 @@ def save_strategy(session: Session, data: StrategyCreate, *, today: date) -> All
     else:
         name = CUSTOM_NAME
 
+    if current is not None:
+        _record_category_keys(session, current)
     session.execute(update(AllocationStrategy).values(is_active=False))
     strategy = AllocationStrategy(
         name=name,
@@ -187,7 +253,16 @@ def save_strategy(session: Session, data: StrategyCreate, *, today: date) -> All
     # Funds that no longer exist hand over their categories, plans, and balance.
     keymap: dict[str, str] = {}
     for old in sorted(_dropped_keys(session, new_keys)):
-        keymap[old] = requested_map.get(old) or resolve_fund(strategy, old).key
+        target = requested_map.get(old)
+        if target is None:
+            # Not named in the request: go where the earlier versions sent it first.
+            followed = _followed(session, strategy.id, old)
+            target = (
+                followed
+                if followed in new_keys
+                else requested_map.get(followed) or resolve_fund(strategy, followed).key
+            )
+        keymap[old] = target
     session.add(Setting(key=f"{KEYMAP_PREFIX}{strategy.id}", value=json.dumps(keymap)))
     for old, new in keymap.items():
         session.execute(update(Category).where(Category.fund_key == old).values(fund_key=new))
