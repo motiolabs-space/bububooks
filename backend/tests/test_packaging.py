@@ -4,6 +4,7 @@ They guard what a build would only show late: a COPY of a path that does not exi
 user data in the build context, a port published to the whole network.
 """
 
+import json
 import re
 import tomllib
 from pathlib import Path
@@ -109,6 +110,67 @@ def test_the_readme_names_a_working_step_for_every_way_in() -> None:
     assert "BUBU_VPN_ADDR=" in section
     assert "BUBU_ALLOWED_HOSTS=" in section
     assert "belum punya login" in section
+
+
+def _version(text: str) -> tuple[int, int, int]:
+    parts = [int(part) for part in text.strip().lstrip("v").split(".")]
+    major, minor, patch = [*parts, 0, 0][:3]
+    return major, minor, patch
+
+
+def _node_satisfies(version: tuple[int, int, int], node_range: str) -> bool:
+    """A small reader of the npm ranges that the lock file uses: `^`, `>=`, bare, `||`."""
+    for branch in node_range.split("||"):
+        branch = branch.strip().replace(">= ", ">=")
+        if branch.startswith(">="):
+            ok = version >= _version(branch[2:])
+        elif branch.startswith("^"):
+            low = _version(branch[1:])
+            ok = version[0] == low[0] and version >= low
+        else:
+            wanted = [int(part) for part in branch.lstrip("v").split(".")]
+            ok = list(version[: len(wanted)]) == wanted
+        if ok:
+            return True
+    return False
+
+
+def test_the_stated_node_version_fits_every_locked_frontend_package() -> None:
+    """Phase 7 M4: the documented minimum was below what the locked packages accept."""
+    frontend = REPO_ROOT / "frontend"
+    stated = json.loads((frontend / "package.json").read_text(encoding="utf-8"))["engines"]["node"]
+    assert stated == "^22.22.2 || ^24.15.0 || >=26.0.0"
+    packages = json.loads((frontend / "package-lock.json").read_text(encoding="utf-8"))["packages"]
+    assert packages[""]["engines"]["node"] == stated
+    ranges = {
+        name: package["engines"]["node"]
+        for name, package in packages.items()
+        # A package for another platform or runtime is not installed where it does not fit.
+        if name and "node" in package.get("engines", {}) and not package.get("optional")
+    }
+    assert len(ranges) > 100
+    # The lowest version of every line that is stated, and a later one, fit everything.
+    for version in ((22, 22, 2), (22, 30, 0), (24, 15, 0), (24, 99, 0), (26, 0, 0), (27, 1, 0)):
+        assert _node_satisfies(version, stated), version
+        unfit = [name for name, wanted in ranges.items() if not _node_satisfies(version, wanted)]
+        assert unfit == [], (version, unfit)
+    # The range is not wider than needed: just below each line something refuses.
+    for version in ((22, 22, 1), (23, 9, 0), (24, 14, 9), (25, 9, 0), (20, 19, 0)):
+        assert not _node_satisfies(version, stated), version
+        assert any(not _node_satisfies(version, wanted) for wanted in ranges.values()), version
+
+
+def test_docs_ci_and_image_agree_on_the_node_version() -> None:
+    readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    contributing = (REPO_ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
+    assert "Node.js 22.22.2 atau lebih baru di seri 22, 24.15 atau lebih baru" in readme
+    assert "Node.js 22.22.2+ (22 line), 24.15+ (24 line), or 26+" in contributing
+    assert "22.13" not in readme and "22.13" not in contributing
+    workflow = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert re.findall(r'node-version: "(\d+)"', workflow) == ["24"]
+    assert re.findall(
+        r"^FROM node:(\S+) AS frontend$", DOCKERFILE.read_text(encoding="utf-8"), flags=re.MULTILINE
+    ) == ["24-slim"]
 
 
 def _requirements(entries: list[str]) -> set[tuple[str, str]]:

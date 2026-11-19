@@ -13,7 +13,8 @@ LICENSE file. Do not add one.
 ## Setup
 
 You need Python 3.12 or newer (CI runs 3.12; development is also done on 3.14),
-Node.js 22.13+, 24, or 26, and Git. Nothing is installed globally: tools live in
+Node.js 22.22.2+ (22 line), 24.15+ (24 line), or 26+ (the range in
+`frontend/package.json` `engines`; a test holds it against the lock file), and Git. Nothing is installed globally: tools live in
 the `.venv` folder of the project and in `frontend/node_modules`.
 
 Linux and macOS:

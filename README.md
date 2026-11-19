@@ -41,8 +41,9 @@ Yang dibutuhkan:
 
 - **Python 3.12 atau lebih baru.** Diuji dengan Python 3.14 (Windows 11); CI
   memakai Python 3.12.
-- **Node.js 22 (22.13 ke atas), 24, atau 26** (hanya untuk membangun tampilan).
-  Diuji dengan Node.js 26.
+- **Node.js 22.22.2 atau lebih baru di seri 22, 24.15 atau lebih baru di seri
+  24, atau Node.js 26 ke atas** (hanya untuk membangun tampilan). Seri 23 dan 25
+  tidak didukung. Diuji dengan Node.js 26; CI dan image Docker memakai seri 24.
 - **Git**, untuk mengambil kode.
 
 Tidak ada yang dipasang secara global: semuanya masuk ke folder proyek (`.venv`

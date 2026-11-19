@@ -4,6 +4,8 @@
 #   docker compose up -d --build        (see README.md, "Pasang di VPS")
 
 # ---- Stage 1: build the frontend ------------------------------------------------
+# Node 24 (24.15 or newer): inside `engines.node` of frontend/package.json, and the
+# line the CI workflow uses.
 FROM node:24-slim AS frontend
 WORKDIR /build/frontend
 COPY frontend/package.json frontend/package-lock.json ./
