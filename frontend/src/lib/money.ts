@@ -96,3 +96,13 @@ export function splitAmount(amount: number, percents: number[]): number[] {
   if (shares.length > 0) shares[0] = (shares[0] ?? 0) + (amount - used);
   return shares;
 }
+
+/** Short axis labels: `Rp1,5 jt`, `Rp250 rb`. */
+export function formatCompactRupiah(amount: number): string {
+  const abs = Math.abs(amount);
+  const short = (value: number) => String(Math.round(value * 10) / 10).replace(".", ",");
+  if (abs >= 1_000_000_000) return `Rp${short(amount / 1_000_000_000)} M`;
+  if (abs >= 1_000_000) return `Rp${short(amount / 1_000_000)} jt`;
+  if (abs >= 1_000) return `Rp${short(amount / 1_000)} rb`;
+  return formatRupiah(amount);
+}
