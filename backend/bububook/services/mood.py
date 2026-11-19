@@ -176,12 +176,15 @@ def _fund_overs(
         used = fund.used - fund.used_emergency
         any_used = any_used or used > 0
         carried = fund.carry_in + (emergency_back.get(fund.key, 0) if fund.carry_over else 0)
-        budget = carried + fund.allocated
-        if budget <= 0 and fund.allocated <= 0:
+        # A debt carried in from an earlier month was that month's overspend and cost
+        # Disiplin then. It is not counted again: this month's spending is measured
+        # against this month's money, plus whatever was really left over.
+        budget = max(carried, 0) + fund.allocated
+        if budget <= 0:
             # No money has come in to measure against (for example before the first
             # income of the month): nothing to hold against the user yet.
             continue
-        over = used - max(budget, 0)
+        over = used - budget
         if over > 0:
             overs.append(FundOver(fund.key, fund.name, over, fund_penalty(over, budget)))
     overs.sort(key=lambda item: (-item.penalty, -item.over, item.key))

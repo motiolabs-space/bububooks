@@ -97,7 +97,7 @@ def test_kenyang_drops_evenly_and_is_empty_on_the_marah_day(days: int, expected:
         (1, 600_000, 1),  # any overspend costs at least a point
         (60_000, 600_000, 10),  # 10 percent over: 10 points
         (600_000, 600_000, 45),  # capped
-        (5_000, 0, 45),  # money came in, but an old debt already ate it
+        (5_000, 0, 45),  # nothing to measure against: the cap
     ],
 )
 def test_fund_penalty_is_proportional_and_capped(over: int, budget: int, expected: int) -> None:
@@ -318,6 +318,38 @@ def test_disiplin_starts_at_100_again_next_month(client: TestClient) -> None:
     assert _mood(client)["disiplin"] == 100
 
 
+def test_an_old_debt_in_a_pos_dana_is_not_punished_again(client: TestClient) -> None:
+    """Review M1: last month's overspend cost Disiplin last month, and only then."""
+    income(client, 1_000_000, "2026-10-02")
+    expense(client, 2_000_000, "2026-10-10")  # Uang Merah ends October Rp1.400.000 short
+    income(client, 1_000_000, "2026-11-02")  # Rp600.000 of November money
+    assert _mood(client)["disiplin"] == 100
+
+    expense(client, 1_000, "2026-11-03")
+    small = _mood(client)
+    assert (small["disiplin"], small["mood"]) == (100, "senang")
+    assert "fund_over" not in _codes(small)
+
+    expense(client, 599_000, "2026-11-04")  # exactly the November money
+    assert _mood(client)["disiplin"] == 100
+    expense(client, 1_000, "2026-11-05")  # Rp1.000 over it: one point, not the cap
+    assert _mood(client)["disiplin"] == 99
+    expense(client, 59_000, "2026-11-06")  # Rp60.000 over Rp600.000: 10 percent
+    over = _mood(client)
+    assert over["disiplin"] == 90
+    reason = next(item for item in over["reasons"] if item["code"] == "fund_over")
+    assert "Rp60.000" in reason["text"]
+
+
+def test_money_left_over_from_last_month_still_counts(client: TestClient) -> None:
+    income(client, 1_000_000, "2026-10-02")  # Uang Merah keeps its Rp600.000
+    income(client, 1_000_000, "2026-11-02")
+    expense(client, 1_200_000, "2026-11-03")
+    assert _mood(client)["disiplin"] == 100
+    expense(client, 120_000, "2026-11-04")  # 10 percent over Rp1.200.000
+    assert _mood(client)["disiplin"] == 90
+
+
 def test_emergency_transactions_never_lower_disiplin(client: TestClient) -> None:
     """The acceptance check of the phase (PRD F6 rule 3)."""
     income(client, 1_000_000, "2026-11-02")
@@ -405,6 +437,86 @@ def test_low_disiplin_alone_decides_the_mood(client: TestClient) -> None:
     assert mood["mood"] == "marah"
     # Fed today all the same.
     assert mood["kenyang"] == 100
+
+
+def _disiplin_and_mood(client: TestClient) -> tuple[int, str]:
+    mood = _mood(client)
+    assert mood["kenyang"] == 100  # fed today: only Disiplin can decide the mood
+    return mood["disiplin"], mood["mood"]
+
+
+def test_disiplin_boundaries_60_59_40_39(client: TestClient) -> None:
+    """Below 60 is sedih, below 40 is marah (PRD F6 mood table)."""
+    income(client, 1_000_000, "2026-11-02")  # Uang Merah Rp600.000, Uang Biru Rp200.000
+    expense(client, 840_000, "2026-11-03")  # Uang Merah 40 percent over
+    assert _disiplin_and_mood(client) == (60, "senang")
+    expense(client, 6_000, "2026-11-03")  # 41 percent
+    assert _disiplin_and_mood(client) == (59, "sedih")
+
+    expense(client, 1_000_000, "2026-11-03")  # Uang Merah at its cap of 45 points
+    assert _disiplin_and_mood(client) == (55, "sedih")
+    expense(client, 230_000, "2026-11-03", category="Pendidikan")  # Uang Biru 15 percent over
+    assert _disiplin_and_mood(client) == (40, "sedih")
+    expense(client, 2_000, "2026-11-03", category="Pendidikan")  # 16 percent
+    assert _disiplin_and_mood(client) == (39, "marah")
+
+
+def test_disiplin_thresholds_come_from_the_settings(client: TestClient) -> None:
+    income(client, 1_000_000, "2026-11-02")
+    expense(client, 720_000, "2026-11-03")  # Uang Merah 20 percent over
+    assert _disiplin_and_mood(client) == (80, "senang")
+
+    def thresholds(sedih: int, marah: int) -> None:
+        changed = client.put(
+            "/api/settings", json={"mood": {"disiplin_sedih": sedih, "disiplin_marah": marah}}
+        )
+        assert changed.status_code == 200, changed.text
+
+    thresholds(80, 79)
+    assert _disiplin_and_mood(client) == (80, "senang")
+    thresholds(81, 80)
+    assert _disiplin_and_mood(client) == (80, "sedih")
+    thresholds(90, 81)
+    assert _disiplin_and_mood(client) == (80, "marah")
+    thresholds(60, 40)
+    assert _disiplin_and_mood(client) == (80, "senang")
+
+
+def test_missed_plans_cost_at_most_30_and_contributions_give_at_most_15(
+    client: TestClient,
+) -> None:
+    income(client, 1_000_000, "2026-11-02")
+    expense(client, 720_000, "2026-11-03")  # Uang Merah 20 percent over
+    assert _mood(client)["disiplin"] == 80
+    plans = [_plan(client, name=f"Rencana {number}") for number in range(1, 6)]
+    for plan in plans:
+        _created_on(client, plan["id"], D(2026, 8, 1))
+    # Five missed plans would be 50 points; the cap is 30.
+    assert _mood(client)["disiplin"] == 50
+    for plan in plans[:4]:
+        _contribute(client, plan["id"], 10_000)
+    # One plan still missed (10); four paid would be 20 points back, the cap is 15.
+    assert _mood(client)["disiplin"] == 85
+
+
+def test_a_back_dated_contribution_of_last_month_clears_the_missed_plan(
+    client: TestClient,
+) -> None:
+    income(client, 1_000_000, "2026-10-02")
+    income(client, 1_000_000, "2026-11-02")
+    plan = _plan(client)
+    _created_on(client, plan["id"], D(2026, 8, 1))
+    assert _mood(client)["disiplin"] == 90
+    paid = client.post(
+        f"/api/life-plans/{plan['id']}/contributions",
+        json={"amount": 50_000, "date": "2026-10-20"},
+    )
+    assert paid.status_code == 201, paid.text
+    mood = _mood(client)
+    # Paid last month: not missed, and no bonus either, which is for this month's deposits.
+    assert mood["disiplin"] == 100
+    assert "plan_missed" not in _codes(mood)
+    assert "plan_contributed" not in _codes(mood)
 
 
 # --- reasons ------------------------------------------------------------------------------
@@ -513,6 +625,25 @@ def test_plan_milestones_are_offered_until_marked_as_seen(client: TestClient) ->
     done = _mood(client)["celebrations"]
     assert [item["percent"] for item in done] == [100]
     assert "Tercapai" in done[0]["text"]
+
+
+def test_a_milestone_that_drops_and_returns_is_not_celebrated_twice(client: TestClient) -> None:
+    income(client, 50_000_000, "2026-11-02")
+    plan = _plan(client)  # target Rp1.000.000
+    _contribute(client, plan["id"], 300_000)
+    deposit = client.post(f"/api/life-plans/{plan['id']}/contributions", json={"amount": 200_000})
+    assert deposit.status_code == 201, deposit.text
+    assert [item["percent"] for item in _mood(client)["celebrations"]] == [50]
+    seen = client.post("/api/mood/celebrations/seen", json={"plan_id": plan["id"], "percent": 50})
+    assert seen.status_code == 200, seen.text
+
+    removed = client.delete(f"/api/transactions/{deposit.json()['transaction']['id']}")
+    assert removed.status_code in (200, 204), removed.text
+    assert _mood(client)["celebrations"] == []
+    _contribute(client, plan["id"], 200_000)  # 50 percent again
+    assert _mood(client)["celebrations"] == []
+    _contribute(client, plan["id"], 250_000)  # a new step is still celebrated
+    assert [item["percent"] for item in _mood(client)["celebrations"]] == [75]
 
 
 def test_celebration_seen_rejects_bad_requests(client: TestClient) -> None:
