@@ -13,6 +13,7 @@ model, phases), `docs/DECISIONS.md`, `docs/KICKOFF.md`, `docs/ASSUMPTIONS.md`, a
 - `backend/alembic/`: migrations (from Phase 1)
 - `frontend/src/`: `pages/`, `components/`, `mascot/`, `api/`, `i18n/id.ts`
 - `content/links.json`: Tips Keuangan channel shortcuts (`BUBU_CONTENT_DIR` moves the folder)
+- `mascots/bubu/`: the default mascot pack (`manifest.json` + artwork)
 - `data/`, `samples/`: gitignored user data. Never read, print, or commit them.
   `data/` holds `bububook.db`, `inbox/` (watched), `pending/` (uploads being read and
   files waiting for a column mapping), `processed/`, `failed/`.
@@ -104,6 +105,17 @@ bash scripts/verify.sh                 # everything; must pass before a phase is
   and fails when the dashboard takes more than a second.
 - Endpoints that depend on the current day take `TodayDep` (`api/deps.py`); tests pin it
   with `tests/ledger_fixtures.pin_today`. Services take `today` as an argument.
+- A day with a record is a row in `daily_checkins` (`services/checkins.py`). Code that
+  lets the user add transactions calls `checkins.mark_recorded(session, today)` before
+  its commit; the date on the transaction never counts. Edits are not records.
+- The mood engine is `services/mood.py` (`read_mood` for the API, `compute_mood` without
+  the snapshot). It never reads the clock, and its texts are the mascot's own voice with
+  `{nama}` for the pack name: warm, funny, never shaming. Darurat transactions must stay
+  out of every Disiplin penalty (`test_mood.py` checks it).
+- Mascot packs live in `mascots/<id>/` (`BUBU_MASCOTS_DIR` moves the folder) and are read
+  by `services/mascots.py`; the manifest format is in that module's docstring. Only image
+  files named in a manifest are served. Keep the format open: three mood assets are all
+  a pack needs.
 - Never invent channel URLs or handles, and never write content under Coach Ferra
   Trisiana's name.
 - No LICENSE file until `docs/DECISIONS.md` names one.

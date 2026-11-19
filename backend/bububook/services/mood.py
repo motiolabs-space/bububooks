@@ -15,6 +15,7 @@ Bubu never dies and nothing is lost: one record refills Kenyang.
 Everything takes `today` as an argument; nothing here reads the clock.
 """
 
+import threading
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -54,6 +55,8 @@ DEFAULT_NAME = "Bubu"
 KEY_STARTED_ON = "mood.started_on"
 # Highest milestone already celebrated, per plan: `mood.milestone.<plan id>`.
 KEY_MILESTONE = "mood.milestone."
+
+_SNAPSHOT_LOCK = threading.Lock()
 
 MOOD_ORDER = {Mood.SENANG: 0, Mood.SEDIH: 1, Mood.MARAH: 2}
 
@@ -511,35 +514,38 @@ def remember(session: Session, state: MoodState, reasons: list[dict[str, str]]) 
     """Keep the day in `mood_snapshots`: one row per day, one more per change of mood.
 
     While the mood stays the same the newest row of the day follows the meters.
+    The dashboard and the mood endpoint may ask at the same moment, so the check and
+    the write happen under one lock (the app is a single process).
     """
-    latest = session.scalars(
-        select(MoodSnapshot)
-        .where(MoodSnapshot.date == state.date)
-        .order_by(MoodSnapshot.id.desc())
-        .limit(1)
-    ).first()
-    if latest is None or latest.mood != state.mood:
-        session.add(
-            MoodSnapshot(
-                date=state.date,
-                mood=state.mood,
-                kenyang=state.kenyang,
-                disiplin=state.disiplin,
-                streak=state.streak,
-                reasons=reasons,
+    with _SNAPSHOT_LOCK:
+        latest = session.scalars(
+            select(MoodSnapshot)
+            .where(MoodSnapshot.date == state.date)
+            .order_by(MoodSnapshot.id.desc())
+            .limit(1)
+        ).first()
+        if latest is None or latest.mood != state.mood:
+            session.add(
+                MoodSnapshot(
+                    date=state.date,
+                    mood=state.mood,
+                    kenyang=state.kenyang,
+                    disiplin=state.disiplin,
+                    streak=state.streak,
+                    reasons=reasons,
+                )
             )
-        )
-    elif (latest.kenyang, latest.disiplin, latest.streak, latest.reasons) != (
-        state.kenyang,
-        state.disiplin,
-        state.streak,
-        reasons,
-    ):
-        latest.kenyang = state.kenyang
-        latest.disiplin = state.disiplin
-        latest.streak = state.streak
-        latest.reasons = reasons
-    session.commit()
+        elif (latest.kenyang, latest.disiplin, latest.streak, latest.reasons) != (
+            state.kenyang,
+            state.disiplin,
+            state.streak,
+            reasons,
+        ):
+            latest.kenyang = state.kenyang
+            latest.disiplin = state.disiplin
+            latest.streak = state.streak
+            latest.reasons = reasons
+        session.commit()
 
 
 # ---------------------------------------------------------------------------
