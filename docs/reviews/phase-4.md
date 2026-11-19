@@ -175,3 +175,28 @@ The new SQL looks portable (see the table above), but nothing in the suite execu
 PostgreSQL. Fix: an optional test run against `DATABASE_URL` when one is provided.
 
 VERDICT: FIX
+
+## Fixes applied
+
+Regression tests are in `backend/tests/test_history_stability.py` (16 tests; 13 of them
+fail on the reviewed code). `bash scripts/verify.sh`: VERIFY OK, pytest 718 passed.
+
+| Finding | Status | What was done |
+|---|---|---|
+| H1 | FIXED | Root cause: a fund was worked out from the category's key of today against a version that never had that key. Now each version keeps the category keys it had (`strategy.catmap.<id>`, written when the version is replaced), and `Timeline.expense_fund` / `category_key` / `translate` resolve a fund against the version of the date, walking the key maps backwards when no record exists. Used by `refresh_transaction`, `sync_ledger` (import, categorize, rules), and the restamp. An expense edit that changes neither type nor category keeps the stamped fund. Deposits keep their fund on edit and are translated between versions on a re-date; a back-dated plan contribution uses the plan's fund of that date. Tests: both probes exactly as described (custom `a`/`b` to `c`/`d` with `PATCH amount 400001`; 3 Warna Uang Zakat, Sederhana, edit by Rp1, new February Zakat), back-dated record, re-date across versions, import of a February statement after the change (custom and built-in), a rule and a manual recategorization on old rows, `POST /api/categorize`, a round trip back to 3 Warna Uang, deposits. |
+| H2 | FIXED | `Timeline.carry_target(source, target, key)` maps a balance forward from the version that recorded it, never from the first version that ever had the key. `fund_summary` counts the rows of the month under the key stored on them, and `_carry_in` builds the opening balance version by version. Tests: the probe exactly as described (January 3 Warna Uang, March Sederhana, May 3 Warna Uang, income on 5 May) checked on `/api/funds/summary`, `/api/allocations`, and the dashboard, for May, June, and December; spending from the returned fund; four versions with edits, where earlier months stay identical and the total balance is conserved. |
+| M1 | FIXED | `fund_warnings` maps what the basis month received to the funds of the newest version before comparing. Test with the review's December case. |
+| M2 | FIXED | A dropped key that the request does not name follows the stored maps of the versions since it was last in use (`emas -> d -> f`) before aliases and the fallback. Test with the review's probe. |
+| M3 | FIXED | Added the missing cases: edit, back-date, import, and recategorize before a change (H1); return to earlier keys in a later month (H2); reset monthly then carry over across a key change; negative balance in a reset-monthly fund; plan warning after a change (M1). |
+| M4 | FIXED | A fund sent without `key` reuses the key of the current fund with the same name (case-insensitive); a new name still gets a slug. Test added. |
+| L1 | DEFERRED | LOW: left alone as instructed. |
+| L2 | DEFERRED | LOW: left alone as instructed. |
+| L3 | DEFERRED | LOW: left alone as instructed. |
+| L4 | DEFERRED | LOW: left alone as instructed. |
+| L5 | DEFERRED | LOW: left alone as instructed. |
+| L6 | DEFERRED | LOW: left alone as instructed (no PostgreSQL on this machine; the new code adds no new SQL constructs, only date-range sums and one `LIKE` on `settings.key`). |
+
+Limits, also logged in `docs/ASSUMPTIONS.md`: versions replaced before this fix have no
+category record, so a new or recategorized row dated inside them is traced back through
+the key maps (where two funds were merged the fund with the same purpose is chosen); rows
+already stamped are not touched. No schema change and no migration were needed.
