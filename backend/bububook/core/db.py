@@ -4,7 +4,7 @@ Only SQLAlchemy features that work on both SQLite and PostgreSQL are used.
 """
 
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +27,18 @@ NAMING_CONVENTION = {
 
 def utcnow() -> datetime:
     return datetime.now(UTC)
+
+
+def local_date(moment: datetime) -> date:
+    """The calendar day of a stored moment where this app runs.
+
+    Timestamps are kept in UTC. Their day must be read in local time: at 05:00 in
+    Jakarta it is still "yesterday" in UTC, and a plan made on the 1st would otherwise
+    start in the month before.
+    """
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=UTC)
+    return moment.astimezone().date()
 
 
 class UTCDateTime(TypeDecorator[datetime]):

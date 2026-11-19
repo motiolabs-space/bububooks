@@ -26,6 +26,7 @@ from sqlalchemy import case, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from bububook.core.db import local_date
 from bububook.models import Fund, LifePlan, MoodSnapshot, Setting, Transaction
 from bububook.models.enums import CheckinKind, LifePlanStatus, Mood, TransactionType
 from bububook.services import app_settings, mascots
@@ -230,7 +231,7 @@ def _plan_tally(session: Session, plans: Sequence[LifePlan], today: date) -> tup
             and both == 0
             and plan.saved_amount < plan.target_amount
             # A plan made this month has had no month to miss yet.
-            and plan.created_at.date() < this_start
+            and local_date(plan.created_at) < this_start
         ):
             missed.append(plan.name)
     return missed, contributed

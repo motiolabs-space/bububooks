@@ -21,6 +21,19 @@ export function formatDate(iso: string): string {
   return `${day} ${id.months.short[month - 1] ?? ""} ${year}`;
 }
 
+/**
+ * A moment the server stored (UTC, with or without a zone mark) as a day and time on
+ * this device: `2026-11-19T22:08:00Z` is `20 Nov 2026, 05.08` in Jakarta.
+ * Only for timestamps. A plain date (`2026-11-19`) has no time zone and must go
+ * through `formatDate`, which never shifts it.
+ */
+export function formatTimestamp(iso: string): string {
+  const zoned = /(?:[zZ]|[+-]\d{2}:?\d{2})$/.test(iso) ? iso : `${iso}Z`;
+  const moment = new Date(zoned);
+  if (!iso.includes("T") || Number.isNaN(moment.getTime())) return formatDate(iso);
+  return `${formatDate(todayIso(moment))}, ${pad(moment.getHours())}.${pad(moment.getMinutes())}`;
+}
+
 /** `2026-11` -> `November 2026`. */
 export function formatMonth(month: string): string {
   const [year, index] = month.split("-").map(Number);

@@ -66,7 +66,8 @@ def _plan(client: TestClient, **extra: Any) -> dict[str, Any]:
 def _created_on(client: TestClient, plan_id: int, day: dt.date) -> None:
     with client.app.state.session_factory() as session:  # type: ignore[attr-defined]
         plan = session.get(LifePlan, plan_id)
-        plan.created_at = dt.datetime(day.year, day.month, day.day, 3, tzinfo=dt.UTC)
+        # Noon UTC: the same calendar day wherever the tests run.
+        plan.created_at = dt.datetime(day.year, day.month, day.day, 12, tzinfo=dt.UTC)
         session.commit()
 
 

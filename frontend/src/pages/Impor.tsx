@@ -24,7 +24,7 @@ import {
   Pill,
 } from "../components/ui";
 import { id } from "../i18n/id";
-import { formatDate } from "../lib/dates";
+import { formatTimestamp } from "../lib/dates";
 import { MascotImage } from "../mascot/MascotContext";
 
 const ACCEPT = ".csv,.xlsx,.xls,.pdf";
@@ -516,7 +516,7 @@ export default function Impor() {
                         </td>
                         <td>{file.row_count}</td>
                         <td>{file.duplicate_count}</td>
-                        <td className="whitespace-nowrap">{formatDate(file.created_at)}</td>
+                        <td className="whitespace-nowrap">{formatTimestamp(file.created_at)}</td>
                         <td>
                           {file.needs_mapping ? (
                             <Button variant="outline" size="sm" onClick={() => openMapping(file)}>

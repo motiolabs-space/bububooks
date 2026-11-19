@@ -13,6 +13,7 @@ from enum import StrEnum
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from bububook.core.db import local_date
 from bububook.models import LifePlan, Transaction
 from bububook.models.enums import LifePlanStatus, TransactionType
 from bububook.schemas.plans import ContributionCreate, LifePlanCreate, LifePlanUpdate
@@ -155,7 +156,7 @@ def view_of(plan: LifePlan, today: date) -> PlanView:
         badge=badge_for(
             plan.target_amount,
             plan.saved_amount,
-            plan.created_at.date(),
+            local_date(plan.created_at),
             plan.target_date,
             today,
         ),
@@ -238,7 +239,7 @@ def _month_key(when: date) -> str:
 
 def plan_months(session: Session, plan: LifePlan, today: date) -> list[PlanMonth]:
     """Planned against actual per month, and whether a contribution was made."""
-    start = plan.created_at.date().replace(day=1)
+    start = local_date(plan.created_at).replace(day=1)
     last = max(plan.target_date.replace(day=1), start)
     total = (last.year - start.year) * 12 + (last.month - start.month) + 1
     total = min(total, MAX_CHECKLIST_MONTHS)

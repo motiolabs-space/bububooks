@@ -7,6 +7,7 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from bububook.core.db import local_date
 from bububook.models import (
     Account,
     AllocationStrategy,
@@ -216,3 +217,14 @@ def test_category_parent_link(session: Session) -> None:
     session.commit()
     child = session.scalars(select(Category).where(Category.name == "Jajan")).one()
     assert child.parent_id == parent.id
+
+
+def test_local_date_reads_a_stored_moment_in_local_time() -> None:
+    # E2E finding B4: 05:08 on 20 November in Jakarta is 22:08 on the 19th in UTC.
+    moment = datetime(2026, 11, 19, 22, 8, tzinfo=UTC)
+    assert local_date(moment) == moment.astimezone().date()
+    assert local_date(moment.replace(tzinfo=None)) == local_date(moment)
+    jakarta = timezone(timedelta(hours=7))
+    assert moment.astimezone(jakarta).date().isoformat() == "2026-11-20"
+    # Noon UTC is the same day in (nearly) every zone.
+    assert local_date(datetime(2026, 11, 19, 12, tzinfo=UTC)).isoformat() == "2026-11-19"
