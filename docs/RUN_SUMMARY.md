@@ -1,11 +1,20 @@
 # BubuBook Run Summary
 
-**Status: all 8 phases (0 to 7) completed.** Final branch: `phase-7`. Nothing was
-pushed or merged. Each phase has its own branch `phase-N` (stacked on the one
-before) and a tag `phase-N-done`.
+**Status: all 8 phases (0 to 7) completed, followed by two rounds of fixes.**
+Latest branch: `review-fixes` (stacked on `e2e-fixes`, which is stacked on
+`phase-7`). Nothing was pushed or merged. Each phase has its own branch
+`phase-N` and a tag `phase-N-done`.
 
-Last verify on `phase-7`: `bash scripts/verify.sh` exits 0 (811 backend tests,
-90 frontend tests, ruff, mypy, eslint, prettier, typecheck, frontend build).
+Last verify on `review-fixes`: `bash scripts/verify.sh` exits 0 (976 backend
+tests, 135 frontend tests, ruff, mypy, eslint, prettier, typecheck, frontend build).
+
+After the phases:
+
+- `e2e-fixes`: an end-to-end test of the running app (`docs/E2E_REPORT.md`,
+  scripts in `scripts/e2e/`) found 9 problems, B1 to B9. All are fixed and were
+  re-tested on a running instance.
+- `review-fixes`: the open MEDIUM review findings were closed
+  (`docs/reviews/open-findings-fixes.md`), and a "Kategori & Aturan" screen was added.
 
 **Not verified: the Docker image has never been built or run.** The Docker
 daemon was not running on this machine, so the Phase 7 acceptance check
@@ -42,31 +51,39 @@ Run incidents:
 
 ## Open findings
 
-No CRITICAL or HIGH finding is open. Open MEDIUM findings:
+No CRITICAL or HIGH finding is open. The MEDIUM findings from the phase reviews
+were closed on branch `review-fixes`; see `docs/reviews/open-findings-fixes.md`
+for what changed and which test proves each one. Still open:
 
 | Phase | Finding | Why it is open |
 |---|---|---|
-| 0 | M3: a missing static asset returns the app shell with HTTP 200 | Review passed, no fix step |
-| 1 | M1: an id outside the integer range returns HTTP 500 | Review passed, no fix step |
-| 1 | M2: case-insensitive name uniqueness differs between SQLite and PostgreSQL for non-ASCII names | Review passed, no fix step |
 | 1 | M5: nothing has ever been run against a real PostgreSQL server | No PostgreSQL on this machine |
-| 2 | M4: PDF text to AI conflicts with the PRD privacy rule | Resolved by design in Phase 3 (only masked lines with a date and an amount are sent); the owner should confirm |
-| 2 | M6 (part): XLSX reader has no row limit | Deferred as not small; the Content-Length part was fixed in Phase 7 |
-| 3 | M3 (part): AI-read PDF rows are checked by amount, not by date | Statement dates vary too much to compare safely |
-| 5 | M2: each mood read scans all earlier spending rows | Needs an index migration; dashboard is still about 0,14 s at 50.000 rows |
-| 6 | M3: rules and the category-to-Pos-Dana mapping cannot be managed from the UI | A new feature, not a small fix |
-| 7 | M1: README's VPN option cannot work with the 127.0.0.1-only publish | Review passed, no fix step |
-| 7 | M2: no Host header check, so DNS rebinding could read `/api/backup` | Review passed, no fix step |
+| 2 | M4: PDF text to AI conflicts with the PRD privacy rule | Resolved by design (only masked lines with a date and an amount are sent); the owner should confirm |
 | 7 | M3: the Docker restore command in the README was never run | Docker daemon not running |
-| 7 | M4: the Node.js minimum version in README and CONTRIBUTING is too low for the locked dependencies | Review passed, no fix step |
-| 7 | M5: thin tests for backup and packaging | Review passed, no fix step |
 
-Phase 1 M3 and M4 and Phase 0 M1 and M2 were fixed in later phases.
+Closed on `review-fixes`, each re-checked on a running instance by the
+orchestrator where marked:
 
-Update (branch `review-fixes`): the rows above for Phase 0 M3, Phase 1 M1 and M2,
-Phase 2 M6, Phase 3 M3, Phase 5 M2, Phase 6 M3, and Phase 7 M1, M2, M4, and M5 are
-closed; see `docs/reviews/open-findings-fixes.md`. Still open: Phase 1 M5 (no
-PostgreSQL server), Phase 2 M4 (owner decision), Phase 7 M3 (needs Docker).
+- Phase 0 M3: a missing asset now answers 404 (checked live).
+- Phase 1 M1: an id outside the integer range answers 422, not 500 (checked live).
+- Phase 1 M2: names are compared the same way on every database (tests only).
+- Phase 2 M6: CSV and XLSX are capped at 200.000 rows and 200 columns (tests only).
+- Phase 3 M3: AI-read PDF rows must match the day and month on their line (mocked tests only).
+- Phase 5 M2: index migration `0005`; the mood query went from about 21 ms to 3 ms at 50.000 rows (builder's timing).
+- Phase 6 M3: new "Kategori & Aturan" screen at `/kategori` (opened live; rule list and forms render).
+- Phase 7 M1: README VPS options corrected; `docker-compose.vpn.yml` added (validated with `docker compose config` only).
+- Phase 7 M2: Host and Origin checks; a foreign Host gets 400 and a cross-origin write gets 403 (checked live). New setting `BUBU_ALLOWED_HOSTS`.
+- Phase 7 M4: Node.js requirement corrected to `^22.22.2 || ^24.15.0 || >=26` (only Node 26 was run).
+- Phase 7 M5: more backup and packaging tests.
+
+Behavior changes from these fixes that the owner should know:
+
+- Opening the app under a LAN name or behind a proxy answers 400 until that
+  name is listed in `BUBU_ALLOWED_HOSTS`.
+- Transactions dated more than a year ahead are refused; such import rows are skipped.
+- Files with more than 200 columns are refused.
+- A strategy can be scheduled for a coming month and cancelled before it starts.
+- The database gets migration `0005` on the next start.
 
 LOW findings were left alone by rule. They are listed in each review file:
 phase 0 (about 12 open), phase 1 (8), phase 2 (11), phase 3 (5), phase 4 (6),
@@ -76,7 +93,6 @@ Known gaps that are not review findings:
 
 - No source-specific statement parser exists (no samples were supplied).
 - No real AI call was ever made; providers are tested with mocked responses.
-- A strategy change cannot be scheduled for a future month.
 - The CI workflow has never run (nothing was pushed).
 - Tips Keuangan shows no cards until the owner fills `content/links.json`.
 
