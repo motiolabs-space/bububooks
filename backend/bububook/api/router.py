@@ -1,6 +1,6 @@
 """Root API router. Every feature router is included here under /api."""
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
 from bububook.api import (
     accounts,
@@ -15,8 +15,9 @@ from bububook.api import (
     strategies,
     transactions,
 )
+from bububook.api.deps import apply_due_strategy
 
-api_router = APIRouter(prefix="/api")
+api_router = APIRouter(prefix="/api", dependencies=[Depends(apply_due_strategy)])
 api_router.include_router(health.router)
 api_router.include_router(accounts.router)
 api_router.include_router(categories.router)

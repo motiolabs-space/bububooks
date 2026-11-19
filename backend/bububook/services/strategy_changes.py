@@ -2,9 +2,17 @@
 
 A change never edits an existing version: it adds a row with `effective_from`, so the
 months before it keep the strategy they were recorded with.
+
+A change for a month that has not come yet is *scheduled*: the validated request is kept
+in the `strategy.scheduled` setting and nothing else changes. Categories, plans, the
+ledger, and every summary keep using the current version. `apply_due` turns the request
+into a real version once its month has come (every API request, the start of the app,
+the CLI import, and the inbox watcher call it). There is at most one scheduled change:
+saving or resetting again, for any month, replaces it.
 """
 
 import json
+import logging
 import re
 from dataclasses import dataclass
 from datetime import date
@@ -33,6 +41,10 @@ from bububook.services.strategy_templates import (
 MIN_FUNDS = 2
 MAX_FUNDS = 8
 CUSTOM_NAME = "Bebas"
+# The one change that waits for its month: {"effective_from": ..., "payload": {...}}.
+SCHEDULED_KEY = "strategy.scheduled"
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,6 +55,32 @@ class _FundSpec:
     color: str | None
     icon: str | None
     carry_over: bool
+
+
+@dataclass(frozen=True, slots=True)
+class _Prepared:
+    """A request that passed every check, ready to be stored or scheduled."""
+
+    funds: list[_FundSpec]
+    template: StrategyTemplate | None
+    name: str
+    effective_from: date
+    category_fund_map: dict[str, str]
+
+    @property
+    def is_modified(self) -> bool:
+        return self.template is not None and not _matches_template(self.template, self.funds)
+
+
+@dataclass(frozen=True, slots=True)
+class ScheduledStrategy:
+    """The change that waits for its month, as the Strategi Alokasi screen shows it."""
+
+    name: str
+    template_key: str | None
+    effective_from: date
+    is_modified: bool
+    funds: list[_FundSpec]
 
 
 def _slug(name: str, taken: set[str]) -> str:
@@ -116,8 +154,6 @@ def _effective_from(
         return this_month
     if requested.day != 1:
         raise InvalidInputError("Strategi mulai berlaku pada tanggal 1 di bulan yang dipilih.")
-    if requested > this_month:
-        raise InvalidInputError("Strategi belum bisa dijadwalkan untuk bulan yang akan datang.")
     if current is not None and requested < current.effective_from:
         raise InvalidInputError(
             "Strategi baru tidak boleh berlaku lebih awal dari strategi sebelumnya "
@@ -188,9 +224,10 @@ def _followed(session: Session, new_id: int, old: str) -> str:
     return key
 
 
-def save_strategy(session: Session, data: StrategyCreate, *, today: date) -> AllocationStrategy:
-    """Validate and store a new strategy version, then apply it from its first month."""
-    current = get_active_strategy(session)
+def _prepare(
+    session: Session, data: StrategyCreate, current: AllocationStrategy | None, today: date
+) -> _Prepared:
+    """Every check of a strategy request. Changes nothing."""
     template_given = "template_key" in data.model_fields_set
     if template_given:
         template_key = data.template_key
@@ -224,16 +261,135 @@ def save_strategy(session: Session, data: StrategyCreate, *, today: date) -> All
         name = current.name
     else:
         name = CUSTOM_NAME
+    return _Prepared(funds, template, name, effective_from, requested_map)
+
+
+def _scheduled_setting(session: Session) -> Setting | None:
+    return session.scalars(select(Setting).where(Setting.key == SCHEDULED_KEY)).first()
+
+
+def _drop_scheduled(session: Session) -> bool:
+    setting = _scheduled_setting(session)
+    if setting is None:
+        return False
+    session.delete(setting)
+    session.flush()
+    return True
+
+
+def _stored_request(setting: Setting) -> tuple[date, StrategyCreate] | None:
+    """What a scheduled setting holds, or None when it cannot be read."""
+    try:
+        stored = json.loads(setting.value)
+        effective_from = date.fromisoformat(stored["effective_from"])
+        data = StrategyCreate.model_validate(stored["payload"])
+    except (ValueError, KeyError, TypeError):
+        return None
+    return effective_from, data
+
+
+def scheduled_strategy(session: Session, *, today: date) -> ScheduledStrategy | None:
+    """The change that waits for a coming month, if there is one."""
+    setting = _scheduled_setting(session)
+    if setting is None:
+        return None
+    stored = _stored_request(setting)
+    if stored is None:
+        return None
+    try:
+        prepared = _prepare(session, stored[1], get_active_strategy(session), today)
+    except InvalidInputError:
+        return None
+    return ScheduledStrategy(
+        name=prepared.name,
+        template_key=prepared.template.key if prepared.template else None,
+        effective_from=stored[0],
+        is_modified=prepared.is_modified,
+        funds=prepared.funds,
+    )
+
+
+def cancel_scheduled(session: Session) -> bool:
+    """Forget the scheduled change. The current strategy simply stays. Commits."""
+    dropped = _drop_scheduled(session)
+    session.commit()
+    return dropped
+
+
+def apply_due(session: Session, today: date) -> bool:
+    """Turn the scheduled change into a real version once its month has come. Commits.
+
+    Cheap when nothing is scheduled (one indexed lookup), so it can run on every request.
+    The version starts in the month it was scheduled for, also when the app was not
+    opened until later: everything recorded from that month on then follows it.
+    """
+    setting = _scheduled_setting(session)
+    if setting is None:
+        return False
+    stored = _stored_request(setting)
+    if stored is not None and stored[0] > today:
+        return False
+    session.delete(setting)
+    session.flush()
+    if stored is None:
+        session.commit()
+        logger.warning("scheduled strategy dropped: unreadable")
+        return False
+    try:
+        save_strategy(session, stored[1], today=today)
+    except InvalidInputError:
+        # Cannot happen while every save replaces the schedule; never block the app on it.
+        session.rollback()
+        _drop_scheduled(session)
+        session.commit()
+        logger.warning("scheduled strategy dropped: no longer valid")
+        return False
+    return True
+
+
+def save_strategy(session: Session, data: StrategyCreate, *, today: date) -> AllocationStrategy:
+    """Validate a new strategy version, then apply it from its first month.
+
+    A version for a coming month is only scheduled (see the module docstring): the
+    current strategy is returned unchanged and `scheduled_strategy` shows what waits.
+    Either way an earlier scheduled change is replaced.
+    """
+    current = get_active_strategy(session)
+    prepared = _prepare(session, data, current, today)
+    effective_from = prepared.effective_from
+    _drop_scheduled(session)
+
+    if effective_from > today.replace(day=1):
+        if current is None:
+            raise InvalidInputError(
+                "Belum ada strategi yang berjalan, jadi strategi pertama harus mulai bulan ini."
+            )
+        payload = data.model_dump(mode="json", exclude_unset=True)
+        payload["effective_from"] = effective_from.isoformat()
+        session.add(
+            Setting(
+                key=SCHEDULED_KEY,
+                value=json.dumps(
+                    {"effective_from": effective_from.isoformat(), "payload": payload}
+                ),
+            )
+        )
+        session.commit()
+        return current
+
+    funds, template = prepared.funds, prepared.template
+    new_keys = {fund.key for fund in funds}
+    requested_map = prepared.category_fund_map
 
     if current is not None:
         _record_category_keys(session, current)
     session.execute(update(AllocationStrategy).values(is_active=False))
     strategy = AllocationStrategy(
-        name=name,
+        name=prepared.name,
         template_key=template.key if template else None,
         effective_from=effective_from,
         is_active=True,
-        is_modified=template is not None and not _matches_template(template, funds),
+        is_modified=prepared.is_modified,
     )
     strategy.funds = [
         Fund(

@@ -137,7 +137,6 @@ def test_other_bad_requests(client: TestClient) -> None:
         {"template_key": "tidak_ada", "funds": THREE_COLORS},
         {"funds": THREE_COLORS, "category_fund_map": {"merah": "tidak_ada"}},
         {"funds": THREE_COLORS, "effective_from": "2026-11-02"},
-        {"funds": THREE_COLORS, "effective_from": "2026-12-01"},  # a month still to come
         {"funds": THREE_COLORS, "effective_from": "1999-12-01"},  # before the seeded version
     ):
         response = client.post("/api/strategies", json=payload)

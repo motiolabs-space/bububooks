@@ -30,6 +30,30 @@ class FundRead(BaseModel):
     carry_over: bool
 
 
+class ScheduledFundRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    key: str
+    name: str
+    percent: int
+    color: str | None
+    icon: str | None
+    carry_over: bool
+
+
+class ScheduledStrategyRead(BaseModel):
+    """A change that waits for a coming month. It is not a version yet: it has no id."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    name: str
+    template_key: str | None
+    # First day of the month it starts in; always after the current month.
+    effective_from: dt.date
+    is_modified: bool
+    funds: list[ScheduledFundRead]
+
+
 class StrategyRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -41,6 +65,8 @@ class StrategyRead(BaseModel):
     # True when a template was changed: the UI labels it "Dimodifikasi".
     is_modified: bool
     funds: list[FundRead]
+    # Filled on the active strategy (and on the answer to a save) when a change waits.
+    scheduled: ScheduledStrategyRead | None = None
 
 
 class FundInput(BaseModel):
@@ -69,6 +95,7 @@ class StrategyCreate(BaseModel):
     name: Name | None = None
     template_key: Annotated[str, StringConstraints(max_length=40)] | None = None
     # First day of the month the version starts in. Default: the current month.
+    # A coming month schedules the change: it replaces any change scheduled before.
     effective_from: dt.date | None = None
     # In display order. The first fund receives the rounding remainder.
     funds: Annotated[list[FundInput], Field(max_length=50)] | None = None

@@ -88,6 +88,7 @@ export const api = {
 
   activeStrategy: () => apiGet<Strategy>("/strategies/active"),
   saveStrategy: (data: StrategyCreate) => apiPost<Strategy>("/strategies", data),
+  cancelScheduledStrategy: () => apiDelete("/strategies/scheduled"),
   strategyTemplates: () => apiGet<StrategyTemplate[]>("/strategy-templates"),
   fundSummary: (month?: string) => apiGet<FundSummary>(`/funds/summary${query({ month })}`),
   allocationLedger: (month?: string) => apiGet<AllocationLedger>(`/allocations${query({ month })}`),

@@ -62,6 +62,7 @@ from bububook.services import checkins
 from bububook.services.categorize import categorize_transactions
 from bububook.services.errors import ConflictError, InvalidInputError, NotFoundError
 from bububook.services.ledger import sync_ledger
+from bububook.services.strategy_changes import apply_due
 
 logger = logging.getLogger(__name__)
 
@@ -519,6 +520,9 @@ def import_path(
     with _IMPORT_LOCK:
         if not path.is_file():
             raise NotFoundError("Berkas tidak ditemukan.")
+        # The watcher and the CLI have no request in front of them: a strategy change
+        # whose month has come must be in force before incomes are split.
+        apply_due(session, today or checkins.current_day())
         _check_account(session, account_id)
         settings.ensure_data_dirs()
         digest = sha256_of(path)

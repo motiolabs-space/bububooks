@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 
 import type { FundInput, Strategy, StrategyCreate, StrategyTemplate } from "../api/types";
 import { id } from "../i18n/id";
-import { currentMonth } from "../lib/dates";
+import { currentMonth, formatMonth } from "../lib/dates";
 import { formatPercent, formatPercentInput, parsePercent } from "../lib/money";
 import { Button, Callout, Chip, Field } from "./ui";
 
@@ -136,6 +136,9 @@ export function StrategyEditor({
     }
     onSave(data);
   }
+
+  // A coming month: the change is stored now and takes effect when that month starts.
+  const scheduling = !hideEffective && effective > currentMonth();
 
   let totalMessage: string;
   if (!percentsValid) totalMessage = id.strategi.percentInvalid;
@@ -277,7 +280,11 @@ export function StrategyEditor({
         <Field
           label={id.strategi.effective}
           htmlFor="strategy-effective"
-          hint={id.strategi.effectiveHint}
+          hint={
+            scheduling
+              ? id.strategi.effectiveFutureHint(formatMonth(effective))
+              : id.strategi.effectiveHint
+          }
         >
           <input
             id="strategy-effective"
@@ -299,7 +306,7 @@ export function StrategyEditor({
       ) : null}
 
       <Button type="submit" disabled={!valid || saving}>
-        {saving ? id.common.saving : submitLabel}
+        {saving ? id.common.saving : scheduling ? id.strategi.schedule : submitLabel}
       </Button>
     </form>
   );

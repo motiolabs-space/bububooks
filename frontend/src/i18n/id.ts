@@ -78,6 +78,8 @@ export const id = {
     previousMonth: "Bulan sebelumnya",
     nextMonth: "Bulan berikutnya",
     amountInvalid: "Tulis nominalnya dulu, misalnya 25.000.",
+    amountUnreadable:
+      "Nominal ini belum terbaca. Titik hanya untuk pemisah ribuan, misalnya 1.250.000. Bisa juga 25rb atau 1,5jt.",
     amountPlaceholder: "0",
     mascotAlt: (name: string, mood: string) => `${name} sedang ${mood}`,
     mascotFallback: "🐱",
@@ -471,6 +473,17 @@ export const id = {
     effective: "Berlaku mulai bulan",
     effectiveHint:
       "Bulan-bulan sebelumnya tetap memakai strategi lamanya, jadi riwayat tidak berubah.",
+    effectiveFutureHint: (month: string) =>
+      `Perubahan ini dijadwalkan dan baru berlaku mulai ${month}. Sampai saat itu strategi yang sekarang tetap dipakai.`,
+    schedule: "Jadwalkan perubahan",
+    scheduledDone: (month: string) =>
+      `Perubahan dijadwalkan. Berlaku mulai ${month}; sampai saat itu strategi sekarang tetap dipakai.`,
+    scheduledTitle: "Perubahan terjadwal",
+    scheduledFrom: (month: string) => `Berlaku mulai ${month}`,
+    scheduledNote:
+      "Sampai bulan itu tiba, pemasukan tetap dibagi dengan strategi yang sekarang. Menyimpan perubahan baru atau mengembalikan strategi akan menggantikan jadwal ini.",
+    scheduledCancel: "Batalkan jadwal",
+    scheduledCancelled: "Jadwal dibatalkan. Strategi yang sekarang tetap dipakai.",
     moveTo: (name: string) => `Isi ${name} dipindahkan ke`,
     save: "Simpan strategi",
     saved: "Strategi tersimpan. Pemasukan berikutnya mengikuti pembagian baru.",
@@ -563,6 +576,14 @@ export const id = {
     contributeAmount: "Nominal setoran (Rp)",
     contributeHint: (fund: string) => `Setoran diambil dari ${fund}.`,
     contributeConfirm: "Catat setoran",
+    contributeCheckTitle: (amount: string) => `Setor ${amount}?`,
+    contributeOverTarget: (remaining: string) =>
+      `Jumlah ini lebih besar dari sisa target rencana (${remaining}).`,
+    contributeOverFund: (fund: string, remaining: string) =>
+      `Jumlah ini lebih besar dari sisa ${fund} bulan ini (${remaining}), jadi Pos Dana itu akan minus.`,
+    contributeCheckHint: "Kalau memang begitu, lanjutkan saja. Kalau salah ketik, perbaiki dulu, ya.",
+    contributeCheckYes: (amount: string) => `Ya, setor ${amount}`,
+    contributeCheckNo: "Periksa lagi",
     contributeDone: "Setoran tercatat. Bubu ikut senang!",
     chartTitle: "Jejak menuju tujuan",
     chartHint: "Garis putus-putus = rencana, garis hijau = realisasi.",

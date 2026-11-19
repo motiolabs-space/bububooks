@@ -1,8 +1,10 @@
 """Allocation strategy, Pos Dana month view, and allocation ledger endpoints."""
 
+import datetime as dt
 from collections.abc import Sequence
 
 from fastapi import APIRouter, Response, status
+from sqlalchemy.orm import Session
 
 from bububook.api.deps import MonthQuery, SessionDep, TodayDep
 from bububook.models import AllocationStrategy
@@ -12,6 +14,7 @@ from bububook.schemas.strategies import (
     FundMonthRead,
     FundSummaryRead,
     IncomeAllocationRead,
+    ScheduledStrategyRead,
     StrategyBrief,
     StrategyCreate,
     StrategyRead,
@@ -44,32 +47,54 @@ def list_strategies(session: SessionDep) -> Sequence[AllocationStrategy]:
     return service.list_strategies(session)
 
 
+def _with_scheduled(session: Session, strategy: AllocationStrategy, today: dt.date) -> StrategyRead:
+    read = StrategyRead.model_validate(strategy)
+    scheduled = strategy_changes.scheduled_strategy(session, today=today)
+    if scheduled is not None:
+        read.scheduled = ScheduledStrategyRead.model_validate(scheduled)
+    return read
+
+
 @router.get("/strategies/active", response_model=StrategyRead)
-def active_strategy(session: SessionDep) -> AllocationStrategy:
+def active_strategy(session: SessionDep, today: TodayDep) -> StrategyRead:
+    """The strategy in force today. `scheduled` is the change that waits, if any."""
     strategy = service.get_active_strategy(session)
     if strategy is None:
         raise NotFoundError("Belum ada strategi alokasi.")
-    return strategy
+    return _with_scheduled(session, strategy, today)
 
 
 @router.post("/strategies", response_model=StrategyRead, status_code=status.HTTP_201_CREATED)
-def save_strategy(data: StrategyCreate, session: SessionDep, today: TodayDep) -> AllocationStrategy:
+def save_strategy(data: StrategyCreate, session: SessionDep, today: TodayDep) -> StrategyRead:
     """Save a new version. Refused unless there are 2 to 8 Pos Dana totalling exactly 100%.
 
     The version applies from `effective_from` (first day of a month, default the current
     month, never before the previous version). Earlier months are not changed.
+
+    A coming month schedules the change: the answer is the strategy that stays in force,
+    with the change in `scheduled`. It becomes a version when its month comes. Any save
+    or reset replaces a change that was scheduled before.
     """
-    return strategy_changes.save_strategy(session, data, today=today)
+    strategy = strategy_changes.save_strategy(session, data, today=today)
+    return _with_scheduled(session, strategy, today)
 
 
 @router.post("/strategies/reset", response_model=StrategyRead, status_code=status.HTTP_201_CREATED)
 def reset_strategy(
     session: SessionDep, today: TodayDep, data: StrategyReset | None = None
-) -> AllocationStrategy:
+) -> StrategyRead:
     """`Kembalikan ke 3 Warna Uang`: a new version with the original template values."""
-    return strategy_changes.reset_strategy(
+    strategy = strategy_changes.reset_strategy(
         session, today=today, effective_from=data.effective_from if data else None
     )
+    return _with_scheduled(session, strategy, today)
+
+
+@router.delete("/strategies/scheduled", status_code=status.HTTP_204_NO_CONTENT)
+def cancel_scheduled_strategy(session: SessionDep) -> Response:
+    """Forget the scheduled change. Nothing else changes; safe to repeat."""
+    strategy_changes.cancel_scheduled(session)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/strategy-templates", response_model=list[StrategyTemplateRead])

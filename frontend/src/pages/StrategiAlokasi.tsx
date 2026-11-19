@@ -7,7 +7,16 @@ import { useLoad } from "../api/useLoad";
 import { FundBars } from "../components/FundBars";
 import { StrategyEditor } from "../components/StrategyEditor";
 import { useToast } from "../components/Toast";
-import { Button, Card, LoadState, MonthPicker, PageHeading, Pill, Swatch } from "../components/ui";
+import {
+  Button,
+  Callout,
+  Card,
+  LoadState,
+  MonthPicker,
+  PageHeading,
+  Pill,
+  Swatch,
+} from "../components/ui";
 import { id } from "../i18n/id";
 import { currentMonth, formatMonth } from "../lib/dates";
 import { formatPercent, formatRupiah } from "../lib/money";
@@ -30,7 +39,26 @@ export default function StrategiAlokasi() {
       const saved = await api.saveStrategy(data);
       strategy.setData(saved);
       summary.reload();
-      toast(done);
+      // A change for a coming month only waits: say so instead of "saved and in use".
+      toast(
+        saved.scheduled
+          ? id.strategi.scheduledDone(formatMonth(saved.scheduled.effective_from.slice(0, 7)))
+          : done,
+      );
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function cancelScheduled() {
+    setSaving(true);
+    setError(null);
+    try {
+      await api.cancelScheduledStrategy();
+      strategy.reload();
+      toast(id.strategi.scheduledCancelled);
     } catch (reason) {
       setError(errorText(reason));
     } finally {
@@ -97,6 +125,35 @@ export default function StrategiAlokasi() {
                   <p className="footnote mb-0">{id.app.methodCredit}</p>
                 </Card>
 
+                {current.scheduled ? (
+                  <Callout tone="gold" role="status">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <strong>{id.strategi.scheduledTitle}</strong>
+                      <Pill tone="gold">
+                        {id.strategi.scheduledFrom(
+                          formatMonth(current.scheduled.effective_from.slice(0, 7)),
+                        )}
+                      </Pill>
+                    </div>
+                    <p className="small mt-1 mb-2 font-bold">{current.scheduled.name}</p>
+                    <ul className="m-0 list-none p-0" data-testid="scheduled-funds">
+                      {current.scheduled.funds.map((fund) => (
+                        <li key={fund.key} className="flex items-center justify-between gap-2">
+                          <span className="flex min-w-0 items-center gap-2">
+                            <Swatch color={fund.color} />
+                            <span className="min-w-0 break-words">{fund.name}</span>
+                          </span>
+                          <strong>{formatPercent(fund.percent)}</strong>
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="small mt-2 mb-2">{id.strategi.scheduledNote}</p>
+                    <Button variant="outline" size="sm" disabled={saving} onClick={cancelScheduled}>
+                      {id.strategi.scheduledCancel}
+                    </Button>
+                  </Callout>
+                ) : null}
+
                 <Card
                   title={id.strategi.monthTitle}
                   action={<MonthPicker value={month} onChange={setMonth} />}
@@ -150,7 +207,7 @@ export default function StrategiAlokasi() {
                 <LoadState state={templates}>
                   {(list) => (
                     <StrategyEditor
-                      key={current.id}
+                      key={`${current.id}:${current.scheduled?.effective_from ?? ""}`}
                       strategy={current}
                       templates={list}
                       saving={saving}

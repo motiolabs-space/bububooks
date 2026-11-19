@@ -187,6 +187,16 @@ export interface Fund {
   carry_over: boolean;
 }
 
+/** A change that waits for a coming month. Not a version yet, so it has no id. */
+export interface ScheduledStrategy {
+  name: string;
+  template_key: string | null;
+  /** First day of the month it starts in. */
+  effective_from: string;
+  is_modified: boolean;
+  funds: Array<Omit<Fund, "id" | "sort_order">>;
+}
+
 export interface Strategy {
   id: number;
   name: string;
@@ -195,6 +205,8 @@ export interface Strategy {
   is_active: boolean;
   is_modified: boolean;
   funds: Fund[];
+  /** On the active strategy: the change that waits for its month, if any. */
+  scheduled?: ScheduledStrategy | null;
 }
 
 export interface FundInput {

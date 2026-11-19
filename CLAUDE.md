@@ -105,6 +105,12 @@ bash scripts/docker-check.sh           # container acceptance check (needs the d
   use `Timeline.expense_fund` / `category_key` (reads `strategy.catmap.<id>`, the category
   keys recorded when that version was replaced) and `Timeline.translate` (key maps
   between two versions); never resolve a current key directly against an old version.
+- A change for a coming month is scheduled, not saved as a version: the request waits in
+  the `strategy.scheduled` setting and `strategy_changes.apply_due(session, today)` turns
+  it into a version when its month comes (every API request through the router
+  dependency, the start of the app, and `import_path` call it). So the timeline never
+  holds a future version and `get_active_strategy` is always the one in force today.
+  One scheduled change at most: any save or reset replaces it.
 - The ledger (`services/ledger.py`) keeps `income_allocations` and `transactions.fund_id`
   right. Any code that creates a transaction or changes its amount, date, type, or
   category must call `refresh_transaction` (one row) or `sync_ledger` (bulk, fills only
