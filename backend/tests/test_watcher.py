@@ -89,7 +89,10 @@ def test_temporary_files_are_left_alone(
     write_text(settings.inbox_dir / ".tersembunyi.csv", SIMPLE_CSV)
     watcher.start()
     write_text(settings.inbox_dir / "a.csv", SIMPLE_CSV)
-    assert _wait_for(lambda: _transactions(factory) == 4)
+    # The rows are committed before the file is moved away, so wait for both.
+    assert _wait_for(
+        lambda: _transactions(factory) == 4 and not (settings.inbox_dir / "a.csv").exists()
+    )
     assert sorted(path.name for path in settings.inbox_dir.iterdir()) == [
         ".tersembunyi.csv",
         "unduhan.csv.part",
