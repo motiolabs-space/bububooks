@@ -7,11 +7,14 @@ import pytest
 
 from bububook.parsers.base import ParseError, RawTransaction, StatementParser
 from bububook.parsers.pdf_text import (
+    LineCheck,
     candidate_lines,
     check_against_lines,
+    day_months_on_line,
     extract_pdf_text,
     mask_numbers,
     parse_extracted_json,
+    verify_rows,
     year_hint,
 )
 from bububook.parsers.registry import file_kind, find_plugin, read_head_text
@@ -235,3 +238,97 @@ def test_a_row_whose_amount_is_on_no_line_is_dropped() -> None:
     assert check_against_lines([rounded, real], LINES_SENT) == [rounded, real]
     assert check_against_lines([invented], LINES_SENT) == []
     assert check_against_lines([], LINES_SENT) == []
+
+
+# --- the date check (Phase 3 M3, remaining part) ---------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("line", "expected"),
+    [
+        ("01/02/2026 Gaji Contoh 5.000.000", {(1, 2), (2, 1)}),
+        ("1-2-26 Gaji Contoh 5.000.000", {(1, 2), (2, 1)}),
+        ("25.02.2026 Gaji Contoh 5.000.000", {(25, 2)}),
+        ("2026-02-25 Gaji Contoh 5.000.000", {(25, 2)}),
+        ("25/02 Gaji Contoh 5.000.000", {(25, 2)}),
+        ("25 Februari 2026 Gaji Contoh 5.000.000", {(25, 2)}),
+        ("25 Agustus 2026 Gaji Contoh 5.000.000", {(25, 8)}),
+        ("25-Feb-26 Gaji Contoh 5.000.000", {(25, 2)}),
+        ("25 feb Gaji Contoh 5.000.000", {(25, 2)}),
+        ("3 Des 2026 Gaji Contoh 5.000.000", {(3, 12)}),
+        ("3 December 2026 Gaji Contoh 5.000.000", {(3, 12)}),
+        ("Feb 25, 2026 Gaji Contoh 5.000.000", {(25, 2)}),
+        ("01/02 03/02 Gaji Contoh 5.000.000", {(1, 2), (2, 1), (3, 2), (2, 3)}),
+        ("Gaji Contoh 5.000.000", set()),
+        ("45/13 Gaji Contoh 5.000.000", set()),
+    ],
+)
+def test_day_and_month_are_read_from_a_line_in_every_common_form(
+    line: str, expected: set[tuple[int, int]]
+) -> None:
+    assert day_months_on_line(line) == expected
+
+
+def test_a_row_with_a_real_amount_on_another_day_is_dropped() -> None:
+    real = RawTransaction(date(2026, 2, 1), 5_000_000, "Gaji Contoh")
+    moved = RawTransaction(date(2026, 3, 17), -25_000, "Kopi Contoh")
+    check = verify_rows([real, moved], LINES_SENT)
+    assert check.rows == [real]
+    assert (check.dropped, check.undated) == (1, 0)
+
+
+def test_the_date_must_stand_on_the_line_of_the_amount_not_on_another_line() -> None:
+    lines = ["05/02/2026 Gaji Contoh 5.000.000", "17/03/2026 Kopi Contoh 25.000"]
+    swapped = [
+        RawTransaction(date(2026, 3, 17), 5_000_000, "Gaji Contoh"),
+        RawTransaction(date(2026, 2, 5), -25_000, "Kopi Contoh"),
+    ]
+    assert verify_rows(swapped, lines).rows == []
+    right = [
+        RawTransaction(date(2026, 2, 5), 5_000_000, "Gaji Contoh"),
+        RawTransaction(date(2026, 3, 17), -25_000, "Kopi Contoh"),
+    ]
+    assert verify_rows(right, lines) == LineCheck(rows=right, dropped=0, undated=0)
+
+
+def test_the_same_amount_on_two_days_is_accepted_for_either_day() -> None:
+    lines = ["05/02/2026 Kopi Contoh 25.000", "17/02/2026 Kopi Contoh 25.000"]
+    rows = [
+        RawTransaction(date(2026, 2, 5), -25_000, "Kopi Contoh"),
+        RawTransaction(date(2026, 2, 17), -25_000, "Kopi Contoh"),
+    ]
+    assert verify_rows(rows, lines).rows == rows
+    assert verify_rows([RawTransaction(date(2026, 2, 6), -25_000, "Kopi")], lines).rows == []
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "25 Februari 2026 Gaji Contoh 5.000.000",
+        "25-Feb-26 Gaji Contoh 5.000.000",
+        "25.02.2026 Gaji Contoh 5.000.000",
+        "2026-02-25 Gaji Contoh 5.000.000",
+        "25/02 Gaji Contoh 5.000.000",
+        "02/25/2026 Gaji Contoh 5.000.000",  # month first
+        "20/02 25/02 Gaji Contoh 5.000.000",  # transaction day and posting day
+    ],
+)
+def test_a_right_row_is_kept_however_the_line_writes_its_date(line: str) -> None:
+    row = RawTransaction(date(2026, 2, 25), 5_000_000, "Gaji Contoh")
+    assert verify_rows([row], [line]) == LineCheck(rows=[row], dropped=0, undated=0)
+    wrong = RawTransaction(date(2026, 2, 24), 5_000_000, "Gaji Contoh")
+    assert verify_rows([wrong], [line]).rows == []
+
+
+def test_the_year_is_not_compared() -> None:
+    row = RawTransaction(date(2025, 2, 25), 5_000_000, "Gaji Contoh")
+    assert verify_rows([row], ["25/02/2026 Gaji Contoh 5.000.000"]).rows == [row]
+
+
+def test_a_row_is_kept_and_counted_when_its_line_has_no_date_that_can_be_read() -> None:
+    row = RawTransaction(date(2026, 2, 25), 5_000_000, "Gaji Contoh")
+    check = verify_rows([row], ["Selasa pekan lalu Gaji Contoh 5.000.000"])
+    assert check == LineCheck(rows=[row], dropped=0, undated=1)
+    # A made-up amount is still dropped, with or without a date on the lines.
+    invented = RawTransaction(date(2026, 2, 25), -9_999_999, "Karangan")
+    assert verify_rows([invented], ["Selasa pekan lalu Gaji Contoh 5.000.000"]).dropped == 1

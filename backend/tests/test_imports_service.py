@@ -879,3 +879,40 @@ def test_a_pdf_row_with_an_amount_that_is_on_no_line_is_not_imported(
     assert outcome.import_file.status == ImportStatus.PROCESSED
     assert outcome.import_file.row_count == 1
     assert session.scalars(select(Transaction.amount)).all() == [5_000_000]
+
+
+def test_a_pdf_row_on_a_day_that_its_line_does_not_name_is_not_imported(
+    session: Session, settings: Settings
+) -> None:
+    # Phase 3 M3: the amount is real, but the line with it is dated 02/02, not 17/03.
+    answer = (
+        '{"transactions": ['
+        '{"date": "2026-02-01", "amount": 5000000, "description": "Gaji Contoh"},'
+        '{"date": "2026-03-17", "amount": -25000, "description": "Kopi Contoh"}'
+        "]}"
+    )
+    write_pdf(settings.inbox_dir / "laporan.pdf", PDF_LINES)
+    outcome = service.import_path(
+        session, settings, settings.inbox_dir / "laporan.pdf", ai=FakeExtractor(answer)
+    )
+    assert outcome.import_file.status == ImportStatus.PROCESSED
+    assert outcome.import_file.needs_review is True
+    assert outcome.import_file.row_count == 1
+    # The row that was left out is counted, so the result page can say so.
+    assert service.skipped_rows_of(outcome.import_file) == 1
+    assert session.scalars(select(Transaction.amount)).all() == [5_000_000]
+
+
+def test_a_pdf_whose_rows_all_match_their_lines_reports_nothing_left_out(
+    session: Session, settings: Settings
+) -> None:
+    write_pdf(settings.inbox_dir / "laporan.pdf", PDF_LINES)
+    outcome = service.import_path(
+        session,
+        settings,
+        settings.inbox_dir / "laporan.pdf",
+        ai=FakeExtractor(GOOD_EXTRACTOR_ANSWER),
+    )
+    assert outcome.import_file.row_count == 2
+    assert outcome.import_file.needs_review is True
+    assert service.skipped_rows_of(outcome.import_file) == 0

@@ -84,6 +84,8 @@ class StatementLine:
     has_date: bool
     # The amounts that were kept readable, left to right.
     amounts: tuple[Span, ...]
+    # The dates that were kept readable, left to right.
+    dates: tuple[Span, ...] = ()
 
 
 def mask_keep_last4(value: str) -> str:
@@ -178,7 +180,7 @@ def read_statement_line(text: str) -> StatementLine:
     chars = list(text)
     for match in _NUMBER.finditer(open_text):
         chars[match.start() : match.end()] = mask_keep_last4(match.group(0))
-    return StatementLine("".join(chars), bool(dates), tuple(amounts))
+    return StatementLine("".join(chars), bool(dates), tuple(amounts), tuple(dates))
 
 
 def mask_statement_line(text: str) -> str:

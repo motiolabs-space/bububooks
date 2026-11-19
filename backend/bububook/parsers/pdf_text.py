@@ -13,6 +13,7 @@ import json
 import re
 from collections import Counter
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 from typing import Protocol
@@ -21,7 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from bububook.ai.privacy import Span, mask_statement_line, read_statement_line
 from bububook.parsers.base import ParseError, RawTransaction
-from bububook.parsers.values import parse_amount
+from bububook.parsers.values import MONTHS, parse_amount
 
 SOURCE_PDF = "pdf_text"
 PDF_SUFFIXES = {".pdf"}
@@ -174,25 +175,112 @@ def parse_extracted_json(raw: str) -> list[RawTransaction]:
     ]
 
 
-def check_against_lines(
-    rows: Sequence[RawTransaction], lines: Sequence[str]
-) -> list[RawTransaction]:
+_ISO_DATE = re.compile(r"^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$")
+_NUMERIC_DATE = re.compile(r"^(\d{1,2})[-/.](\d{1,2})(?:[-/.]\d{2,4})?$")
+_DAY_THEN_MONTH_NAME = re.compile(r"^(\d{1,2})[- ]?([^\W\d_]+)")
+_MONTH_NAMES = "|".join(sorted(MONTHS, key=len, reverse=True))
+# `Feb 1`, `February 01, 2026`: the line reader does not treat this as a date, but a
+# line may still carry it next to a date it does read.
+_MONTH_NAME_THEN_DAY = re.compile(rf"(?i)(?<![^\W\d_])({_MONTH_NAMES})\.?[ -](\d{{1,2}})(?!\d)")
+
+DayMonth = tuple[int, int]
+
+
+def _valid(day: int, month: int) -> bool:
+    return 1 <= day <= 31 and 1 <= month <= 12
+
+
+def _day_months_of(text: str) -> set[DayMonth]:
+    """Every (day, month) one written date can mean. `03/04` gives both readings."""
+    if match := _ISO_DATE.match(text):
+        day, month = int(match.group(3)), int(match.group(2))
+        return {(day, month)} if _valid(day, month) else set()
+    if match := _NUMERIC_DATE.match(text):
+        first, second = int(match.group(1)), int(match.group(2))
+        return {pair for pair in ((first, second), (second, first)) if _valid(*pair)}
+    if match := _DAY_THEN_MONTH_NAME.match(text):
+        month_number = MONTHS.get(match.group(2).casefold())
+        day = int(match.group(1))
+        if month_number is not None and _valid(day, month_number):
+            return {(day, month_number)}
+    return set()
+
+
+def day_months_on_line(line: str) -> set[DayMonth]:
+    """Every (day, month) that is written on a statement line, in any common form.
+
+    Numeric (`01/02/2026`, `1-2-26`, `01.02.2026`, `2026-02-01`, `01/02`) and with an
+    Indonesian or English month name (`1 Februari 2026`, `01-Feb-26`, `Feb 1`). A
+    numeric date without a clear order counts both ways, so a correct row is never
+    refused for the order alone. Empty when no date could be read.
+    """
+    found: set[DayMonth] = set()
+    rest = list(line)
+    for span in read_statement_line(line).dates:
+        found |= _day_months_of(span.text)
+        # `25-Feb-26` is read above; what is left must not read it again as "Feb 26".
+        rest[span.start : span.end] = "#" * (span.end - span.start)
+    for match in _MONTH_NAME_THEN_DAY.finditer("".join(rest)):
+        day, month_number = int(match.group(2)), MONTHS[match.group(1).casefold()]
+        if _valid(day, month_number):
+            found.add((day, month_number))
+    return found
+
+
+@dataclass(frozen=True, slots=True)
+class LineCheck:
+    """What is left of an extractor's answer after it was held against its lines."""
+
+    # Rows whose amount stands on a line, and whose date does too when one can be read.
+    rows: list[RawTransaction]
+    # Rows left out: the amount is on no line, or no line with it has the date.
+    dropped: int
+    # Rows kept although the line with their amount has no date that could be read.
+    undated: int
+
+
+def verify_rows(rows: Sequence[RawTransaction], lines: Sequence[str]) -> LineCheck:
     """Hold an extractor's answer against the lines it was given.
 
     One line is at most one transaction, so an answer with more rows than lines is
     rejected as a whole. A row is kept only when its amount stands on one of the lines
-    (to the rupiah, give or take one for rounded decimals): an amount the model made up,
-    or one that a line told it to write, is dropped.
+    (to the rupiah, give or take one for rounded decimals) and its day and month stand
+    on that same line: an amount the model made up, one that a line told it to write,
+    or a real amount moved to another day, is dropped. The year is not compared (many
+    statements leave it out). When the line with the amount has no date this code can
+    read, the row is kept and counted as `undated`, so the import asks for a review
+    instead of losing a real transaction.
     """
     if len(rows) > len(lines):
         raise ParseError(
             "AI mengembalikan lebih banyak transaksi daripada baris yang dikirim. "
             "Coba lagi, atau impor versi CSV/XLSX."
         )
-    known: set[int] = set()
+    # amount -> the dates of every line that carries it (an empty set: no date read)
+    by_amount: dict[int, list[set[DayMonth]]] = {}
     for line in lines:
+        dates = day_months_on_line(line)
         for span in read_statement_line(line).amounts:
             value = abs(parse_amount(span.text) or 0)
-            known.update((value - 1, value, value + 1))
-    known.discard(0)
-    return [row for row in rows if abs(row.amount) in known]
+            for near in (value - 1, value, value + 1):
+                if near > 0:
+                    by_amount.setdefault(near, []).append(dates)
+    kept: list[RawTransaction] = []
+    undated = 0
+    for row in rows:
+        dates_of_lines = by_amount.get(abs(row.amount))
+        if not dates_of_lines:
+            continue
+        if any((row.date.day, row.date.month) in dates for dates in dates_of_lines):
+            kept.append(row)
+        elif any(not dates for dates in dates_of_lines):
+            kept.append(row)
+            undated += 1
+    return LineCheck(rows=kept, dropped=len(rows) - len(kept), undated=undated)
+
+
+def check_against_lines(
+    rows: Sequence[RawTransaction], lines: Sequence[str]
+) -> list[RawTransaction]:
+    """The rows of an answer that `verify_rows` keeps."""
+    return verify_rows(rows, lines).rows

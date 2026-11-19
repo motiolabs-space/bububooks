@@ -52,9 +52,9 @@ from bububook.parsers.pdf_text import (
     MAX_CANDIDATE_LINES,
     SOURCE_PDF,
     candidate_lines,
-    check_against_lines,
     extract_pdf_text,
     parse_extracted_json,
+    verify_rows,
     year_hint,
 )
 from bububook.parsers.registry import file_kind, find_plugin, load_plugins, read_head_text
@@ -539,15 +539,33 @@ def _process_pdf(
         raise ParseError(MSG_PDF_TOO_LONG)
     year = year_hint(text)
     rows: list[RawTransaction] = []
+    dropped = undated = 0
     for start in range(0, len(lines), MAX_BATCH):
         try:
             batch = lines[start : start + MAX_BATCH]
             answer = ai.extract_transactions(batch, year)
         except AIError as exc:
             raise ParseError(exc.message) from exc
-        # The answer may only hold what the lines of this batch hold.
-        rows.extend(check_against_lines(parse_extracted_json(answer), batch))
+        # The answer may only hold what the lines of this batch hold: the amount, and
+        # the day and month on the same line.
+        checked = verify_rows(parse_extracted_json(answer), batch)
+        rows.extend(checked.rows)
+        dropped += checked.dropped
+        undated += checked.undated
+    # Every AI-read statement is flagged for review; a row whose date could not be
+    # held against its line (`undated`) is one more reason, never a reason to drop it.
     record.needs_review = True
+    if dropped:
+        # Shown with the result, like the unreadable rows of a CSV: nothing goes missing
+        # without a trace.
+        record.mapping = {**(record.mapping or {}), "skipped_rows": dropped}
+    logger.info(
+        "import %s: %s rows kept, %s dropped by the line check, %s without a readable date",
+        record.id,
+        len(rows),
+        dropped,
+        undated,
+    )
     _finish(session, settings, record, path, rows, account_id=account_id, ai=ai, today=today)
 
 
