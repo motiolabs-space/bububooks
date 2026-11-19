@@ -41,6 +41,22 @@ MSG_XLSX_UNREADABLE = (
     "Berkas Excel tidak bisa dibuka. Pastikan berkasnya .xlsx dan tidak dikunci sandi."
 )
 
+# The largest table that is read. A statement is a few thousand rows; a file beyond these
+# numbers is refused before it fills the memory (a small zipped XLSX can expand to
+# gigabytes, and a 25 MB CSV can hold millions of short lines).
+MAX_GRID_ROWS = 200_000
+MAX_GRID_COLUMNS = 200
+# Empty and styled cells of a spreadsheet are walked too, so they are counted as well.
+MAX_GRID_CELLS = MAX_GRID_ROWS * 50
+MSG_TOO_MANY_ROWS = (
+    "Berkas ini terlalu panjang: lebih dari 200.000 baris. "
+    "Bagi menjadi beberapa berkas yang lebih kecil, lalu impor satu per satu."
+)
+MSG_TOO_MANY_COLUMNS = (
+    "Berkas ini terlalu lebar: lebih dari 200 kolom. "
+    "Hapus kolom yang tidak diperlukan, lalu coba lagi."
+)
+
 # A guess at or above this is imported without asking.
 CONFIDENT = 0.8
 MAX_DESCRIPTION_LENGTH = 500
@@ -198,11 +214,16 @@ def read_csv_grid(path: Path) -> Grid:
     if "\x00" in text:
         raise ParseError("Berkas ini bukan teks CSV yang bisa dibaca.")
     delimiter = _sniff_delimiter(text)
+    grid: Grid = []
     try:
-        rows = list(csv.reader(io.StringIO(text, newline=""), delimiter=delimiter))
+        for row in csv.reader(io.StringIO(text, newline=""), delimiter=delimiter):
+            if len(grid) >= MAX_GRID_ROWS:
+                raise ParseError(MSG_TOO_MANY_ROWS)
+            if len(row) > MAX_GRID_COLUMNS:
+                raise ParseError(MSG_TOO_MANY_COLUMNS)
+            grid.append([*row])
     except csv.Error as exc:
         raise ParseError("Berkas CSV tidak bisa dibaca. Coba simpan ulang sebagai CSV.") from exc
-    grid: Grid = [[*row] for row in rows]
     return grid
 
 
@@ -289,20 +310,33 @@ def read_xlsx_grid(path: Path) -> Grid:
         # The size a file claims for its sheet can be wrong: count the real cells.
         sheet.reset_dimensions()
         rows: Grid = []
-        last_with_data = -1
-        for number, cells in enumerate(sheet.rows):
+        empty_rows_waiting = 0
+        cells_seen = 0
+        for cells in sheet.rows:
+            cells_seen += len(cells)
+            if cells_seen > MAX_GRID_CELLS:
+                raise ParseError(MSG_TOO_MANY_ROWS)
             row = [_xlsx_cell(cell) for cell in cells]
             while row and row[-1] is None:
                 row.pop()
-            if row:
-                last_with_data = number
+            if not row:
+                # Kept only when data follows, so empty rows at the end cost nothing.
+                empty_rows_waiting += 1
+                continue
+            if len(row) > MAX_GRID_COLUMNS:
+                raise ParseError(MSG_TOO_MANY_COLUMNS)
+            if len(rows) + empty_rows_waiting >= MAX_GRID_ROWS:
+                raise ParseError(MSG_TOO_MANY_ROWS)
+            rows.extend([] for _ in range(empty_rows_waiting))
+            empty_rows_waiting = 0
             rows.append(row)
+    except ParseError:
+        raise
     except Exception as exc:
         raise ParseError(MSG_XLSX_UNREADABLE) from exc
     finally:
         # Read-only mode keeps the file open, and an open file cannot be moved on Windows.
         workbook.close()
-    rows = rows[: last_with_data + 1]
     width = max((len(row) for row in rows), default=0)
     return [row + [None] * (width - len(row)) for row in rows]
 
