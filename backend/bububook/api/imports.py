@@ -3,10 +3,10 @@
 from collections.abc import Sequence
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Form, Path, Request, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFile, status
 from sqlalchemy.orm import Session
 
-from bububook.api.deps import TodayDep
+from bububook.api.deps import PathId, TodayDep
 from bububook.core.db import get_session
 from bububook.core.settings import Settings
 from bububook.models import ImportFile
@@ -23,7 +23,7 @@ from bububook.services.errors import DomainError, InvalidInputError
 router = APIRouter(prefix="/imports", tags=["imports"])
 
 SessionDep = Annotated[Session, Depends(get_session)]
-ImportId = Annotated[int, Path(ge=1, le=2_147_483_647)]
+ImportId = PathId
 
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 UPLOAD_CHUNK = 1024 * 1024

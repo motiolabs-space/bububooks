@@ -6,6 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy.orm import Session
 
+from bububook.api.deps import PathId
 from bububook.core.db import get_session
 from bububook.models import Category
 from bububook.models.enums import CategoryKind
@@ -29,16 +30,16 @@ def create_category(data: CategoryCreate, session: SessionDep) -> Category:
 
 
 @router.get("/{category_id}", response_model=CategoryRead)
-def get_category(category_id: int, session: SessionDep) -> Category:
+def get_category(category_id: PathId, session: SessionDep) -> Category:
     return service.get_category(session, category_id)
 
 
 @router.patch("/{category_id}", response_model=CategoryRead)
-def update_category(category_id: int, data: CategoryUpdate, session: SessionDep) -> Category:
+def update_category(category_id: PathId, data: CategoryUpdate, session: SessionDep) -> Category:
     return service.update_category(session, category_id, data)
 
 
 @router.delete("/{category_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_category(category_id: int, session: SessionDep) -> Response:
+def delete_category(category_id: PathId, session: SessionDep) -> Response:
     service.delete_category(session, category_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

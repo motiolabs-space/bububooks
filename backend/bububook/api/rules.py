@@ -3,9 +3,10 @@
 from collections.abc import Sequence
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path, Request, Response, status
+from fastapi import APIRouter, Depends, Request, Response, status
 from sqlalchemy.orm import Session
 
+from bububook.api.deps import PathId
 from bububook.core.db import get_session
 from bububook.models import Rule
 from bububook.schemas.rules import (
@@ -21,7 +22,7 @@ from bububook.services.categorize import CategorizeSummary, categorize_transacti
 router = APIRouter(tags=["rules"])
 
 SessionDep = Annotated[Session, Depends(get_session)]
-RuleId = Annotated[int, Path(ge=1, le=2_147_483_647)]
+RuleId = PathId
 
 
 @router.get("/rules", response_model=list[RuleRead])

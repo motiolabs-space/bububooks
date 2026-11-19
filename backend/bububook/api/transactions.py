@@ -2,10 +2,10 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path, Query, Response, status
+from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 
-from bububook.api.deps import TodayDep
+from bububook.api.deps import PathId, TodayDep
 from bububook.core.db import get_session
 from bububook.models import Transaction
 from bububook.models.enums import Scope
@@ -29,7 +29,7 @@ from bububook.services.strategies import load_timeline, ordered_funds
 router = APIRouter(prefix="/transactions", tags=["transactions"])
 
 SessionDep = Annotated[Session, Depends(get_session)]
-TransactionId = Annotated[int, Path(ge=1, le=2_147_483_647)]
+TransactionId = PathId
 
 
 @router.get("", response_model=TransactionPage)
