@@ -230,3 +230,23 @@ KICKOFF and DESIGN_NOTES and is not a finding.
   render them as text, never as HTML.
 
 VERDICT: FIX
+
+## Fixes applied
+
+Fix round on branch `phase-5`, after the review. `bash scripts/verify.sh` passes; pytest:
+801 passed in 110 s on the passing run (261 s on a run with the machine under load) (784 tests and about 23 minutes before).
+
+| Finding | Status | What was done, or why not |
+|---|---|---|
+| H1 deeply nested manifest crashes the endpoints | FIXED | `load_pack` reads and checks the manifest inside one guard (`OSError`, `ValueError`, `RecursionError`, `MemoryError`), including the asset path checks and the messages; the pack is skipped with a warning. Tests: `"[" * 200_000`, nested objects under `assets`, nested lists under `messages`, a path that cannot be resolved; `/api/mascots`, `/api/mood`, `/api/dashboard`, the asset endpoint, and `PUT /api/settings` keep answering when the chosen pack or `bubu` turns into such a manifest. |
+| M1 old debt in a carry-over Pos Dana costs the full 45 points | FIXED | `budget = max(carried, 0) + allocated`: this month's spending is measured against this month's money plus what was really left over. Rp1.000 after an old debt costs nothing, Rp1.000 over this month's money costs 1 point. Tests added; logged in ASSUMPTIONS. |
+| M2 every mood read scans all earlier spending rows | DEFERRED | Needs a new index with a migration, or a rewrite of the opening-balance aggregation, and a check of the query plan on SQLite and PostgreSQL. Not small, and the dashboard is within the PRD's 1 second at 50.000 rows. Logged in ASSUMPTIONS. |
+| M3 test time | FIXED | `test_mood.py` no longer starts an app for the pure-rule tests. `conftest.py` runs the real migrations and the real seed once per session into template files; `client`, `app_settings`, `engine`, and `session` start from a copy in the test's own `tmp_path`. `test_migrations.py` has its own `engine` that migrates every time, and tests that call `create_app(settings)` themselves (first start, seed, watcher in the app) still start on an empty folder. No test was removed or weakened. The report line about the pytest time is corrected. |
+| M4 gaps in the tests | FIXED | Added: Disiplin 60, 59, 40, 39 through the API; `disiplin_sedih` / `disiplin_marah` from the settings; the missed-plan cap (30) and the bonus cap (15); a back-dated contribution; a milestone that drops and returns. `checkins.current_day()` is the one place that reads the clock outside a request; a watcher test and a CLI test replace it and assert the row in `daily_checkins`. |
+| L1 manifest with a BOM | DEFERRED | LOW: left alone in this round. |
+| L2 packs read from disk on every request | DEFERRED | LOW: left alone in this round. |
+| L3 "plan made this month" uses the UTC date | DEFERRED | LOW: left alone in this round. |
+| L4 wall-clock assertion of the 50.000-row test | DEFERRED | LOW: left alone in this round. |
+| L5 `GET` requests write | DEFERRED | LOW: left alone in this round. |
+| L6 snapshot lock is in-process only | DEFERRED | LOW: left alone in this round. |
+| L7 report details | DEFERRED | LOW: left alone, except the pytest time line, which M3 asked to correct. |

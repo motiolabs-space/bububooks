@@ -65,7 +65,7 @@ Branch `phase-5`. Backend only; the screens are Phase 6.
 ## Verify
 
 `bash scripts/verify.sh`: VERIFY OK, exit 0.
-- backend: ruff check, ruff format --check, mypy: PASS; pytest: 784 passed (about 3 minutes)
+- backend: ruff check, ruff format --check, mypy: PASS; pytest: 784 passed (about 3 minutes on a quiet machine, 23 minutes in the orchestrator's run; after the review fixes: 801 passed in 110 s on the passing run (261 s on a run with the machine under load))
 - frontend: eslint, prettier, typecheck: PASS; vitest: 3 passed; build: PASS
 
 ## Skipped or uncertain

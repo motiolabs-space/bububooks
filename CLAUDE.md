@@ -108,6 +108,7 @@ bash scripts/verify.sh                 # everything; must pass before a phase is
 - A day with a record is a row in `daily_checkins` (`services/checkins.py`). Code that
   lets the user add transactions calls `checkins.mark_recorded(session, today)` before
   its commit; the date on the transaction never counts. Edits are not records.
+  With no request behind it (watcher, CLI) the day is `checkins.current_day()`.
 - The mood engine is `services/mood.py` (`read_mood` for the API, `compute_mood` without
   the snapshot). It never reads the clock, and its texts are the mascot's own voice with
   `{nama}` for the pack name: warm, funny, never shaming. Darurat transactions must stay
@@ -120,6 +121,9 @@ bash scripts/verify.sh                 # everything; must pass before a phase is
   Trisiana's name.
 - No LICENSE file until `docs/DECISIONS.md` names one.
 - Tests live next to the work: pytest in `backend/tests/`, Vitest as `*.test.tsx`.
+  The `client`, `app_settings`, `engine`, and `session` fixtures start from a copy of a
+  template database that `conftest.py` migrates and seeds once per run; a test of the
+  migrations or of the first start uses its own engine or `create_app(settings)`.
   Tests use synthetic fixtures and `tmp_path`, never `data/` or `samples/`.
 - New dependency: add it to `pyproject.toml` or `frontend/package.json`, sync, and
   commit the lock file. Log workarounds in `docs/ASSUMPTIONS.md` (append one line).
