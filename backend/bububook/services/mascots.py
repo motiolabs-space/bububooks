@@ -129,23 +129,27 @@ def load_pack(mascots_dir: Path, pack_id: str) -> MascotPack | None:
         return None
     folder = mascots_dir / pack_id
     manifest = folder / MANIFEST_NAME
+    # One guard for reading and checking: a pack is a file from someone else, and
+    # nothing in it may take the app down. `json.loads` raises RecursionError on deep
+    # nesting, and resolving a path can fail on its own.
     try:
         if not manifest.is_file() or manifest.stat().st_size > MAX_MANIFEST_BYTES:
             return None
         data = json.loads(manifest.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        if not isinstance(data, dict) or not isinstance(data.get("assets"), dict):
+            logger.warning("mascot pack %s: manifest has no assets", pack_id)
+            return None
+        assets: dict[str, str] = {}
+        for key, value in data["assets"].items():
+            if not isinstance(key, str) or not ASSET_KEY.fullmatch(key):
+                continue
+            file_name = _asset_file(folder, value)
+            if file_name is not None:
+                assets[key] = file_name
+        texts = _messages(data.get("messages"))
+    except (OSError, ValueError, RecursionError, MemoryError):
         logger.warning("mascot pack %s: manifest cannot be read", pack_id)
         return None
-    if not isinstance(data, dict) or not isinstance(data.get("assets"), dict):
-        logger.warning("mascot pack %s: manifest has no assets", pack_id)
-        return None
-    assets: dict[str, str] = {}
-    for key, value in data["assets"].items():
-        if not isinstance(key, str) or not ASSET_KEY.fullmatch(key):
-            continue
-        file_name = _asset_file(folder, value)
-        if file_name is not None:
-            assets[key] = file_name
     missing = [key for key in REQUIRED_ASSETS if key not in assets]
     if missing:
         logger.warning("mascot pack %s: mood assets missing: %s", pack_id, ", ".join(missing))
@@ -158,7 +162,7 @@ def load_pack(mascots_dir: Path, pack_id: str) -> MascotPack | None:
         version=_text(data.get("version"), 40),
         folder=folder,
         assets=assets,
-        messages=_messages(data.get("messages")),
+        messages=texts,
     )
 
 

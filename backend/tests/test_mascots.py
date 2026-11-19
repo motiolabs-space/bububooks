@@ -322,3 +322,75 @@ def test_the_app_still_answers_with_no_pack_at_all(pack_client: TestClient) -> N
     assert mood["mood"] == "senang"
     assert mood["message"]
     assert pack_client.get("/api/dashboard").status_code == 200
+
+
+DEEP_MANIFESTS = {
+    # 200 KB, under the size limit: `json.loads` gives up with RecursionError.
+    "brackets": "[" * 200_000,
+    "nested-assets": '{"name": "Dalam", "assets": ' + '{"senang": ' * 20_000 + "1" + "}" * 20_001,
+    "nested-messages": (
+        '{"assets": {"senang": "senang.svg", "sedih": "sedih.svg", "marah": "marah.svg"}, '
+        '"messages": {"senang": ' + "[" * 100_000 + "]" * 100_000 + "}}"
+    ),
+}
+
+
+def _break_manifest(pack: Path, content: str) -> None:
+    assert len(content) < mascots.MAX_MANIFEST_BYTES
+    (pack / mascots.MANIFEST_NAME).write_text(content, encoding="utf-8")
+
+
+@pytest.mark.parametrize("kind", sorted(DEEP_MANIFESTS))
+def test_a_deeply_nested_manifest_is_skipped_not_a_crash(packs_dir: Path, kind: str) -> None:
+    _pack(packs_dir, "baik")
+    _break_manifest(_pack(packs_dir, "dalam"), DEEP_MANIFESTS[kind])
+    assert mascots.load_pack(packs_dir, "dalam") is None
+    assert mascots.asset_path(packs_dir, "dalam", "senang.svg") is None
+    assert [pack.id for pack in mascots.list_packs(packs_dir)] == ["baik"]
+    assert mascots.active_pack(packs_dir, "dalam") is None
+
+
+def test_a_path_that_cannot_be_resolved_skips_the_pack(
+    packs_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _pack(packs_dir, "oren")
+
+    def broken(self: Path, strict: bool = False) -> Path:
+        raise OSError("disk says no")
+
+    monkeypatch.setattr(Path, "resolve", broken)
+    assert mascots.load_pack(packs_dir, "oren") is None
+    assert mascots.list_packs(packs_dir) == []
+
+
+@pytest.mark.parametrize("kind", sorted(DEEP_MANIFESTS))
+def test_the_app_keeps_answering_when_the_chosen_pack_turns_malicious(
+    pack_client: TestClient, packs_dir: Path, kind: str
+) -> None:
+    _pack(packs_dir, "bubu")
+    oren = _pack(packs_dir, "oren")
+    assert pack_client.put("/api/settings", json={"mascot_pack": "oren"}).status_code == 200
+    _break_manifest(oren, DEEP_MANIFESTS[kind])
+
+    listed = pack_client.get("/api/mascots")
+    assert listed.status_code == 200, listed.text
+    assert listed.json()["active"] == "bubu"
+    assert [pack["id"] for pack in listed.json()["packs"]] == ["bubu"]
+    mood = pack_client.get("/api/mood")
+    assert mood.status_code == 200, mood.text
+    assert mood.json()["mascot"]["pack"] == "bubu"
+    assert pack_client.get("/api/dashboard").status_code == 200
+    assert pack_client.get("/api/mascots/oren/assets/senang.svg").status_code == 404
+    # A broken pack cannot be chosen, and asking for it is a clean refusal.
+    assert pack_client.put("/api/settings", json={"mascot_pack": "oren"}).status_code == 422
+
+
+def test_the_app_keeps_answering_when_the_default_pack_turns_malicious(
+    pack_client: TestClient, packs_dir: Path
+) -> None:
+    _break_manifest(_pack(packs_dir, "bubu"), DEEP_MANIFESTS["brackets"])
+    assert pack_client.get("/api/mascots").json() == {"active": None, "packs": []}
+    mood = pack_client.get("/api/mood")
+    assert mood.status_code == 200, mood.text
+    assert mood.json()["mascot"] is None
+    assert pack_client.get("/api/dashboard").status_code == 200
