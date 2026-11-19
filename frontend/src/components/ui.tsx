@@ -7,6 +7,7 @@ import {
   type CSSProperties,
   type InputHTMLAttributes,
   type ReactNode,
+  type Ref,
 } from "react";
 import { Link, type LinkProps } from "react-router";
 
@@ -253,13 +254,14 @@ interface AmountInputProps extends Omit<
   value: number | null;
   onChange: (value: number | null) => void;
   large?: boolean;
+  ref?: Ref<HTMLInputElement>;
 }
 
 /**
  * Amount input with Indonesian formatting: typing `1250000` shows `1.250.000`, and
  * `25rb` or `1,5jt` are understood. The parent always gets an integer (or null).
  */
-export function AmountInput({ value, onChange, large, className, ...rest }: AmountInputProps) {
+export function AmountInput({ value, onChange, large, className, ref, ...rest }: AmountInputProps) {
   const [text, setText] = useState(() => formatAmountInput(value));
   const [seen, setSeen] = useState(value);
   if (value !== seen) {
@@ -283,6 +285,7 @@ export function AmountInput({ value, onChange, large, className, ...rest }: Amou
   return (
     <input
       {...rest}
+      ref={ref}
       type="text"
       inputMode="numeric"
       autoComplete="off"
