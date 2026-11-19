@@ -10,6 +10,7 @@ from bububook.models.enums import CategoryKind
 from bububook.schemas.categories import CategoryCreate, CategoryUpdate
 from bububook.services.errors import ConflictError, InvalidInputError, NotFoundError
 from bububook.services.ledger import restamp_expenses_from
+from bububook.services.names import name_key
 from bububook.services.strategies import active_fund_keys, get_active_strategy
 
 
@@ -51,16 +52,20 @@ def _get_parent(session: Session, parent_id: int, kind: CategoryKind) -> Categor
 def _check_name_is_free(
     session: Session, name: str, parent_id: int | None, kind: CategoryKind, own_id: int | None
 ) -> None:
-    query = select(Category.id).where(
-        func.lower(Category.name) == name.lower(), Category.kind == kind
-    )
+    # The names are folded in Python, never in SQL: SQLite's lower() folds ASCII only
+    # and PostgreSQL's folds by locale, so the same pair of names would be a duplicate
+    # on one database and not on the other. Siblings are a handful of rows.
+    query = select(Category.id, Category.name).where(Category.kind == kind)
     if parent_id is None:
         query = query.where(Category.parent_id.is_(None))
     else:
         query = query.where(Category.parent_id == parent_id)
-    if own_id is not None:
-        query = query.where(Category.id != own_id)
-    if session.scalar(query.limit(1)) is not None:
+    wanted = name_key(name)
+    if any(
+        name_key(sibling_name) == wanted
+        for sibling_id, sibling_name in session.execute(query)
+        if sibling_id != own_id
+    ):
         raise ConflictError("Nama kategori ini sudah dipakai.")
 
 

@@ -26,6 +26,7 @@ from bububook.schemas.strategies import FundInput, StrategyCreate
 from bububook.services.errors import InvalidInputError
 from bububook.services.ledger import resync_from
 from bububook.services.money import TOTAL_BASIS_POINTS, format_percent
+from bububook.services.names import name_key
 from bububook.services.strategies import (
     CATMAP_PREFIX,
     KEYMAP_PREFIX,
@@ -130,7 +131,7 @@ def validate_funds(funds: list[_FundSpec]) -> None:
     keys = [fund.key for fund in funds]
     if len(set(keys)) != len(keys):
         raise InvalidInputError("Ada Pos Dana yang kodenya sama.")
-    names = [fund.name.casefold() for fund in funds]
+    names = [name_key(fund.name) for fund in funds]
     if len(set(names)) != len(names):
         raise InvalidInputError("Ada Pos Dana yang namanya sama.")
     total = sum(fund.percent for fund in funds)

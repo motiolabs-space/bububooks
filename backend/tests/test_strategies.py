@@ -118,6 +118,7 @@ def test_the_number_of_funds_must_be_2_to_8(client: TestClient) -> None:
     [
         [fund("A", 5000, "sama"), fund("B", 5000, "sama")],
         [fund("Dana", 5000), fund("dana", 5000)],
+        [fund("Ébène", 5000), fund("ÉBÈNE", 5000)],
         [fund("A", 5000.5), fund("B", 4999.5)],
         [fund("A", "5000"), fund("B", 5000)],
         [fund("A", -1), fund("B", 10_001)],

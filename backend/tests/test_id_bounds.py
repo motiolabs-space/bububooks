@@ -51,7 +51,7 @@ def test_zero_and_negative_ids_are_refused(client: TestClient) -> None:
 @pytest.mark.parametrize("huge", TOO_LARGE)
 def test_a_parent_id_outside_the_integer_range_is_refused(client: TestClient, huge: int) -> None:
     created = client.post(
-        "/api/categories", json={"name": "Jajan", "kind": "pengeluaran", "parent_id": huge}
+        "/api/categories", json={"name": "Jajan", "kind": "income", "parent_id": huge}
     )
     assert created.status_code == 422
     category = client.get("/api/categories").json()[0]

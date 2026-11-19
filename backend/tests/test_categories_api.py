@@ -3,11 +3,13 @@
 from datetime import date
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 
 from bububook.core.db import make_session_factory
 from bububook.models import Rule, Transaction
 from bububook.models.enums import TransactionType
+from bububook.services.names import name_key
 
 
 def _create(client: TestClient, **body: Any) -> dict[str, Any]:
@@ -126,6 +128,40 @@ def test_sibling_names_must_be_unique(client: TestClient) -> None:
     # The same name under another parent is fine.
     parent = _by_name(client, "Pendidikan")
     assert _create(client, name="Gaji", kind="expense", parent_id=parent["id"])["id"] > 0
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        ("Ébène", "ÉBÈNE"),
+        ("École", "école"),
+        ("Straße", "STRASSE"),
+        ("Ébène", "Ébène"),  # the same letters written with combining accents
+        ("Kopi  Susu", "kopi susu"),
+    ],
+)
+def test_sibling_names_are_compared_without_case_for_any_alphabet(
+    client: TestClient, first: str, second: str
+) -> None:
+    # Folded in Python, so SQLite and PostgreSQL give the same answer.
+    created = _create(client, name=first, kind="income")
+    duplicate = client.post("/api/categories", json={"name": second, "kind": "income"})
+    assert duplicate.status_code == 409
+    assert duplicate.json() == {"detail": "Nama kategori ini sudah dipakai."}
+    other = _create(client, name="Lain sendiri", kind="income")
+    renamed = client.patch(f"/api/categories/{other['id']}", json={"name": second})
+    assert renamed.status_code == 409
+    # A category may change the case of its own name.
+    own = client.patch(f"/api/categories/{created['id']}", json={"name": second})
+    assert own.status_code == 200
+    # Another kind is another list.
+    assert _create(client, name=second, kind="expense", fund_key="merah")["id"] > 0
+
+
+def test_name_key_is_the_same_for_every_spelling_of_a_name() -> None:
+    assert name_key("Ébène") == name_key("ÉBÈNE") == name_key("Ébène")
+    assert name_key(" Dana   Darurat ") == name_key("dana darurat")
+    assert name_key("Ébène") != name_key("Ebene")
 
 
 def test_invalid_input_is_rejected(client: TestClient) -> None:
