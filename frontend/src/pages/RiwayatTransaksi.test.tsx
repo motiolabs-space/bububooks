@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
@@ -69,6 +69,45 @@ describe("Riwayat Transaksi", () => {
     const last = api.calls.filter((call) => call.path === "/api/transactions").at(-1);
     expect(last?.search).toContain("scope=bisnis");
     expect(last?.search).toContain("limit=50");
+  });
+
+  it("edits a transaction beside its source and status card", async () => {
+    const user = userEvent.setup();
+    const { api, row } = setup({
+      "GET /api/transactions": {
+        items: [makeTransaction({ id: 7, description: "Kopi susu", import_file_id: 3 })],
+        total: 1,
+        limit: 50,
+        offset: 0,
+      },
+      "PATCH /api/transactions/7": {
+        ...makeTransaction({ id: 7, description: "Kopi susu", amount: -50_000 }),
+        rule_suggestion: null,
+      },
+    });
+    await user.click(
+      await screen.findByRole("button", { name: id.riwayat.editOf(row.description) }),
+    );
+
+    // Design 14: the form card and a "Sumber & status" card, side by side.
+    const edit = screen.getByTestId("edit-transaction");
+    expect(edit).toHaveClass("grid-2");
+    expect(within(edit).getByText(id.riwayat.statusTitle)).toBeInTheDocument();
+    expect(within(edit).getByText(id.riwayat.sourceImport)).toBeInTheDocument();
+    expect(within(edit).getByText(id.riwayat.categorizedBy.rule)).toBeInTheDocument();
+    expect(within(edit).getByText(id.riwayat.emergencyNo)).toBeInTheDocument();
+    expect(within(edit).getByLabelText(id.riwayat.editDate)).toHaveAttribute("min", "1970-01-01");
+
+    const amount = within(edit).getByLabelText(id.riwayat.editAmount);
+    await user.clear(amount);
+    await user.type(amount, "50rb");
+    await user.click(within(edit).getByRole("button", { name: id.common.save }));
+    await screen.findByText(id.riwayat.updated);
+    expect(api.calls.find((call) => call.method === "PATCH")?.body).toEqual({
+      description: "Kopi susu",
+      amount: 50_000,
+      date: row.date,
+    });
   });
 
   it("shows a friendly empty state", async () => {

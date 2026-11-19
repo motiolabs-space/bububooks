@@ -99,11 +99,18 @@ describe("Rencana Keuangan", () => {
     await user.click(await screen.findByRole("button", { name: id.rencana.add, expanded: false }));
     const save = screen.getByRole("button", { name: id.rencana.form.submit });
     expect(save).toBeDisabled();
+    // Design 18: the form card beside a card with the mascot and the estimate.
+    const split = screen.getByTestId("plan-form-split");
+    expect(split).toHaveClass("grid-2");
+    expect(split.querySelectorAll(":scope > .card")).toHaveLength(2);
+    expect(within(split).getByText(id.rencana.form.estimateWaiting)).toBeInTheDocument();
+    expect(screen.queryByTestId("plan-estimate")).not.toBeInTheDocument();
     await user.type(screen.getByLabelText(id.rencana.form.name), "Kuliah S2");
     await user.type(screen.getByLabelText(id.rencana.form.target), "120.000.000");
     await user.type(screen.getByLabelText(id.rencana.form.date), "2099-12-31");
     await user.selectOptions(screen.getByLabelText(id.rencana.form.fund), "biru");
     expect(screen.getByTestId("plan-estimate")).toHaveTextContent(/^Rp[\d.]+\/bulan$/);
+    expect(screen.getByTestId("plan-estimate")).toHaveClass("metric");
     await user.click(save);
     expect(await screen.findByText(id.rencana.form.created)).toBeInTheDocument();
     expect(api.calls.find((call) => call.method === "POST")?.body).toEqual({
@@ -118,6 +125,12 @@ describe("Rencana Keuangan", () => {
 });
 
 describe("Detail Rencana", () => {
+  it("says a plan is not found for a non-numeric id, without asking the server", async () => {
+    const api = renderPage("/rencana/abc", { "GET /api/mood": makeMood() });
+    expect(await screen.findByText(id.detail.notFound)).toBeInTheDocument();
+    expect(api.calls.some((call) => call.path.startsWith("/api/life-plans"))).toBe(false);
+  });
+
   it("shows the ring, the checklist, the milestones, and records a contribution", async () => {
     const user = userEvent.setup();
     const api = renderPage("/rencana/1", {

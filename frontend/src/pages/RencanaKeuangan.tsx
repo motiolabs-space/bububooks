@@ -10,7 +10,6 @@ import {
   Button,
   ButtonLink,
   Callout,
-  Card,
   EmptyState,
   Hero,
   LoadState,
@@ -116,15 +115,14 @@ export default function RencanaKeuangan() {
       />
 
       {formOpen ? (
-        <Card className="mb-[17px]" title={id.rencana.form.title}>
-          <PlanForm
-            funds={funds}
-            saving={saving}
-            error={error}
-            onSubmit={create}
-            onCancel={() => setFormOpen(false)}
-          />
-        </Card>
+        <PlanForm
+          splitTitle={id.rencana.form.title}
+          funds={funds}
+          saving={saving}
+          error={error}
+          onSubmit={create}
+          onCancel={() => setFormOpen(false)}
+        />
       ) : null}
 
       <Hero compact image={<MascotImage asset="senang" className="bubu-mood" />}>

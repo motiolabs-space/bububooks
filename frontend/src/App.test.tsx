@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import App from "./App";
 import { id } from "./i18n/id";
-import { makeDashboard, makeFundMonth, makeMood, mockApi } from "./test/fixtures";
+import { makeDashboard, makeFundMonth, makeMood, makeTransaction, mockApi } from "./test/fixtures";
 
 const MASCOTS = {
   active: "bubu",
@@ -41,8 +41,23 @@ describe("App", () => {
 
   it("opens on Beranda with Bubu, the meters, the summary, and the Pos Dana bars", async () => {
     window.localStorage.setItem("bububook.onboarded", "1");
-    mockApi({
+    const api = mockApi({
       "GET /api/mascots": MASCOTS,
+      "GET /api/transactions": {
+        items: [
+          makeTransaction({ id: 31, description: "Kopi susu", amount: -48_000 }),
+          makeTransaction({
+            id: 30,
+            description: "Gaji November",
+            type: "pemasukan",
+            amount: 10_000_000,
+            date: "2026-11-15",
+          }),
+        ],
+        total: 2,
+        limit: 3,
+        offset: 0,
+      },
       "GET /api/dashboard": makeDashboard({
         funds: {
           ...makeDashboard().funds,
@@ -93,6 +108,25 @@ describe("App", () => {
 
     expect(screen.getByText("Menikah")).toBeInTheDocument();
     expect(screen.getByText("Gaji bulanan")).toBeInTheDocument();
+
+    // Design 06: the newest transactions sit beside the reminders.
+    const recent = await screen.findByTestId("recent-transactions");
+    expect(within(recent).getAllByRole("row")).toHaveLength(2);
+    expect(within(recent).getByText("Kopi susu")).toBeInTheDocument();
+    expect(within(recent).getByText("-Rp48.000")).toHaveClass("negative");
+    expect(within(recent).getByText("+Rp10.000.000")).toHaveClass("positive");
+    expect(api.calls.find((call) => call.path === "/api/transactions")?.search).toBe("?limit=3");
+    expect(screen.getByRole("link", { name: id.beranda.recentLink })).toHaveAttribute(
+      "href",
+      "/transaksi",
+    );
+
+    // The brand mark is the avatar of the mascot (design), and the footer card is pinned
+    // by `.side-footer { margin-top: auto }` with no utility overriding it.
+    const marks = document.querySelectorAll(".brand img.mark");
+    expect(marks.length).toBeGreaterThan(0);
+    for (const mark of marks) expect(mark).toHaveAttribute("src", MASCOTS.packs[0]?.assets.avatar);
+    expect(document.querySelector(".side-footer")?.className).toBe("side-footer");
     expect(screen.getByText(id.beranda.reminderOverdue(3))).toBeInTheDocument();
     // The sidebar credits the method in one neutral line.
     expect(screen.getAllByText(new RegExp(id.app.methodCredit)).length).toBeGreaterThan(0);
@@ -116,6 +150,9 @@ describe("App", () => {
     renderAt("/");
     expect(await screen.findByTestId("mood-card")).toHaveAttribute("data-mood", "marah");
     expect(screen.getByRole("button", { name: id.mood.checkIn })).toBeEnabled();
+    // The dashboard does not depend on the recent transactions: a failed load is quiet.
+    expect(screen.getByText(id.beranda.recentEmpty)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("sends a first-time user with an empty book to Onboarding", async () => {

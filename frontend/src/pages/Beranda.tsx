@@ -3,7 +3,7 @@ import { Link } from "react-router";
 
 import { errorText } from "../api/client";
 import { api } from "../api/endpoints";
-import type { Dashboard, FundWarning, Reminder } from "../api/types";
+import type { Dashboard, FundWarning, Reminder, Transaction } from "../api/types";
 import { useLoad } from "../api/useLoad";
 import { FundBars } from "../components/FundBars";
 import { useToast } from "../components/Toast";
@@ -20,8 +20,8 @@ import {
   Progress,
 } from "../components/ui";
 import { id } from "../i18n/id";
-import { formatMonth } from "../lib/dates";
-import { formatPercent, formatRupiah } from "../lib/money";
+import { formatDate, formatMonth } from "../lib/dates";
+import { formatPercent, formatRupiah, formatSignedRupiah } from "../lib/money";
 import { MoodCard } from "../mascot/MoodCard";
 
 function fundName(data: Dashboard, key: string): string {
@@ -46,8 +46,51 @@ function Warnings({ data }: { data: Dashboard }) {
   );
 }
 
+const RECENT_COUNT = 3;
+
+/** The newest transactions (design 06). The dashboard works without them. */
+function RecentTransactions({ items }: { items: Transaction[] }) {
+  return (
+    <Card
+      title={id.beranda.recentTitle}
+      action={
+        <ButtonLink to="/transaksi" variant="outline" size="sm">
+          {id.beranda.recentLink}
+        </ButtonLink>
+      }
+    >
+      {items.length === 0 ? (
+        <p className="muted small m-0">{id.beranda.recentEmpty}</p>
+      ) : (
+        <div className="table-wrap">
+          <table style={{ minWidth: 0 }} data-testid="recent-transactions">
+            <tbody>
+              {items.map((transaction) => (
+                <tr key={transaction.id}>
+                  <td className="whitespace-nowrap">{formatDate(transaction.date)}</td>
+                  <td>
+                    <strong>{transaction.description || id.riwayat.noDescription}</strong>
+                    <br />
+                    <span className="muted">{id.txType[transaction.type]}</span>
+                  </td>
+                  <td className="text-right whitespace-nowrap">
+                    <strong className={transaction.amount < 0 ? "negative" : "positive"}>
+                      {formatSignedRupiah(transaction.amount)}
+                    </strong>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
+  );
+}
+
 export default function Beranda() {
   const state = useLoad(() => api.dashboard());
+  const recent = useLoad(() => api.transactions({ limit: RECENT_COUNT }));
   const { toast } = useToast();
   const [busy, setBusy] = useState(false);
 
@@ -57,6 +100,7 @@ export default function Beranda() {
       await work();
       if (done) toast(done);
       state.reload();
+      recent.reload();
     } catch (error) {
       toast(errorText(error), "error");
     } finally {
@@ -206,47 +250,49 @@ export default function Beranda() {
 
             <Warnings data={data} />
 
-            <Card
-              className="mt-[17px]"
-              title={id.beranda.remindersTitle}
-              action={
-                <ButtonLink to="/pendapatan" variant="outline" size="sm">
-                  {id.beranda.remindersLink}
-                </ButtonLink>
-              }
-            >
-              {data.reminders.due.length === 0 ? (
-                <p className="muted small m-0">{id.beranda.remindersEmpty}</p>
-              ) : (
-                data.reminders.due.map((reminder: Reminder) => (
-                  <div key={reminder.id} className="settings-row flex-wrap">
-                    <div>
-                      <strong>{reminder.name}</strong>
-                      <div className="muted small">{formatRupiah(reminder.expected_amount)}</div>
+            <div className="grid-2 mt-[17px]">
+              <RecentTransactions items={recent.data?.items ?? []} />
+              <Card
+                title={id.beranda.remindersTitle}
+                action={
+                  <ButtonLink to="/pendapatan" variant="outline" size="sm">
+                    {id.beranda.remindersLink}
+                  </ButtonLink>
+                }
+              >
+                {data.reminders.due.length === 0 ? (
+                  <p className="muted small m-0">{id.beranda.remindersEmpty}</p>
+                ) : (
+                  data.reminders.due.map((reminder: Reminder) => (
+                    <div key={reminder.id} className="settings-row flex-wrap">
+                      <div>
+                        <strong>{reminder.name}</strong>
+                        <div className="muted small">{formatRupiah(reminder.expected_amount)}</div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Pill tone={reminder.state === "overdue" ? "rose" : "gold"}>
+                          {reminder.state === "overdue"
+                            ? id.beranda.reminderOverdue(reminder.days_overdue)
+                            : id.beranda.reminderDue}
+                        </Pill>
+                        <ButtonLink to="/catat?jenis=pemasukan" variant="outline" size="sm">
+                          {id.beranda.reminderRecord}
+                        </ButtonLink>
+                        <Button
+                          size="sm"
+                          disabled={busy}
+                          onClick={() =>
+                            act(() => api.reminderReceived(reminder.id), id.beranda.reminderDone)
+                          }
+                        >
+                          {id.beranda.reminderReceived}
+                        </Button>
+                      </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Pill tone={reminder.state === "overdue" ? "rose" : "gold"}>
-                        {reminder.state === "overdue"
-                          ? id.beranda.reminderOverdue(reminder.days_overdue)
-                          : id.beranda.reminderDue}
-                      </Pill>
-                      <ButtonLink to="/catat?jenis=pemasukan" variant="outline" size="sm">
-                        {id.beranda.reminderRecord}
-                      </ButtonLink>
-                      <Button
-                        size="sm"
-                        disabled={busy}
-                        onClick={() =>
-                          act(() => api.reminderReceived(reminder.id), id.beranda.reminderDone)
-                        }
-                      >
-                        {id.beranda.reminderReceived}
-                      </Button>
-                    </div>
-                  </div>
-                ))
-              )}
-            </Card>
+                  ))
+                )}
+              </Card>
+            </div>
           </>
         );
       }}

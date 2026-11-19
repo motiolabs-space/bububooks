@@ -46,39 +46,63 @@ function EditForm({
   }
 
   return (
-    <Card className="mb-[17px]" title={id.riwayat.editTitle}>
-      <form onSubmit={submit} className="grid-3">
-        <Field label={id.riwayat.editDescription} htmlFor="edit-description">
-          <input
-            id="edit-description"
-            className="input"
-            maxLength={500}
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-          />
-        </Field>
-        <Field label={id.riwayat.editAmount} htmlFor="edit-amount">
-          <AmountInput id="edit-amount" value={amount} onChange={setAmount} />
-        </Field>
-        <Field label={id.riwayat.editDate} htmlFor="edit-date">
-          <input
-            id="edit-date"
-            type="date"
-            className="input"
-            value={date}
-            onChange={(event) => setDate(event.target.value || transaction.date)}
-          />
-        </Field>
-        <div className="flex gap-2">
-          <Button type="submit" disabled={!amount || saving}>
-            {saving ? id.common.saving : id.common.save}
-          </Button>
-          <Button variant="ghost" onClick={onCancel}>
-            {id.common.cancel}
-          </Button>
+    <div className="grid-2 mb-[17px]" data-testid="edit-transaction">
+      <Card title={id.riwayat.editTitle}>
+        <form onSubmit={submit}>
+          <Field label={id.riwayat.editDescription} htmlFor="edit-description">
+            <input
+              id="edit-description"
+              className="input"
+              maxLength={500}
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+            />
+          </Field>
+          <Field label={id.riwayat.editAmount} htmlFor="edit-amount">
+            <AmountInput id="edit-amount" value={amount} onChange={setAmount} />
+          </Field>
+          <Field label={id.riwayat.editDate} htmlFor="edit-date">
+            <input
+              id="edit-date"
+              type="date"
+              min="1970-01-01"
+              max="2999-12-31"
+              className="input"
+              value={date}
+              onChange={(event) => setDate(event.target.value || transaction.date)}
+            />
+          </Field>
+          <div className="flex gap-2">
+            <Button type="submit" disabled={!amount || saving}>
+              {saving ? id.common.saving : id.common.save}
+            </Button>
+            <Button variant="ghost" onClick={onCancel}>
+              {id.common.cancel}
+            </Button>
+          </div>
+        </form>
+      </Card>
+      <Card title={id.riwayat.statusTitle}>
+        <div className="settings-row">
+          <span>{id.riwayat.statusSource}</span>
+          <strong>
+            {transaction.import_file_id !== null
+              ? id.riwayat.sourceImport
+              : id.riwayat.sourceManual}
+          </strong>
         </div>
-      </form>
-    </Card>
+        <div className="settings-row">
+          <span>{id.riwayat.statusCategorizedBy}</span>
+          <strong>{id.riwayat.categorizedBy[transaction.categorized_by ?? "none"]}</strong>
+        </div>
+        <div className="settings-row">
+          <span>{id.riwayat.col.emergency}</span>
+          <Pill tone={transaction.is_emergency ? "gold" : "gray"}>
+            {transaction.is_emergency ? id.riwayat.emergencyYes : id.riwayat.emergencyNo}
+          </Pill>
+        </div>
+      </Card>
+    </div>
   );
 }
 

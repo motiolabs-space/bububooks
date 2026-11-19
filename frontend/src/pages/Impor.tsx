@@ -18,6 +18,7 @@ import {
   Card,
   EmptyState,
   Field,
+  Kpi,
   LoadState,
   PageHeading,
   Pill,
@@ -117,6 +118,15 @@ function MappingForm({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    // The backend refuses a mapping without any amount column; say so here first.
+    if (
+      mode === "pair" &&
+      numberOrNull(debitColumn) === null &&
+      numberOrNull(creditColumn) === null
+    ) {
+      setError(id.impor.mapping.pairRequired);
+      return;
+    }
     const mapping: ColumnMapping = {
       header_row: numberOrNull(headerRow),
       date_column: Number(dateColumn),
@@ -308,6 +318,11 @@ function ResultNote({ result }: { result: ImportUploadResult }) {
   }
   return (
     <Callout role="status">
+      <div className="grid-3 keep-3 mb-3" data-testid="import-kpis">
+        <Kpi label={id.impor.kpiRead} value={String(result.row_count)} icon="📄" />
+        <Kpi label={id.impor.kpiDuplicate} value={String(result.duplicate_count)} icon="⧉" />
+        <Kpi label={id.impor.kpiReview} value={String(result.skipped_count)} icon="🔎" />
+      </div>
       <strong>{id.impor.resultProcessed(result.row_count, result.duplicate_count)}</strong>
       {result.skipped_count > 0 ? (
         <p className="small m-0">{id.impor.resultSkipped(result.skipped_count)}</p>

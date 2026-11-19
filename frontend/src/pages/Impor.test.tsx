@@ -50,6 +50,17 @@ describe("Impor", () => {
 
     const result = await screen.findByTestId("import-result");
     expect(within(result).getByText(id.impor.resultProcessed(12, 3))).toBeInTheDocument();
+    // Design 12: read, duplicate, and to-check counts as three KPI cards.
+    const kpis = within(result).getByTestId("import-kpis");
+    expect(kpis).toHaveClass("grid-3");
+    const cards = kpis.querySelectorAll(".kpi");
+    expect(cards).toHaveLength(3);
+    expect(cards[0]).toHaveTextContent(id.impor.kpiRead);
+    expect(cards[0]?.querySelector(".metric")).toHaveTextContent("12");
+    expect(cards[1]).toHaveTextContent(id.impor.kpiDuplicate);
+    expect(cards[1]?.querySelector(".metric")).toHaveTextContent("3");
+    expect(cards[2]).toHaveTextContent(id.impor.kpiReview);
+    expect(cards[2]?.querySelector(".metric")).toHaveTextContent("0");
     const post = api.calls.find((call) => call.method === "POST");
     expect(post?.path).toBe("/api/imports");
     expect(post?.body).toBeInstanceOf(FormData);
@@ -100,6 +111,14 @@ describe("Impor", () => {
 
     await user.selectOptions(screen.getByLabelText(id.impor.mapping.headerRow), "0");
     await user.selectOptions(screen.getByLabelText(id.impor.mapping.amountMode), "pair");
+
+    // Neither a debit nor a credit column: refused here, nothing is sent.
+    await user.selectOptions(screen.getByLabelText(id.impor.mapping.debit), "");
+    await user.selectOptions(screen.getByLabelText(id.impor.mapping.credit), "");
+    await user.click(screen.getByRole("button", { name: id.impor.mapping.confirm }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(id.impor.mapping.pairRequired);
+    expect(api.calls.some((call) => call.method === "POST")).toBe(false);
+
     await user.selectOptions(screen.getByLabelText(id.impor.mapping.debit), "2");
     await user.selectOptions(screen.getByLabelText(id.impor.mapping.credit), "3");
     await user.click(screen.getByRole("button", { name: id.impor.mapping.confirm }));

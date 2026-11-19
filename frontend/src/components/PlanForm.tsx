@@ -4,7 +4,8 @@ import type { Fund, LifePlan, LifePlanCreate } from "../api/types";
 import { id } from "../i18n/id";
 import { todayIso } from "../lib/dates";
 import { formatRupiah } from "../lib/money";
-import { AmountInput, Button, Callout, Field } from "./ui";
+import { MascotImage } from "../mascot/MascotContext";
+import { AmountInput, Button, Callout, Card, Field, Hero } from "./ui";
 
 /** Months from today to the target date, rounded up; 0 when the date has passed. */
 function monthsUntil(target: string, today: string): number {
@@ -22,10 +23,23 @@ interface PlanFormProps {
   error?: string | null;
   onSubmit: (data: LifePlanCreate) => void;
   onCancel?: () => void;
+  /**
+   * Title of the form card. With a title the form is the two-card layout of the design
+   * (form card, then the mascot with the estimate); without one it is a plain form.
+   */
+  splitTitle?: string;
 }
 
 /** Create or edit a life plan: target, date, priority, and the Pos Dana that funds it. */
-export function PlanForm({ funds, initial, saving, error, onSubmit, onCancel }: PlanFormProps) {
+export function PlanForm({
+  funds,
+  initial,
+  saving,
+  error,
+  onSubmit,
+  onCancel,
+  splitTitle,
+}: PlanFormProps) {
   const [name, setName] = useState(initial?.name ?? "");
   const [target, setTarget] = useState<number | null>(initial?.target_amount ?? null);
   const [saved, setSaved] = useState<number | null>(initial?.saved_amount ?? 0);
@@ -62,8 +76,10 @@ export function PlanForm({ funds, initial, saving, error, onSubmit, onCancel }: 
     });
   }
 
-  return (
-    <form onSubmit={submit} noValidate>
+  const hasEstimate = Boolean(target && date);
+
+  const fields = (
+    <>
       <Field label={id.rencana.form.name} htmlFor="plan-name">
         <input
           id="plan-name"
@@ -85,6 +101,7 @@ export function PlanForm({ funds, initial, saving, error, onSubmit, onCancel }: 
           <input
             id="plan-date"
             type="date"
+            min="1970-01-01"
             className="input"
             max="2999-12-31"
             value={date}
@@ -118,18 +135,11 @@ export function PlanForm({ funds, initial, saving, error, onSubmit, onCancel }: 
           />
         </Field>
       </div>
+    </>
+  );
 
-      {target && date ? (
-        <Callout className="small mb-3">
-          <div className="muted">{id.rencana.form.estimate}</div>
-          <div className="metric-sm" data-testid="plan-estimate">
-            {formatRupiah(estimate)}
-            {id.common.perMonth}
-          </div>
-          <div className="muted">{id.rencana.form.estimateHint}</div>
-        </Callout>
-      ) : null}
-
+  const footer = (
+    <>
       {error ? (
         <Callout tone="rose" className="small mb-3" role="alert">
           {error}
@@ -146,6 +156,53 @@ export function PlanForm({ funds, initial, saving, error, onSubmit, onCancel }: 
           </Button>
         ) : null}
       </div>
+    </>
+  );
+
+  if (splitTitle) {
+    return (
+      <form onSubmit={submit} noValidate className="grid-2 mb-[17px]" data-testid="plan-form-split">
+        <Card title={splitTitle}>
+          {fields}
+          {footer}
+        </Card>
+        <Card>
+          <Hero compact image={<MascotImage asset="senang" className="bubu-mood" />}>
+            <p className="bubble">{id.rencana.form.asideBubble}</p>
+          </Hero>
+          <div className="muted mt-4">{id.rencana.form.estimate}</div>
+          {hasEstimate ? (
+            <div className="metric" data-testid="plan-estimate">
+              {formatRupiah(estimate)}
+              {id.common.perMonth}
+            </div>
+          ) : (
+            <div className="metric muted">{id.rencana.form.estimateEmpty}</div>
+          )}
+          <p className="muted small mb-0">
+            {hasEstimate ? id.rencana.form.estimateHint : id.rencana.form.estimateWaiting}
+          </p>
+        </Card>
+      </form>
+    );
+  }
+
+  return (
+    <form onSubmit={submit} noValidate>
+      {fields}
+
+      {hasEstimate ? (
+        <Callout className="small mb-3">
+          <div className="muted">{id.rencana.form.estimate}</div>
+          <div className="metric-sm" data-testid="plan-estimate">
+            {formatRupiah(estimate)}
+            {id.common.perMonth}
+          </div>
+          <div className="muted">{id.rencana.form.estimateHint}</div>
+        </Callout>
+      ) : null}
+
+      {footer}
     </form>
   );
 }
