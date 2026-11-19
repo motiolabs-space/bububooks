@@ -1040,7 +1040,7 @@ html.dark {
     .grid-2,
     .grid-3,
     .grid-4 {
-      grid-template-columns: minmax(0, 1fr);
+      grid-template-columns: 1fr;
     }
     .span-2 {
       grid-column: span 1;
