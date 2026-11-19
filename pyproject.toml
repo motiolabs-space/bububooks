@@ -48,7 +48,8 @@ addopts = "-q"
 line-length = 100
 target-version = "py312"
 src = ["backend"]
-extend-exclude = ["docs", "frontend"]
+# scripts/e2e holds throwaway scenario scripts (plain Python, run by hand): not linted.
+extend-exclude = ["docs", "frontend", "scripts/e2e"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "C4", "RUF"]
