@@ -1,5 +1,6 @@
 """The Alembic migration builds the full schema on a fresh database."""
 
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -28,6 +29,21 @@ EXPECTED_TABLES = {
     "mood_snapshots",
     "settings",
 }
+
+
+@pytest.fixture
+def engine(tmp_path: Path) -> Iterator[Engine]:
+    """The real thing: a new SQLite file that the migrations build from nothing.
+
+    The shared `engine` fixture hands out copies of a template; here the migration
+    itself is under test, so every test runs it.
+    """
+    folder = tmp_path / "db folder"
+    folder.mkdir()
+    db_engine = make_engine(sqlite_url(folder / "test.db"))
+    upgrade_database(db_engine)
+    yield db_engine
+    db_engine.dispose()
 
 
 def _tables(engine: Engine) -> set[str]:

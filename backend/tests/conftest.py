@@ -1,7 +1,9 @@
 """Shared fixtures. Tests never touch the real data/ or samples/ folders."""
 
+import shutil
 import socket
 from collections.abc import Iterator
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -84,20 +86,68 @@ def built_frontend(settings: Settings) -> Path:
     return dist
 
 
+@dataclass(frozen=True)
+class DatabaseTemplates:
+    """SQLite files built once per test run and copied for each test."""
+
+    migrated: Path  # the latest schema, no rows
+    seeded: Path  # plus the default strategy and categories
+
+
+@pytest.fixture(scope="session")
+def database_templates(tmp_path_factory: pytest.TempPathFactory) -> DatabaseTemplates:
+    """Run the real migrations and the real seed once, into template files.
+
+    Migrating a fresh SQLite file takes about a second, and nearly every test needs
+    one. A test still gets a database of its own: a copy of a template in its own
+    `tmp_path`. Tests about the migrations or about the first start of the app do not
+    use the templates (`test_migrations.py` has its own `engine`; a test that calls
+    `create_app(settings)` itself starts on an empty folder).
+    """
+    folder = tmp_path_factory.mktemp("db templates")
+    migrated = folder / "migrated.db"
+    template_engine = make_engine(sqlite_url(migrated))
+    try:
+        upgrade_database(template_engine)
+    finally:
+        template_engine.dispose()
+    seeded = folder / "seeded.db"
+    shutil.copyfile(migrated, seeded)
+    seeded_engine = make_engine(sqlite_url(seeded))
+    try:
+        with make_session_factory(seeded_engine)() as db_session:
+            seed_database(db_session)
+    finally:
+        seeded_engine.dispose()
+    return DatabaseTemplates(migrated=migrated, seeded=seeded)
+
+
 @pytest.fixture
-def client(settings: Settings) -> Iterator[TestClient]:
-    with TestClient(create_app(settings)) as test_client:
+def app_settings(settings: Settings, database_templates: DatabaseTemplates) -> Settings:
+    """`settings` whose data folder already holds a migrated and seeded database.
+
+    The app still runs its whole start on it (migration check, seed, backfill, ledger
+    sync); they find their work done, exactly like the second start of a real install.
+    """
+    settings.data_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(database_templates.seeded, settings.db_path)
+    return settings
+
+
+@pytest.fixture
+def client(app_settings: Settings) -> Iterator[TestClient]:
+    with TestClient(create_app(app_settings)) as test_client:
         yield test_client
 
 
 @pytest.fixture
-def engine(tmp_path: Path) -> Iterator[Engine]:
-    """A fresh SQLite database brought to the latest schema by the migrations."""
+def engine(tmp_path: Path, database_templates: DatabaseTemplates) -> Iterator[Engine]:
+    """A fresh SQLite database at the latest schema: a copy of the migrated template."""
     # The folder name has a space on purpose: paths like that must keep working.
     folder = tmp_path / "db folder"
     folder.mkdir()
+    shutil.copyfile(database_templates.migrated, folder / "test.db")
     db_engine = make_engine(sqlite_url(folder / "test.db"))
-    upgrade_database(db_engine)
     yield db_engine
     db_engine.dispose()
 

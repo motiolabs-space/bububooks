@@ -49,9 +49,9 @@ def packs_dir(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def pack_client(settings: Settings, packs_dir: Path) -> Iterator[TestClient]:
+def pack_client(app_settings: Settings, packs_dir: Path) -> Iterator[TestClient]:
     """An app that reads its packs from a folder the test fills."""
-    custom = settings.model_copy(update={"mascots_dir": packs_dir})
+    custom = app_settings.model_copy(update={"mascots_dir": packs_dir})
     with TestClient(create_app(custom)) as test_client:
         pin_today(test_client)
         yield test_client

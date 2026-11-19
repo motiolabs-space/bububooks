@@ -18,9 +18,11 @@ from tests.ledger_fixtures import TODAY, expense, income, pin_today
 D = dt.date
 
 
-@pytest.fixture(autouse=True)
-def _today(client: TestClient) -> None:
+@pytest.fixture
+def client(client: TestClient) -> TestClient:
+    """The shared client with "today" pinned. Pure-rule tests do not start an app."""
     pin_today(client)
+    return client
 
 
 def _day(client: TestClient, offset: int) -> dt.date:
