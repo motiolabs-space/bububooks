@@ -1,0 +1,78 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
+import { describe, expect, it } from "vitest";
+
+import { ToastProvider } from "../components/Toast";
+import { id } from "../i18n/id";
+import { CATEGORIES, makeTransaction, mockApi } from "../test/fixtures";
+import RiwayatTransaksi from "./RiwayatTransaksi";
+
+function setup(extra: Record<string, unknown> = {}) {
+  const row = makeTransaction({ id: 7, description: "Kopi susu" });
+  const api = mockApi({
+    "GET /api/categories": CATEGORIES,
+    "GET /api/accounts": [],
+    "GET /api/transactions": { items: [row], total: 1, limit: 50, offset: 0 },
+    ...extra,
+  });
+  render(
+    <MemoryRouter>
+      <ToastProvider>
+        <RiwayatTransaksi />
+      </ToastProvider>
+    </MemoryRouter>,
+  );
+  return { api, row };
+}
+
+describe("Riwayat Transaksi", () => {
+  it("saves an inline category change and offers to make it a rule", async () => {
+    const user = userEvent.setup();
+    const { api, row } = setup({
+      "PATCH /api/transactions/7": {
+        ...makeTransaction({ id: 7, description: "Kopi susu", category_id: 11 }),
+        rule_suggestion: { pattern: "kopi susu", category_id: 11, scope: null },
+      },
+      "POST /api/rules": { id: 1, pattern: "kopi susu", category_id: 11, applied_count: 4 },
+    });
+    const select = await screen.findByLabelText(id.riwayat.categoryOf(row.description));
+    await user.selectOptions(select, "11");
+
+    expect(await screen.findByText(id.riwayat.ruleTitle)).toBeInTheDocument();
+    expect(select).toHaveValue("11");
+    const patch = api.calls.find((call) => call.method === "PATCH");
+    expect(patch?.body).toEqual({ category_id: 11 });
+
+    await user.click(screen.getByRole("button", { name: id.riwayat.ruleAccept }));
+    expect(await screen.findByText(id.riwayat.ruleCreated(4))).toBeInTheDocument();
+    const post = api.calls.find((call) => call.method === "POST");
+    expect(post?.body).toEqual({ pattern: "kopi susu", category_id: 11, scope: null });
+  });
+
+  it("sends the Darurat toggle and the filters to the API", async () => {
+    const user = userEvent.setup();
+    const { api, row } = setup({
+      "PATCH /api/transactions/7": {
+        ...makeTransaction({ id: 7, description: "Kopi susu", is_emergency: true }),
+        rule_suggestion: null,
+      },
+    });
+    await user.click(await screen.findByLabelText(id.riwayat.emergencyOf(row.description)));
+    expect(await screen.findByLabelText(id.riwayat.emergencyOf(row.description))).toBeChecked();
+    expect(api.calls.find((call) => call.method === "PATCH")?.body).toEqual({
+      is_emergency: true,
+    });
+
+    await user.selectOptions(screen.getByLabelText(id.riwayat.scopeLabel), "bisnis");
+    await screen.findByText(id.riwayat.total(1));
+    const last = api.calls.filter((call) => call.path === "/api/transactions").at(-1);
+    expect(last?.search).toContain("scope=bisnis");
+    expect(last?.search).toContain("limit=50");
+  });
+
+  it("shows a friendly empty state", async () => {
+    setup({ "GET /api/transactions": { items: [], total: 0, limit: 50, offset: 0 } });
+    expect(await screen.findByText(id.riwayat.empty)).toBeInTheDocument();
+  });
+});
