@@ -5,6 +5,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from bububook.schemas.mood import MoodRead
 from bububook.schemas.plans import FundWarningRead, LifePlanRead, ReminderRead
 from bububook.schemas.strategies import FundSummaryRead
 
@@ -82,5 +83,5 @@ class DashboardRead(BaseModel):
     plans: list[LifePlanRead]
     fund_warnings: list[FundWarningRead]
     reminders: DashboardReminders
-    # Bubu's mood, meters, streak, and reasons. Filled in by the mood engine (Phase 5).
-    mood: None = None
+    # Bubu's mood, meters, streak, and reasons, as of today.
+    mood: MoodRead

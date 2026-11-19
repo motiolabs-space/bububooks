@@ -341,4 +341,5 @@ def contribute(
             account_id=data.account_id,
             life_plan_id=plan.id,
         ),
+        today=today,
     )

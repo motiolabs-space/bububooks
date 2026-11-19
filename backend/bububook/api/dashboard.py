@@ -3,6 +3,7 @@
 from fastapi import APIRouter, Request
 
 from bububook.api.deps import MonthQuery, SessionDep, TodayDep
+from bububook.api.mood import mood_read
 from bububook.api.plans import plan_read, reminder_read
 from bububook.api.strategies import summary_read
 from bububook.core.settings import Settings
@@ -18,6 +19,7 @@ from bububook.schemas.settings import (
     TipLinkRead,
 )
 from bububook.services import app_settings, tips
+from bububook.services import mood as mood_service
 from bububook.services.dashboard import build_dashboard
 
 router = APIRouter(tags=["dashboard"])
@@ -25,13 +27,18 @@ router = APIRouter(tags=["dashboard"])
 
 @router.get("/dashboard", response_model=DashboardRead)
 def dashboard(
-    session: SessionDep, today: TodayDep, month: MonthQuery | None = None
+    session: SessionDep, today: TodayDep, request: Request, month: MonthQuery | None = None
 ) -> DashboardRead:
-    """Month summary, Pos Dana progress, plans, and due reminders in one call.
+    """Month summary, Pos Dana progress, plans, due reminders, and Bubu in one call.
 
-    `mood` is a placeholder until the mood engine exists.
+    `mood` is always about today, whichever month is shown.
     """
+    settings: Settings = request.app.state.settings
     data = build_dashboard(session, today=today, month=month)
+    # The fund figures of the current month are reused; another month is read again.
+    mood = mood_service.read_mood(
+        session, today=today, mascots_dir=settings.mascots_dir, summary=data.funds
+    )
     return DashboardRead(
         month=data.month,
         today=data.today,
@@ -43,7 +50,7 @@ def dashboard(
             for warning in data.fund_warnings
         ],
         reminders=DashboardReminders(due=[reminder_read(view) for view in data.reminders]),
-        mood=None,
+        mood=mood_read(mood),
     )
 
 
@@ -75,7 +82,9 @@ def get_settings(session: SessionDep, request: Request) -> SettingsRead:
 @router.put("/settings", response_model=SettingsRead)
 def put_settings(data: SettingsUpdate, session: SessionDep, request: Request) -> SettingsRead:
     """Change mood thresholds or the mascot pack. Fields left out keep their value."""
-    return _settings_read(app_settings.write_settings(session, data), request.app.state.settings)
+    settings: Settings = request.app.state.settings
+    user = app_settings.write_settings(session, data, mascots_dir=settings.mascots_dir)
+    return _settings_read(user, settings)
 
 
 @router.get("/tips/links", response_model=list[TipLinkRead])

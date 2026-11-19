@@ -57,9 +57,14 @@ def test_an_empty_dashboard_still_answers(client: TestClient) -> None:
     }
     assert [item["key"] for item in body["funds"]["funds"]] == ["emas", "merah", "biru", "hijau"]
     assert (body["plans"], body["fund_warnings"], body["reminders"]) == ([], [], {"due": []})
-    # The mood engine arrives in the next phase; the field is already there.
-    assert "mood" in body
-    assert body["mood"] is None
+    # A fresh install: Bubu is fine, nobody is blamed for an empty book.
+    mood = body["mood"]
+    assert (mood["mood"], mood["kenyang"], mood["disiplin"], mood["streak"]) == (
+        "senang",
+        100,
+        100,
+        0,
+    )
 
 
 def test_the_dashboard_sums_the_month(client: TestClient) -> None:
@@ -258,8 +263,10 @@ def test_settings_defaults_and_updates(client: TestClient, settings: Settings) -
     changed = client.put("/api/settings", json={"mood": {"sedih_days": 2, "marah_days": 5}})
     assert changed.status_code == 200
     assert changed.json()["mood"]["sedih_days"] == 2
-    again = client.put("/api/settings", json={"mascot_pack": "kucing-oren"}).json()
-    assert again["mascot_pack"] == "kucing-oren"
+    # A pack that is not installed cannot be chosen (see test_mascots.py).
+    assert client.put("/api/settings", json={"mascot_pack": "kucing-oren"}).status_code == 422
+    again = client.put("/api/settings", json={"mascot_pack": "bubu"}).json()
+    assert again["mascot_pack"] == "bubu"
     stored = client.get("/api/settings").json()
     assert stored["mood"] == {
         "sedih_days": 2,

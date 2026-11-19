@@ -7,6 +7,7 @@ shown read-only.
 """
 
 from dataclasses import dataclass
+from pathlib import Path
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -14,6 +15,7 @@ from sqlalchemy.orm import Session
 from bububook.core.settings import Settings
 from bububook.models import Setting
 from bububook.schemas.settings import SettingsUpdate
+from bububook.services import mascots
 from bububook.services.errors import InvalidInputError
 
 KEY_SEDIH_DAYS = "mood.sedih_days"
@@ -75,8 +77,13 @@ def _put(session: Session, key: str, value: str) -> None:
         row.value = value
 
 
-def write_settings(session: Session, data: SettingsUpdate) -> UserSettings:
-    """Change the given settings; everything left out keeps its value."""
+def write_settings(
+    session: Session, data: SettingsUpdate, *, mascots_dir: Path | None = None
+) -> UserSettings:
+    """Change the given settings; everything left out keeps its value.
+
+    With `mascots_dir` the mascot pack must be one that is installed there.
+    """
     current = read_settings(session)
     mood = data.mood
     sedih_days = current.sedih_days
@@ -94,6 +101,12 @@ def write_settings(session: Session, data: SettingsUpdate) -> UserSettings:
         raise InvalidInputError("Batas hari untuk marah harus lebih besar dari batas hari sedih.")
     if disiplin_marah >= disiplin_sedih:
         raise InvalidInputError("Batas Disiplin untuk marah harus lebih kecil dari batas sedih.")
+    if (
+        data.mascot_pack is not None
+        and mascots_dir is not None
+        and mascots.load_pack(mascots_dir, data.mascot_pack) is None
+    ):
+        raise InvalidInputError("Paket maskot ini belum terpasang atau tidak lengkap.")
     _put(session, KEY_SEDIH_DAYS, str(sedih_days))
     _put(session, KEY_MARAH_DAYS, str(marah_days))
     _put(session, KEY_DISIPLIN_SEDIH, str(disiplin_sedih))

@@ -6,6 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, File, Form, Path, Request, Response, UploadFile, status
 from sqlalchemy.orm import Session
 
+from bububook.api.deps import TodayDep
 from bububook.core.db import get_session
 from bububook.core.settings import Settings
 from bububook.models import ImportFile
@@ -51,6 +52,7 @@ def upload_import(
     response: Response,
     session: SessionDep,
     settings: SettingsDep,
+    today: TodayDep,
     file: Annotated[UploadFile, File()],
     account_id: Annotated[DbId | None, Form()] = None,
 ) -> ImportUploadResult:
@@ -76,6 +78,7 @@ def upload_import(
             original_name=name,
             account_id=account_id,
             ai=getattr(request.app.state, "ai", None),
+            today=today,
         )
     finally:
         # The pipeline moves the file away; this only clears what an error left behind.
@@ -107,6 +110,7 @@ def confirm_mapping(
     data: MappingConfirm,
     session: SessionDep,
     settings: SettingsDep,
+    today: TodayDep,
 ) -> ImportFile:
     """Confirm the columns of a waiting CSV/XLSX file and import it."""
     return service.confirm_mapping(
@@ -116,5 +120,6 @@ def confirm_mapping(
         data.mapping,
         account_id=data.account_id,
         remember=data.remember,
+        today=today,
         ai=getattr(request.app.state, "ai", None),
     )

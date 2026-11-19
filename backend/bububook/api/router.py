@@ -8,6 +8,7 @@ from bububook.api import (
     dashboard,
     health,
     imports,
+    mood,
     plans,
     rules,
     strategies,
@@ -24,3 +25,4 @@ api_router.include_router(rules.router)
 api_router.include_router(strategies.router)
 api_router.include_router(plans.router)
 api_router.include_router(dashboard.router)
+api_router.include_router(mood.router)

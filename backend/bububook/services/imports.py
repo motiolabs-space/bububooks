@@ -20,6 +20,7 @@ import uuid
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -57,6 +58,7 @@ from bububook.parsers.pdf_text import (
     year_hint,
 )
 from bububook.parsers.registry import file_kind, find_plugin, load_plugins, read_head_text
+from bububook.services import checkins
 from bububook.services.categorize import categorize_transactions
 from bububook.services.errors import ConflictError, InvalidInputError, NotFoundError
 from bububook.services.ledger import sync_ledger
@@ -333,6 +335,22 @@ def _sync_ledger(session: Session, import_id: int) -> None:
         logger.error("import %s: allocation stopped with %s", import_id, type(exc).__name__)
 
 
+def _feed_bubu(session: Session, record: ImportFile, today: date | None) -> None:
+    """An import that added transactions counts as a record on the day it was done.
+
+    The dates inside the file do not matter, and a file that brought nothing new does
+    not count. Never raises: the import itself is already saved.
+    """
+    if record.status != ImportStatus.PROCESSED or record.row_count <= 0:
+        return
+    try:
+        checkins.mark_recorded(session, today)
+        session.commit()
+    except Exception as exc:
+        session.rollback()
+        logger.error("import %s: check-in stopped with %s", record.id, type(exc).__name__)
+
+
 def _finish(
     session: Session,
     settings: Settings,
@@ -490,11 +508,13 @@ def import_path(
     account_id: int | None = None,
     ai: AIProvider | None = None,
     plugins: Sequence[StatementParser] | None = None,
+    today: date | None = None,
 ) -> ImportOutcome:
     """Run the pipeline on one file. The file is moved out of where it was.
 
     Pass a file in `inbox/`, or a copy made with `stage_copy`: never a file the user
-    keeps somewhere else.
+    keeps somewhere else. `today` is the day of the import (None: this machine's date);
+    an import that adds transactions feeds Bubu on that day.
     """
     with _IMPORT_LOCK:
         if not path.is_file():
@@ -575,6 +595,7 @@ def import_path(
             record = session.get_one(ImportFile, record_id)
             record.source_type = source_type
             _fail(session, settings, record, path, message)
+        _feed_bubu(session, record, today)
         return ImportOutcome(record)
 
 
@@ -671,6 +692,7 @@ def confirm_mapping(
     account_id: int | None = None,
     remember: bool = True,
     ai: AIProvider | None = None,
+    today: date | None = None,
 ) -> ImportFile:
     """Import a waiting file with the columns the user chose, and remember the choice."""
     with _IMPORT_LOCK:
@@ -705,6 +727,7 @@ def confirm_mapping(
         logger.info("import %s: processed, %d new, %d duplicate", record.id, added, duplicates)
         if added:
             _categorize_import(session, record.id, ai)
+        _feed_bubu(session, record, today)
         return record
 
 

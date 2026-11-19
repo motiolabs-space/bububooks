@@ -24,7 +24,7 @@ from bububook.models.enums import (
     TransactionType,
 )
 from bububook.schemas.transactions import RuleSuggestion, TransactionCreate, TransactionUpdate
-from bububook.services import ledger
+from bububook.services import checkins, ledger
 from bububook.services.categorize import fold, load_catalog, suggest_rule_pattern
 from bububook.services.errors import InvalidInputError, NotFoundError
 from bububook.services.strategies import Timeline, load_timeline
@@ -168,8 +168,13 @@ def adjust_plan(session: Session, plan_id: int | None, delta: int) -> None:
         plan.status = LifePlanStatus.ACTIVE
 
 
-def create_transaction(session: Session, data: TransactionCreate) -> Transaction:
-    """Record one transaction by hand. An income is split into its Pos Dana right away."""
+def create_transaction(
+    session: Session, data: TransactionCreate, *, today: date | None = None
+) -> Transaction:
+    """Record one transaction by hand. An income is split into its Pos Dana right away.
+
+    `today` is the day of the recording: it feeds Bubu, whatever date the transaction has.
+    """
     if data.account_id is not None and session.get(Account, data.account_id) is None:
         raise InvalidInputError("Akun tidak ditemukan.")
     if data.category_id is not None:
@@ -230,6 +235,7 @@ def create_transaction(session: Session, data: TransactionCreate) -> Transaction
         )
     if plan is not None:
         adjust_plan(session, plan.id, data.amount)
+    checkins.mark_recorded(session, today)
     session.commit()
     return transaction
 

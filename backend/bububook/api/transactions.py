@@ -5,6 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Path, Query, Response, status
 from sqlalchemy.orm import Session
 
+from bububook.api.deps import TodayDep
 from bububook.core.db import get_session
 from bububook.models import Transaction
 from bububook.models.enums import Scope
@@ -76,14 +77,16 @@ def update_transaction(
 
 
 @router.post("", response_model=TransactionRead, status_code=status.HTTP_201_CREATED)
-def create_transaction(data: TransactionCreate, session: SessionDep) -> TransactionRead:
+def create_transaction(
+    data: TransactionCreate, session: SessionDep, today: TodayDep
+) -> TransactionRead:
     """Record a transaction by hand. `amount` is positive; the type decides the sign.
 
     A `pemasukan` is split into the Pos Dana of the strategy that covers its date
     (send `allocations` for a hand-made split). A `pengeluaran` draws from the Pos Dana
     of its category, a `setoran` from `fund_key` or from the Pos Dana of `life_plan_id`.
     """
-    return TransactionRead.model_validate(service.create_transaction(session, data))
+    return TransactionRead.model_validate(service.create_transaction(session, data, today=today))
 
 
 @router.delete("/{transaction_id}", status_code=status.HTTP_204_NO_CONTENT)
