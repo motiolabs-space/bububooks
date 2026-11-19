@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 
 import { errorText } from "../api/client";
-import { allocationExportUrl, api } from "../api/endpoints";
+import { BACKUP_URL, allocationExportUrl, api } from "../api/endpoints";
 import type { AccountCreate, MoodThresholds, Settings, Transaction } from "../api/types";
 import { useLoad } from "../api/useLoad";
 import { AccountForm } from "../components/AccountForm";
@@ -301,6 +301,9 @@ function DataCard({ settings }: { settings: Settings }) {
           </Button>
           <a className="btn outline" href={allocationExportUrl()} download>
             {id.pengaturan.exportAllocations}
+          </a>
+          <a className="btn outline" href={BACKUP_URL} download>
+            {id.pengaturan.backupDownload}
           </a>
         </div>
         <Callout tone="gold" className="small mt-3" role="note">

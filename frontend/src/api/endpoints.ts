@@ -116,4 +116,7 @@ export function allocationExportUrl(month?: string): string {
   return `${API_BASE}/allocations/export${query({ month })}`;
 }
 
+/** Link target for the database backup (a plain download, made by the backend). */
+export const BACKUP_URL = `${API_BASE}/backup`;
+
 export type { ColumnMapping };

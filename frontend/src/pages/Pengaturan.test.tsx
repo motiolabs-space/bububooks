@@ -88,6 +88,10 @@ describe("Pengaturan", () => {
       "href",
       "/api/allocations/export",
     );
+    expect(screen.getByRole("link", { name: id.pengaturan.backupDownload })).toHaveAttribute(
+      "href",
+      "/api/backup",
+    );
     expect(await screen.findByText(id.pengaturan.version("0.1.0"))).toBeInTheDocument();
   });
 

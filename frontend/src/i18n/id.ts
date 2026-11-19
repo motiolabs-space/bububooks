@@ -667,8 +667,9 @@ export const id = {
     exportEmpty: "Belum ada transaksi untuk diekspor. Yuk, catat dulu!",
     exportFile: "bububook-transaksi.csv",
     strategyActive: "Strategi yang sedang dipakai",
+    backupDownload: "Unduh cadangan",
     backupHint:
-      "Cadangan: tutup BubuBook, lalu salin seluruh folder data ke tempat yang aman. Untuk memulihkan, salin kembali folder itu.",
+      "Cadangan berisi seluruh catatanmu dalam satu berkas .db. Simpan di tempat yang aman. Untuk memulihkan: tutup BubuBook, lalu taruh berkas itu di folder data dengan nama bububook.db.",
     csvHeader: [
       "Tanggal",
       "Jenis",
