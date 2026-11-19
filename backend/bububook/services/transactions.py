@@ -1,21 +1,33 @@
-"""Transactions: the filtered list, and the inline edits (category, scope, emergency).
+"""Transactions: the filtered list, records made by hand, edits, and deleting.
 
-Recording by hand and deleting arrive with the allocation phase.
+Every change goes through `ledger.refresh_transaction`, so an income always has its
+allocations and an expense or deposit always has its fund.
 """
 
+import hashlib
 import re
+import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
+from typing import Any
 
 from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.orm import Session
 
-from bububook.models import Category, Transaction
-from bububook.models.enums import CategorizedBy, CategoryKind, Scope, TransactionType
-from bububook.schemas.transactions import RuleSuggestion, TransactionUpdate
+from bububook.models import Account, Category, LifePlan, Transaction
+from bububook.models.enums import (
+    CategorizedBy,
+    CategoryKind,
+    LifePlanStatus,
+    Scope,
+    TransactionType,
+)
+from bububook.schemas.transactions import RuleSuggestion, TransactionCreate, TransactionUpdate
+from bububook.services import ledger
 from bububook.services.categorize import fold, load_catalog, suggest_rule_pattern
 from bububook.services.errors import InvalidInputError, NotFoundError
+from bububook.services.strategies import Timeline, load_timeline
 
 _MONTH = re.compile(r"^(\d{4})-(0[1-9]|1[0-2])$")
 MAX_PAGE = 500
@@ -27,6 +39,9 @@ _KINDS_FOR_TYPE: dict[TransactionType, tuple[CategoryKind, ...]] = {
     TransactionType.SETORAN: (CategoryKind.EXPENSE, CategoryKind.TRANSFER),
     TransactionType.TRANSFER: (CategoryKind.TRANSFER,),
 }
+
+MSG_FUND_NOT_ON_DATE = "Pos Dana tidak ada di strategi yang berlaku pada tanggal setoran ini."
+MSG_PLAN_FUND = "Setoran ke rencana diambil dari Pos Dana rencana itu."
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,13 +131,179 @@ def _suggest_rule(session: Session, transaction: Transaction) -> RuleSuggestion 
     return RuleSuggestion(pattern=pattern, category_id=transaction.category_id)
 
 
+def _signed(kind: TransactionType, amount: int, *, incoming: bool = False) -> int:
+    """Stored amounts are signed: money out is negative."""
+    if kind == TransactionType.PEMASUKAN:
+        return amount
+    if kind == TransactionType.TRANSFER:
+        return amount if incoming else -amount
+    return -amount
+
+
+def _check_category(session: Session, category_id: int, kind: TransactionType) -> None:
+    category = session.get(Category, category_id)
+    if category is None:
+        raise InvalidInputError("Kategori tidak ditemukan.")
+    if category.kind not in _KINDS_FOR_TYPE[kind]:
+        raise InvalidInputError("Kategori ini tidak cocok dengan jenis transaksinya.")
+
+
+def _check_fund_on_date(timeline: Timeline, when: date, fund_key: str) -> None:
+    strategy = timeline.at(when)
+    if strategy is None or all(fund.key != fund_key for fund in strategy.funds):
+        raise InvalidInputError(MSG_FUND_NOT_ON_DATE)
+
+
+def adjust_plan(session: Session, plan_id: int | None, delta: int) -> None:
+    """Move the saved amount of a plan when a deposit to it appears, changes, or goes."""
+    if plan_id is None or delta == 0:
+        return
+    plan = session.get(LifePlan, plan_id)
+    if plan is None:
+        return
+    plan.saved_amount = max(plan.saved_amount + delta, 0)
+    if plan.status == LifePlanStatus.ACTIVE and plan.saved_amount >= plan.target_amount:
+        plan.status = LifePlanStatus.ACHIEVED
+    elif plan.status == LifePlanStatus.ACHIEVED and plan.saved_amount < plan.target_amount:
+        plan.status = LifePlanStatus.ACTIVE
+
+
+def create_transaction(session: Session, data: TransactionCreate) -> Transaction:
+    """Record one transaction by hand. An income is split into its Pos Dana right away."""
+    if data.account_id is not None and session.get(Account, data.account_id) is None:
+        raise InvalidInputError("Akun tidak ditemukan.")
+    if data.category_id is not None:
+        _check_category(session, data.category_id, data.type)
+    if data.type != TransactionType.PEMASUKAN and data.allocations is not None:
+        raise InvalidInputError("Hanya pemasukan yang dibagi ke Pos Dana.")
+    if data.type != TransactionType.TRANSFER and data.direction is not None:
+        raise InvalidInputError("Arah uang hanya diisi untuk transfer.")
+
+    timeline = load_timeline(session)
+    fund_key: str | None = None
+    plan: LifePlan | None = None
+    if data.type == TransactionType.SETORAN:
+        if data.life_plan_id is not None:
+            plan = session.get(LifePlan, data.life_plan_id)
+            if plan is None:
+                raise InvalidInputError("Rencana tidak ditemukan.")
+            if plan.status == LifePlanStatus.ARCHIVED:
+                raise InvalidInputError("Rencana ini sudah diarsipkan.")
+            if data.fund_key is not None and data.fund_key != plan.fund_key:
+                raise InvalidInputError(MSG_PLAN_FUND)
+            fund_key = plan.fund_key
+        elif data.fund_key is not None:
+            fund_key = data.fund_key
+            _check_fund_on_date(timeline, data.date, fund_key)
+        else:
+            raise InvalidInputError("Pilih Pos Dana atau rencana untuk setoran ini.")
+    elif data.fund_key is not None or data.life_plan_id is not None:
+        raise InvalidInputError("Pos Dana dan rencana hanya diisi untuk setoran.")
+
+    transaction = Transaction(
+        account_id=data.account_id,
+        date=data.date,
+        type=data.type,
+        amount=_signed(data.type, data.amount, incoming=data.direction == "in"),
+        description=data.description,
+        category_id=data.category_id,
+        scope=data.scope,
+        scope_set_by_user=True,
+        is_emergency=data.is_emergency,
+        categorized_by=CategorizedBy.USER if data.category_id is not None else None,
+        confidence=1.0 if data.category_id is not None else None,
+        life_plan_id=plan.id if plan is not None else None,
+        # Two equal records made by hand are both real, so each gets its own hash.
+        dedup_hash=hashlib.sha256(f"manual|{uuid.uuid4().hex}".encode()).hexdigest(),
+    )
+    session.add(transaction)
+    session.flush()
+    ledger.refresh_transaction(session, transaction, timeline=timeline, setoran_fund_key=fund_key)
+    if data.allocations is not None:
+        ledger.apply_override(
+            session,
+            transaction,
+            [(share.fund_key, share.amount) for share in data.allocations],
+            timeline=timeline,
+        )
+    if plan is not None:
+        adjust_plan(session, plan.id, data.amount)
+    session.commit()
+    return transaction
+
+
+def delete_transaction(session: Session, transaction_id: int) -> None:
+    """Remove a transaction with its allocations. A plan loses the deposit again."""
+    transaction = get_transaction(session, transaction_id)
+    if transaction.type == TransactionType.SETORAN:
+        adjust_plan(session, transaction.life_plan_id, -abs(transaction.amount))
+    for row in ledger.allocation_rows(session, transaction.id):
+        session.delete(row)
+    session.flush()
+    session.delete(transaction)
+    session.commit()
+
+
+def _apply_money_fields(
+    session: Session, transaction: Transaction, changes: dict[str, Any]
+) -> str | None:
+    """Apply date, type, amount, note, and fund edits. Returns the fund key of a deposit."""
+    for name in ("date", "type", "amount", "description"):
+        if name in changes and changes[name] is None:
+            raise InvalidInputError("Tanggal, jenis, jumlah, dan catatan tidak boleh dikosongkan.")
+    old_type, old_amount = transaction.type, transaction.amount
+    old_plan = transaction.life_plan_id if old_type == TransactionType.SETORAN else None
+    if "description" in changes:
+        transaction.description = changes["description"]
+    if "date" in changes:
+        transaction.date = changes["date"]
+    new_type: TransactionType = changes.get("type", old_type)
+    magnitude: int = changes.get("amount", abs(old_amount))
+    transaction.type = new_type
+    # A transfer keeps the direction the money had before the edit.
+    transaction.amount = _signed(new_type, magnitude, incoming=old_amount > 0)
+
+    fund_key: str | None = changes.get("fund_key")
+    if fund_key is not None and new_type != TransactionType.SETORAN:
+        raise InvalidInputError("Pos Dana hanya bisa dipilih untuk setoran.")
+    if new_type == TransactionType.SETORAN:
+        if fund_key is not None and old_plan is not None:
+            raise InvalidInputError(MSG_PLAN_FUND)
+        if fund_key is not None:
+            _check_fund_on_date(load_timeline(session), transaction.date, fund_key)
+        elif old_type != TransactionType.SETORAN:
+            raise InvalidInputError("Pilih Pos Dana untuk setoran ini.")
+        adjust_plan(session, old_plan, abs(transaction.amount) - abs(old_amount))
+    else:
+        # The row is no longer a deposit: the plan gives the money back.
+        adjust_plan(session, old_plan, -abs(old_amount))
+        transaction.life_plan_id = None
+
+    if new_type != old_type and transaction.category_id is not None:
+        category = session.get(Category, transaction.category_id)
+        if category is None or category.kind not in _KINDS_FOR_TYPE[new_type]:
+            # The old category does not fit the new type: back to "not categorized yet".
+            transaction.category_id = None
+            transaction.categorized_by = None
+            transaction.confidence = None
+    return fund_key
+
+
 def update_transaction(
     session: Session, transaction_id: int, data: TransactionUpdate
 ) -> tuple[Transaction, RuleSuggestion | None]:
-    """Apply an inline edit. A new category comes back with a rule to offer the user."""
+    """Apply an edit. A new category comes back with a rule to offer the user.
+
+    Changing the amount, date, type, or category also brings the allocations and the
+    fund of the row up to date. A hand-made income split is kept when it still totals
+    the income and its funds still exist on the new date; otherwise the automatic split
+    takes over.
+    """
     transaction = get_transaction(session, transaction_id)
     changes = data.model_dump(exclude_unset=True)
     suggestion: RuleSuggestion | None = None
+    money_fields = {"date", "type", "amount", "description", "fund_key"} & changes.keys()
+    setoran_fund_key = _apply_money_fields(session, transaction, changes) if money_fields else None
 
     if "scope" in changes:
         if changes["scope"] is None:
@@ -142,11 +323,7 @@ def update_transaction(
             transaction.categorized_by = None
             transaction.confidence = None
         else:
-            category = session.get(Category, category_id)
-            if category is None:
-                raise InvalidInputError("Kategori tidak ditemukan.")
-            if category.kind not in _KINDS_FOR_TYPE[transaction.type]:
-                raise InvalidInputError("Kategori ini tidak cocok dengan jenis transaksinya.")
+            _check_category(session, category_id, transaction.type)
             changed = transaction.category_id != category_id
             transaction.category_id = category_id
             transaction.categorized_by = CategorizedBy.USER
@@ -154,5 +331,9 @@ def update_transaction(
             if changed:
                 session.flush()
                 suggestion = _suggest_rule(session, transaction)
+    if money_fields - {"description"} or "category_id" in changes:
+        ledger.refresh_transaction(
+            session, transaction, setoran_fund_key=setoran_fund_key, keep_override=True
+        )
     session.commit()
     return transaction, suggestion

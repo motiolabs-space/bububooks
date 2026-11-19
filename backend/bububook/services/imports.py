@@ -59,6 +59,7 @@ from bububook.parsers.pdf_text import (
 from bububook.parsers.registry import file_kind, find_plugin, load_plugins, read_head_text
 from bububook.services.categorize import categorize_transactions
 from bububook.services.errors import ConflictError, InvalidInputError, NotFoundError
+from bububook.services.ledger import sync_ledger
 
 logger = logging.getLogger(__name__)
 
@@ -322,6 +323,16 @@ def _categorize_import(session: Session, import_id: int, ai: AIProvider | None) 
         logger.error("import %s: categorization stopped with %s", import_id, type(exc).__name__)
 
 
+def _sync_ledger(session: Session, import_id: int) -> None:
+    """Split imported incomes into Pos Dana and give expenses their fund. Never raises."""
+    try:
+        sync_ledger(session)
+    except Exception as exc:
+        session.rollback()
+        # The next start of the app repeats this for whatever is still missing.
+        logger.error("import %s: allocation stopped with %s", import_id, type(exc).__name__)
+
+
 def _finish(
     session: Session,
     settings: Settings,
@@ -347,6 +358,7 @@ def _finish(
     logger.info("import %s: processed, %d new, %d duplicate", record.id, added, duplicates)
     if added:
         _categorize_import(session, record.id, ai)
+        _sync_ledger(session, record.id)
 
 
 def _fail(

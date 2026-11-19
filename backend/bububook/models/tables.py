@@ -148,6 +148,8 @@ class Transaction(Base):
     __table_args__ = (
         Index("ix_transactions_date_type", "date", "type"),
         Index("ix_transactions_fund_id_date", "fund_id", "date"),
+        # Month totals per type and the incomes of a month (dashboard, ledger).
+        Index("ix_transactions_type_date", "type", "date"),
     )
 
     # Null for a manual record that is not tied to an account.

@@ -20,6 +20,7 @@ from bububook.core.settings import Settings, get_settings
 from bububook.services.categorize import backfill_once
 from bububook.services.errors import DomainError
 from bububook.services.imports import clean_staging
+from bububook.services.ledger import sync_ledger
 from bububook.services.seed import seed_database
 from bububook.services.watcher import InboxWatcher
 
@@ -71,6 +72,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 seed_database(session)
                 # Rows imported before categorization existed (rules only, no AI call).
                 backfill_once(session)
+                # Incomes without allocations and expenses without a fund (rows
+                # from before the allocation phase, or from an interrupted import).
+                sync_ledger(session)
             app.state.engine = engine
             app.state.session_factory = session_factory
             # Categorizes transactions and reads PDF statement lines. `none` does neither.

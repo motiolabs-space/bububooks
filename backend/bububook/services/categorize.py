@@ -33,6 +33,7 @@ from bububook.core.db import utcnow
 from bububook.models import Category, Rule, Setting, Transaction
 from bububook.models.enums import CategorizedBy, CategoryKind, Scope, TransactionType
 from bububook.services.keyword_rules import KEYWORD_RULES
+from bububook.services.ledger import sync_ledger
 from bububook.services.seed import FALLBACK_CATEGORY_NAME
 
 logger = logging.getLogger(__name__)
@@ -365,6 +366,9 @@ def _write(session: Session, rows: Sequence[Any], decisions: dict[int, _Decision
             {
                 "id": row.id,
                 "category_id": decision.category_id,
+                # A new category may draw from another Pos Dana: the ledger sync
+                # that follows stamps the fund again.
+                "fund_id": row.fund_id if row.category_id == decision.category_id else None,
                 "scope": scope,
                 "categorized_by": decision.categorized_by,
                 "confidence": decision.confidence,
@@ -403,6 +407,7 @@ def categorize_transactions(
         Transaction.scope,
         Transaction.scope_set_by_user,
         Transaction.category_id,
+        Transaction.fund_id,
         Transaction.categorized_by,
         Transaction.confidence,
     )
@@ -454,10 +459,9 @@ def categorize_transactions(
             )
             summary.fallback += 1
         _write(session, rows, decisions)
-    # Rows were changed behind the back of the ORM: make loaded transactions read again.
-    for instance in list(session.identity_map.values()):
-        if isinstance(instance, Transaction):
-            session.expire(instance)
+    # Incomes get their allocations and re-categorized expenses their Pos Dana. This
+    # also makes loaded transactions read again (rows were changed in bulk).
+    sync_ledger(session)
     logger.info(
         "categorize: %d examined, %d rule, %d keyword, %d ai, %d fallback",
         summary.examined,

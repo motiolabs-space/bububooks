@@ -205,7 +205,11 @@ def test_invalid_edits(filled: TestClient) -> None:
         (expense, {"scope": None}),
         (expense, {"scope": "kantor"}),
         (expense, {"is_emergency": None}),
-        (expense, {"amount": 1}),
+        (expense, {"amount": 0}),
+        (expense, {"amount": 1500.5}),
+        (expense, {"amount": "1500"}),
+        (expense, {"date": None}),
+        (expense, {"merchant": "x"}),
     ]
     for transaction_id, payload in cases:
         response = filled.patch(f"/api/transactions/{transaction_id}", json=payload)

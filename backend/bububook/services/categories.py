@@ -2,14 +2,15 @@
 
 from collections.abc import Sequence
 
-from sqlalchemy import ColumnElement, func, select
+from sqlalchemy import ColumnElement, func, select, update
 from sqlalchemy.orm import Session
 
 from bububook.models import Category, Rule, Transaction
 from bububook.models.enums import CategoryKind
 from bububook.schemas.categories import CategoryCreate, CategoryUpdate
 from bububook.services.errors import ConflictError, InvalidInputError, NotFoundError
-from bububook.services.strategies import active_fund_keys
+from bububook.services.ledger import restamp_expenses_from
+from bububook.services.strategies import active_fund_keys, get_active_strategy
 
 
 def list_categories(session: Session, kind: CategoryKind | None = None) -> Sequence[Category]:
@@ -120,7 +121,21 @@ def update_category(session: Session, category_id: int, data: CategoryUpdate) ->
             session, category.name, category.parent_id, category.kind, own_id=category.id
         )
     if "fund_key" in changes:
+        old_fund_key = category.fund_key
         category.fund_key = _resolve_fund_key(session, category.kind, changes["fund_key"], parent)
+        if category.fund_key != old_fund_key:
+            # Subcategories that followed the parent keep following it; one that was
+            # given its own Pos Dana stays where it is.
+            session.execute(
+                update(Category)
+                .where(Category.parent_id == category.id, Category.fund_key == old_fund_key)
+                .values(fund_key=category.fund_key)
+            )
+            # Expenses recorded under the current strategy version move with the
+            # category; earlier versions keep the fund they were recorded with.
+            strategy = get_active_strategy(session)
+            if strategy is not None:
+                restamp_expenses_from(session, strategy.effective_from)
     if "icon" in changes:
         category.icon = changes["icon"]
     if "color" in changes:
