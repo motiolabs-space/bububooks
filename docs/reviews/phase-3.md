@@ -235,3 +235,26 @@ The report says the request shape was checked against SDK 2.10; `stop_reason ==
 "refusal"` and the `httpx2` transport do not exist in 1.x. Suggested fix: `anthropic>=2.10`.
 
 VERDICT: FIX
+
+## Fixes applied
+
+Branch `phase-3`, after the review. `bash scripts/verify.sh` was run twice in a row at
+the end: both runs ended with `VERIFY OK: all checks passed` (pytest 530 passed each
+time). The watcher tests were also run three times side by side under CPU load without
+a failure.
+
+| Finding | Status | What was done |
+|---|---|---|
+| H1 | FIXED | `ai/privacy.py` rewritten around one mask (6 or more digits, in a row or in groups with up to three separators). In a statement line only dates and the amounts that close the line (or carry a decimal part) stay readable; everything else is masked. `123 456 7890`, `3782 822463 10005`, `12345 67890`, `0812 3456 7890`, `1.234.567.890`, and `123.456.789.0` are masked; a line whose only number is such a number is not sent. Tests assert on the body of the mocked Anthropic and Ollama requests. Limits are logged in `docs/ASSUMPTIONS.md`. |
+| H2 | FIXED | `compile_rule_pattern` refuses a regex over 100 characters, a repeat or alternation inside a repeated group, and patterns whose repeats multiply too far; it turns `re.error`, `OverflowError`, `RecursionError`, and `MemoryError` into one error with a Bahasa Indonesia message (422 from `POST /api/rules`). Stored rules that fail the check are skipped when rules are loaded, so an old bad rule cannot hang imports. A regex rule reads at most 200 characters. No timeout worker and no `regex` package: `re` cannot be interrupted and no dependency was added (assumption logged). |
+| M1 | FIXED | In mode `all` a row categorized by AI keeps its category when the run has no rule, keyword, or new AI answer for it. Tests for AI off and for a failing provider. |
+| M2 | FIXED | New column `transactions.scope_set_by_user` (migration `0003`), set by a scope edit; rules and AI no longer change the scope of such a row. Service, API, and migration tests. |
+| M3 | FIXED (date check DEFERRED) | Per batch: an answer with more rows than lines is rejected, and a row whose amount is on none of the lines is dropped. The day and month check was left out: dates on statement lines come in too many shapes to compare safely, and it is not needed to stop invented money movements once the amount must match. |
+| M4 | FIXED | Same mask as H1 for descriptions: separators space, dot, comma, underscore, colon, slash, dash, up to three in a row; floor lowered from 8 to 6 digits. |
+| M5 | FIXED | Tests added next to each fix, plus: extraction request bodies for grouped numbers, prompt-injection answers (provider level and end to end), and provider error text and descriptions staying out of logs and out of `AIError` for Anthropic and Ollama. |
+| M6 | FIXED | `test_temporary_files_are_left_alone` now waits for both the rows and the file leaving the inbox (the rows are committed before the file is moved), like its neighbours. Nothing was removed from the test. |
+| L1 | DEFERRED | LOW: left alone as instructed. Belongs with the settings text and README of a later phase. |
+| L2 | DEFERRED | LOW: left alone as instructed. Changing where the import lock is held is not a small change. |
+| L3 | DEFERRED | LOW: left alone as instructed. |
+| L4 | DEFERRED | LOW: left alone as instructed. |
+| L5 | DEFERRED | LOW: left alone as instructed. |

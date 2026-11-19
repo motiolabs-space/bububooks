@@ -72,7 +72,9 @@ bash scripts/verify.sh                 # everything; must pass before a phase is
 - Categorization lives in `services/categorize.py`: user rules (`rules` table), built-in
   keywords (`services/keyword_rules.py`, generic Indonesian words only), AI in batches of
   at most 50, then the fallback category. `categorized_by` empty means "nothing matched
-  yet" and the row is retried by the next run; `user` rows are never changed. A category
+  yet" and the row is retried by the next run; `user` rows are never changed, and
+  neither is a scope the user set (`scope_set_by_user`). A regex rule goes through
+  `compile_rule_pattern`, which refuses patterns that can backtrack without end. A category
   must fit the direction of the money (`ai.base.kind_fits`).
 - AI providers live in `backend/bububook/ai/` and subclass `JsonChatProvider`
   (`complete(system, user) -> str`); `build_provider(settings)` picks one and raises
