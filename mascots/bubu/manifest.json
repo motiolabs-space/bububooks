@@ -1,0 +1,39 @@
+{
+  "name": "Bubu",
+  "author": "BubuBook",
+  "version": "1.0.0",
+  "description": "Kucing abu-abu gembul berkalung toska, teman mencatat keuanganmu.",
+  "assets": {
+    "senang": "bubu-senang.webp",
+    "sedih": "bubu-lapar.webp",
+    "marah": "bubu-marah.webp",
+    "peduli": "bubu-peduli.webp",
+    "waspada": "bubu-waspada.webp",
+    "santai": "bubu-santai.webp",
+    "hero": "bubu-hero.webp",
+    "avatar": "bubu-avatar.webp"
+  },
+  "messages": {
+    "senang": [
+      "Nyam! Catatanmu rapi. {nama} bangga sampai mendengkur.",
+      "Miaw! Perut kenyang, hati tenang. Yuk lihat kabar uangmu hari ini."
+    ],
+    "sedih": [
+      "{nama} kangen kabar keuanganmu. Cerita sedikit, yuk?",
+      "Mangkuk {nama} mulai sepi. Satu catatan kecil saja sudah bikin semangat lagi."
+    ],
+    "marah": [
+      "{nama} ngambek kecil karena lama tidak ditengok, tapi tetap sayang. Catat satu saja, langsung baikan.",
+      "Hmph! {nama} pura-pura cuek dulu. Satu catatan saja, nanti ekornya goyang lagi."
+    ],
+    "peduli": [
+      "Yang penting kamu sehat dan aman dulu. Rencana bisa kita atur ulang bareng nanti."
+    ],
+    "waspada": [
+      "Ada Pos Dana yang kelewat jatah. Tenang, kita cek bareng pelan-pelan."
+    ],
+    "santai": [
+      "Belum ada apa-apa di sini. {nama} rebahan dulu sambil menunggu catatan pertamamu."
+    ]
+  }
+}

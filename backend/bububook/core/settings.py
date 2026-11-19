@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     frontend_dist: Path = REPO_ROOT / "frontend" / "dist"
     # Folder with links.json, the Tips Keuangan channel shortcuts.
     content_dir: Path = REPO_ROOT / "content"
+    # Folder with one subfolder per mascot pack (`<name>/manifest.json`).
+    mascots_dir: Path = REPO_ROOT / "mascots"
     # Import files dropped into data/inbox while the app runs (BUBU_WATCH_INBOX=false to stop).
     watch_inbox: bool = True
 
@@ -42,7 +44,7 @@ class Settings(BaseSettings):
         default="http://localhost:11434", validation_alias="OLLAMA_BASE_URL"
     )
 
-    @field_validator("data_dir", "frontend_dist", "content_dir")
+    @field_validator("data_dir", "frontend_dist", "content_dir", "mascots_dir")
     @classmethod
     def _anchor_to_repo_root(cls, value: Path) -> Path:
         """A relative path means "inside the project", whatever the working directory is.
