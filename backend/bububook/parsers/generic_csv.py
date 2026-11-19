@@ -37,6 +37,9 @@ SOURCE_XLSX = "generic_xlsx"
 
 CSV_SUFFIXES = {".csv", ".tsv", ".txt"}
 XLSX_SUFFIXES = {".xlsx", ".xlsm"}
+MSG_XLSX_UNREADABLE = (
+    "Berkas Excel tidak bisa dibuka. Pastikan berkasnya .xlsx dan tidak dikunci sandi."
+)
 
 # A guess at or above this is imported without asking.
 CONFIDENT = 0.8
@@ -204,14 +207,9 @@ def read_csv_grid(path: Path) -> Grid:
 
 
 def _plain_cell(value: Any) -> Cell:
-    """Turn a pandas/numpy value into a plain Python cell."""
+    """Turn a spreadsheet value into a plain Python cell."""
     if value is None:
         return None
-    if hasattr(value, "to_pydatetime"):  # pandas Timestamp; NaT has it too but is not a date
-        converted = value.to_pydatetime()
-        return converted if isinstance(converted, datetime) else None
-    if hasattr(value, "item"):  # numpy scalar
-        value = value.item()
     if isinstance(value, float) and value != value:  # NaN marks an empty cell
         return None
     if isinstance(value, bool):
@@ -221,17 +219,92 @@ def _plain_cell(value: Any) -> Cell:
     return str(value)
 
 
+# Cell texts that count as "no value". The first reader of this module was
+# `pandas.read_excel`, which treats exactly these strings as empty; the list is kept so
+# that a file gives the same transactions as before.
+_EMPTY_TEXTS = frozenset(
+    {
+        "",
+        "#N/A",
+        "#N/A N/A",
+        "#NA",
+        "-1.#IND",
+        "-1.#QNAN",
+        "-NaN",
+        "-nan",
+        "1.#IND",
+        "1.#QNAN",
+        "<NA>",
+        "N/A",
+        "NA",
+        "NULL",
+        "NaN",
+        "None",
+        "n/a",
+        "nan",
+        "null",
+    }
+)
+
+
+def _xlsx_cell(cell: Any) -> Cell:
+    value = cell.value
+    if value is None or cell.data_type == "e":  # an empty cell, or an error such as #DIV/0!
+        return None
+    if cell.data_type == "n":
+        # 5000000.0 is the whole number 5000000; 12.5 stays a float.
+        whole = int(value)
+        return whole if whole == value else float(value)
+    if isinstance(value, str) and value in _EMPTY_TEXTS:
+        return None
+    return _plain_cell(value)
+
+
+def warm_up() -> None:
+    """Load the spreadsheet library ahead of the first XLSX import.
+
+    Importing openpyxl takes about a second; the app does it on a background thread at
+    start so that the first upload does not wait for it.
+    """
+    import openpyxl  # noqa: F401
+
+
 def read_xlsx_grid(path: Path) -> Grid:
-    # Imported here: pandas is slow to load and only this function needs it.
-    import pandas as pd
+    """The first sheet as rows of plain cells, with the cached values of formulas.
+
+    Read with openpyxl in read-only mode: rows are streamed and styles are not loaded.
+    (pandas gave the same grid but took two to six seconds to import on first use,
+    which made a two-row file slow.) Empty rows and columns at the end are dropped and
+    every row is as wide as the widest one.
+    """
+    # Imported here: only this function needs it, and `warm_up` loads it at start.
+    from openpyxl import load_workbook
 
     try:
-        frame = pd.read_excel(path, sheet_name=0, header=None, dtype=object, engine="openpyxl")
+        workbook = load_workbook(path, read_only=True, data_only=True, keep_links=False)
     except Exception as exc:
-        raise ParseError(
-            "Berkas Excel tidak bisa dibuka. Pastikan berkasnya .xlsx dan tidak dikunci sandi."
-        ) from exc
-    return [[_plain_cell(value) for value in row] for row in frame.itertuples(index=False)]
+        raise ParseError(MSG_XLSX_UNREADABLE) from exc
+    try:
+        sheet = workbook.worksheets[0]
+        # The size a file claims for its sheet can be wrong: count the real cells.
+        sheet.reset_dimensions()
+        rows: Grid = []
+        last_with_data = -1
+        for number, cells in enumerate(sheet.rows):
+            row = [_xlsx_cell(cell) for cell in cells]
+            while row and row[-1] is None:
+                row.pop()
+            if row:
+                last_with_data = number
+            rows.append(row)
+    except Exception as exc:
+        raise ParseError(MSG_XLSX_UNREADABLE) from exc
+    finally:
+        # Read-only mode keeps the file open, and an open file cannot be moved on Windows.
+        workbook.close()
+    rows = rows[: last_with_data + 1]
+    width = max((len(row) for row in rows), default=0)
+    return [row + [None] * (width - len(row)) for row in rows]
 
 
 def read_grid(path: Path) -> Grid:

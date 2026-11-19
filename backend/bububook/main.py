@@ -4,6 +4,7 @@ In production mode the same process serves the API under /api and the built
 frontend (frontend/dist) for every other path.
 """
 
+import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -19,6 +20,7 @@ from bububook.core.db import make_engine, make_session_factory, sqlite_url
 from bububook.core.limits import BodyLimitMiddleware
 from bububook.core.migrations import upgrade_database
 from bububook.core.settings import Settings, get_settings
+from bububook.parsers.generic_csv import warm_up as warm_up_xlsx
 from bububook.services.categorize import backfill_once
 from bububook.services.checkins import current_day
 from bububook.services.errors import DomainError
@@ -92,6 +94,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 watcher = InboxWatcher(settings, session_factory, ai=ai)
                 watcher.start()
             app.state.inbox_watcher = watcher
+            # The first XLSX import should not wait for the spreadsheet library to load.
+            threading.Thread(target=warm_up_xlsx, name="xlsx-warm-up", daemon=True).start()
             yield
         finally:
             if watcher is not None:
