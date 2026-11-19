@@ -321,6 +321,13 @@ html.dark {
   .span-2 {
     grid-column: span 2;
   }
+  /* A grid item is never wider than its column: without this a wide child (a table
+     with a minimum width, a long row) pushes the whole page sideways on a phone. */
+  .grid-2 > *,
+  .grid-3 > *,
+  .grid-4 > * {
+    min-width: 0;
+  }
 
   /* --- Surfaces ------------------------------------------------------------------- */
   .card {
@@ -992,7 +999,7 @@ html.dark {
     .grid-2,
     .grid-3,
     .grid-4 {
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     }
     .hero {
       min-height: 230px;
@@ -1033,7 +1040,7 @@ html.dark {
     .grid-2,
     .grid-3,
     .grid-4 {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
     .span-2 {
       grid-column: span 1;
@@ -1075,7 +1082,7 @@ html.dark {
      narrower phone (360px) they stack like every other grid, at the normal size. */
   @media (min-width: 441px) and (max-width: 520px) {
     .grid-3.keep-3 {
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 8px;
     }
     .grid-3.keep-3 .card {
