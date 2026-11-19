@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
 from bububook.models import DailyCheckin, LifePlan, MoodSnapshot
+from bububook.models.enums import Mood
 from bububook.services import mood as mood_service
 from tests.import_fixtures import SIMPLE_CSV
 from tests.ledger_fixtures import TODAY, expense, income, pin_today
@@ -542,6 +543,52 @@ def test_reasons_are_at_most_three_warm_and_in_bubus_voice(client: TestClient) -
         for harsh in ("boros", "malas", "payah", "gagal", "bodoh", "malu"):
             assert harsh not in lowered
     assert any("Bubu" in item["text"] for item in mood["reasons"])
+
+
+def test_an_empty_book_gets_a_welcome_that_fits_its_reason(client: TestClient) -> None:
+    # E2E finding B6: "Nyam! Catatanmu rapi." above "the bowl is still empty".
+    for offset in range(3):
+        _day(client, offset)
+        mood = _mood(client)
+        assert (mood["mood"], _codes(mood)) == ("senang", ["new_bowl"])
+        assert mood["message"] in {
+            "Halo, aku Bubu! Mangkukku masih kosong, nih. Yuk isi dengan catatan pertamamu.",
+            "Selamat datang! Bubu sudah siap menemani. "
+            "Satu catatan pertama, dan kita mulai bareng.",
+        }
+        assert "rapi" not in mood["message"] and "kenyang" not in mood["message"].lower()
+        assert client.get("/api/dashboard").json()["mood"]["message"] == mood["message"]
+    # Still nothing after a few days: the usual sedih line, with the matching reason.
+    _day(client, 3)
+    waiting = _mood(client)
+    assert (waiting["mood"], _codes(waiting)) == ("sedih", ["never_recorded"])
+    assert "kosong" not in waiting["message"] or "Mangkuk" in waiting["message"]
+    # The first record brings the usual senang lines back.
+    _feed(client, _day(client, 3))
+    fed = _mood(client)
+    assert fed["mood"] == "senang"
+    assert fed["message"] in {
+        "Nyam! Catatanmu rapi. Bubu bangga sampai mendengkur.",
+        "Miaw! Perut kenyang, hati tenang. Yuk lihat kabar uangmu hari ini.",
+    }
+
+
+def test_a_pack_can_bring_its_own_welcome() -> None:
+    state = mood_service.MoodState(
+        date=TODAY,
+        mood=Mood.SENANG,
+        kenyang=100,
+        disiplin=100,
+        streak=0,
+        days_without_record=0,
+        recorded_today=False,
+        checkin=None,
+        expression="senang",
+        reasons=[],
+        has_emergency=False,
+        never_recorded=True,
+    )
+    assert mood_service._message(None, state, "Oren").startswith(("Halo, aku Oren!", "Selamat"))
 
 
 def test_the_message_of_the_day_is_stable(client: TestClient) -> None:

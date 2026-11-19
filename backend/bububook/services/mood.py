@@ -85,7 +85,14 @@ DEFAULT_MESSAGES: dict[str, list[str]] = {
     "waspada": [
         "Ada Pos Dana yang kelewat jatah. Tenang, kita cek bareng pelan-pelan.",
     ],
+    # An empty book: nothing was ever recorded, so there is nothing to praise yet.
+    "baru": [
+        "Halo, aku {nama}! Mangkukku masih kosong, nih. Yuk isi dengan catatan pertamamu.",
+        "Selamat datang! {nama} sudah siap menemani. Satu catatan pertama, dan kita mulai bareng.",
+    ],
 }
+# The message key of a book without any record. A pack may bring its own lines for it.
+WELCOME_KEY = "baru"
 
 SUPPORT_TEXT = (
     "Ada pengeluaran darurat bulan ini. Yang penting kamu sehat dan aman dulu. "
@@ -444,6 +451,8 @@ class MoodState:
     expression: str
     reasons: list[Reason]
     has_emergency: bool
+    # No day with a record yet (a fresh install): Bubu welcomes instead of praising.
+    never_recorded: bool = False
 
 
 def _started_on(session: Session, today: date) -> date:
@@ -505,6 +514,7 @@ def compute_mood(
         expression=expression,
         reasons=_reasons(days, days_without, result, thresholds),
         has_emergency=result.emergency_count > 0,
+        never_recorded=days.last is None,
     )
 
 
@@ -650,12 +660,19 @@ def _message(pack: mascots.MascotPack | None, state: MoodState, name: str) -> st
     """Bubu's line for the speech bubble: the pack's own, else the built-in one.
 
     Picked by the date, so it stays the same all day and tests can predict it.
+    A book that never had a record gets the welcome line while Bubu is still content:
+    "Catatanmu rapi" next to "the bowl is still empty" would contradict itself. The
+    built-in welcome goes before the pack's `senang` lines for the same reason.
     """
-    for source in (pack.messages if pack is not None else {}, DEFAULT_MESSAGES):
-        for key in (state.expression, state.mood.value):
-            lines = source.get(key)
-            if lines:
-                return lines[state.date.toordinal() % len(lines)].replace("{nama}", name)
+    own = pack.messages if pack is not None else {}
+    candidates: list[list[str] | None] = []
+    if state.never_recorded and state.expression == Mood.SENANG.value:
+        candidates += [own.get(WELCOME_KEY), DEFAULT_MESSAGES[WELCOME_KEY]]
+    for source in (own, DEFAULT_MESSAGES):
+        candidates += [source.get(key) for key in (state.expression, state.mood.value)]
+    for lines in candidates:
+        if lines:
+            return lines[state.date.toordinal() % len(lines)].replace("{nama}", name)
     return ""
 
 

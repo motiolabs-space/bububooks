@@ -292,6 +292,12 @@ def test_choosing_a_community_pack_changes_pictures_name_and_lines(
         "mood_asset_url": "/api/mascots/oren/assets/senang.svg",
         "avatar_url": "/api/mascots/oren/assets/senang.svg",
     }
+    # Nothing recorded yet: the welcome, in the name of the chosen pack (it has no
+    # `baru` line of its own). After the first record the pack's own line is used.
+    assert mood["message"].startswith(("Halo, aku Si Oren!", "Selamat datang! Si Oren"))
+    assert all("Bubu" not in reason["text"] for reason in mood["reasons"])
+    expense(pack_client, 10_000, "2026-11-19")
+    mood = pack_client.get("/api/mood").json()
     assert mood["message"] == "Halo, ini Si Oren!"
     assert all("Bubu" not in reason["text"] for reason in mood["reasons"])
 

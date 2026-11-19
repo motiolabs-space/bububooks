@@ -34,6 +34,10 @@
     ],
     "santai": [
       "Belum ada apa-apa di sini. {nama} rebahan dulu sambil menunggu catatan pertamamu."
+    ],
+    "baru": [
+      "Halo, aku {nama}! Mangkukku masih kosong, nih. Yuk isi dengan catatan pertamamu.",
+      "Selamat datang! {nama} sudah siap menemani. Satu catatan pertama, dan kita mulai bareng."
     ]
   }
 }

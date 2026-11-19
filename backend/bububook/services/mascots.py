@@ -12,6 +12,8 @@ A pack is a folder `mascots/<id>/` with a `manifest.json`:
 Only `name` and the three mood assets are required. Optional assets (`peduli`,
 `waspada`, `santai`, `hero`, `avatar`) fall back to a mood asset when they are missing.
 Unknown manifest fields are ignored, so a newer pack still loads in an older app.
+`messages` may hold lines per mood or expression, and `baru` for a book without any
+record yet (the app has its own welcome when a pack brings none).
 
 Asset files are plain file names inside the pack folder, of an image type. Only files
 that a manifest declares are ever served.
