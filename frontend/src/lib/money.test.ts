@@ -68,6 +68,25 @@ describe("parseRupiah", () => {
     expect(parseRupiah("99999999999999999")).toBeNull();
   });
 
+  it("refuses dots that do not group the digits in threes", () => {
+    // B1: `750.000` with `3.000.000` typed behind it must never become a number.
+    expect(parseRupiah("750.0003.000.000")).toBeNull();
+    expect(parseRupiah("Rp750.0003.000.000")).toBeNull();
+    expect(parseRupiah("7.5000.000")).toBeNull();
+    expect(parseRupiah("1000.000")).toBeNull();
+    expect(parseRupiah("1.000.00")).toBeNull();
+    expect(parseRupiah("1..000")).toBeNull();
+    expect(parseRupiah(".000")).toBeNull();
+    expect(parseRupiah("1.000.")).toBeNull();
+    expect(parseRupiah("750.0003rb")).toBeNull();
+    // What people really type keeps working.
+    expect(parseRupiah("25.000")).toBe(25_000);
+    expect(parseRupiah("25rb")).toBe(25_000);
+    expect(parseRupiah("1,5jt")).toBe(1_500_000);
+    expect(parseRupiah("1250000")).toBe(1_250_000);
+    expect(parseRupiah("7.500.003.000.000")).toBe(7_500_003_000_000);
+  });
+
   it("round-trips with the formatter", () => {
     for (const amount of [0, 1, 999, 1000, 1250000, 987654321]) {
       expect(parseRupiah(formatRupiah(amount))).toBe(amount);

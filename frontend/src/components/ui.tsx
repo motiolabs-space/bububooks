@@ -2,6 +2,7 @@
 // The classes themselves live in src/index.css and use the Tailwind theme tokens.
 import {
   useId,
+  useRef,
   useState,
   type ButtonHTMLAttributes,
   type CSSProperties,
@@ -103,7 +104,7 @@ export function Callout({
   tone?: "green" | "gold" | "rose" | "blue";
   children: ReactNode;
   className?: string;
-  role?: "alert" | "status" | "note";
+  role?: "alert" | "status" | "note" | "alertdialog";
 }) {
   return (
     <div className={cx("callout", tone !== "green" && tone, className)} role={role}>
@@ -257,13 +258,40 @@ interface AmountInputProps extends Omit<
   ref?: Ref<HTMLInputElement>;
 }
 
+function countDots(text: string): number {
+  return text.split(".").length - 1;
+}
+
+/** Digits and dots that can still grow into a well grouped amount (`1.`, `1.25`, `1.250`). */
+const GROUPED_SO_FAR = /^\d{1,3}(\.\d{3})*(\.\d{0,2})?$/;
+
 /**
  * Amount input with Indonesian formatting: typing `1250000` shows `1.250.000`, and
  * `25rb` or `1,5jt` are understood. The parent always gets an integer (or null).
+ *
+ * Two rules keep a wrong amount from slipping in:
+ * - Focusing the field selects what is in it, so typing replaces a pre-filled value
+ *   instead of adding digits to its end.
+ * - Only the dots this field wrote itself are regrouped while typing. Dots that were
+ *   typed or pasted stay as they are and must group the digits in threes; if not
+ *   (`750.0003.000.000`), the amount is not read at all and the field says so.
  */
-export function AmountInput({ value, onChange, large, className, ref, ...rest }: AmountInputProps) {
+export function AmountInput({
+  value,
+  onChange,
+  large,
+  className,
+  ref,
+  onFocus,
+  onBlur,
+  onMouseUp,
+  ...rest
+}: AmountInputProps) {
   const [text, setText] = useState(() => formatAmountInput(value));
   const [seen, setSeen] = useState(value);
+  const [left, setLeft] = useState(false);
+  const justFocused = useRef(false);
+  const errorId = useId();
   if (value !== seen) {
     // The parent changed the value (reset, prefill): show it.
     setSeen(value);
@@ -273,8 +301,12 @@ export function AmountInput({ value, onChange, large, className, ref, ...rest }:
   function handle(raw: string) {
     let pretty = raw;
     if (/^[\d.]+$/.test(raw)) {
-      const digits = raw.replace(/\./g, "").slice(0, 14);
-      pretty = formatAmountInput(Number(digits));
+      const current = parseRupiah(text);
+      const ownDots = text === "" || (current !== null && text === formatAmountInput(current));
+      if (!raw.includes(".") || (ownDots && countDots(raw) <= countDots(text))) {
+        const digits = raw.replace(/\./g, "").slice(0, 14);
+        pretty = formatAmountInput(Number(digits));
+      }
     }
     setText(pretty);
     const parsed = parseRupiah(pretty);
@@ -282,18 +314,55 @@ export function AmountInput({ value, onChange, large, className, ref, ...rest }:
     onChange(parsed);
   }
 
+  const unreadable = text.trim() !== "" && parseRupiah(text) === null;
+  // While typing, wait with the message until the text cannot become an amount any more.
+  const misgrouped = /^[\d.]+$/.test(text) && !GROUPED_SO_FAR.test(text);
+  const showError = unreadable && (left || misgrouped);
+
   return (
-    <input
-      {...rest}
-      ref={ref}
-      type="text"
-      inputMode="numeric"
-      autoComplete="off"
-      placeholder={rest.placeholder ?? id.common.amountPlaceholder}
-      className={cx("input", large && "input-lg", className)}
-      value={text}
-      onChange={(event) => handle(event.target.value)}
-    />
+    <div className="min-w-0">
+      <input
+        {...rest}
+        ref={ref}
+        type="text"
+        inputMode="numeric"
+        autoComplete="off"
+        placeholder={rest.placeholder ?? id.common.amountPlaceholder}
+        className={cx("input", large && "input-lg", className)}
+        value={text}
+        aria-invalid={showError || undefined}
+        aria-describedby={showError ? errorId : rest["aria-describedby"]}
+        onChange={(event) => handle(event.target.value)}
+        onFocus={(event) => {
+          setLeft(false);
+          const input = event.currentTarget;
+          input.select();
+          // A click puts the caret where it landed right after this event: select again
+          // once the click is through. (A second click places the caret as usual.)
+          justFocused.current = true;
+          window.setTimeout(() => {
+            if (justFocused.current && document.activeElement === input) input.select();
+            justFocused.current = false;
+          }, 0);
+          onFocus?.(event);
+        }}
+        onMouseUp={(event) => {
+          // The click that gave focus must not drop the selection again.
+          if (justFocused.current) event.preventDefault();
+          onMouseUp?.(event);
+        }}
+        onBlur={(event) => {
+          setLeft(true);
+          justFocused.current = false;
+          onBlur?.(event);
+        }}
+      />
+      {showError ? (
+        <span id={errorId} role="alert" className="negative mt-1 block text-[10px] font-bold">
+          {id.common.amountUnreadable}
+        </span>
+      ) : null}
+    </div>
   );
 }
 

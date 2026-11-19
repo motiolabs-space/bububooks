@@ -576,12 +576,14 @@ export const id = {
     contributeAmount: "Nominal setoran (Rp)",
     contributeHint: (fund: string) => `Setoran diambil dari ${fund}.`,
     contributeConfirm: "Catat setoran",
+    contributeSuggest: (amount: string) => `Pakai ${amount} (kebutuhan per bulan)`,
     contributeCheckTitle: (amount: string) => `Setor ${amount}?`,
     contributeOverTarget: (remaining: string) =>
       `Jumlah ini lebih besar dari sisa target rencana (${remaining}).`,
     contributeOverFund: (fund: string, remaining: string) =>
       `Jumlah ini lebih besar dari sisa ${fund} bulan ini (${remaining}), jadi Pos Dana itu akan minus.`,
-    contributeCheckHint: "Kalau memang begitu, lanjutkan saja. Kalau salah ketik, perbaiki dulu, ya.",
+    contributeCheckHint:
+      "Kalau memang begitu, lanjutkan saja. Kalau salah ketik, perbaiki dulu, ya.",
     contributeCheckYes: (amount: string) => `Ya, setor ${amount}`,
     contributeCheckNo: "Periksa lagi",
     contributeDone: "Setoran tercatat. Bubu ikut senang!",

@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { ToastProvider } from "../components/Toast";
 import { id } from "../i18n/id";
-import { makeMood, makePlan, makeStrategy, mockApi } from "../test/fixtures";
+import { makeFundMonth, makeMood, makePlan, makeStrategy, mockApi } from "../test/fixtures";
 import DetailRencana from "./DetailRencana";
 import Pendapatan from "./Pendapatan";
 import RencanaKeuangan from "./RencanaKeuangan";
@@ -159,13 +159,100 @@ describe("Detail Rencana", () => {
 
     await user.click(screen.getByRole("button", { name: "Setor ke rencana ini" }));
     const amount = screen.getByLabelText(id.detail.contributeAmount);
-    expect(amount).toHaveValue("6.692.308");
+    // The required saving is offered as a chip; the field itself starts empty (B1).
+    expect(amount).toHaveValue("");
+    expect(
+      screen.getByRole("button", { name: id.detail.contributeSuggest("Rp6.692.308") }),
+    ).toBeInTheDocument();
     expect(screen.getByText(id.detail.contributeHint("Uang Biru"))).toBeInTheDocument();
-    await user.clear(amount);
     await user.type(amount, "7000000");
     await user.click(screen.getByRole("button", { name: id.detail.contributeConfirm }));
     expect(await screen.findByText(id.detail.contributeDone)).toBeInTheDocument();
     expect(api.calls.find((call) => call.method === "POST")?.body).toEqual({ amount: 7_000_000 });
+  });
+});
+
+describe("Setor ke rencana ini", () => {
+  const biru = makeFundMonth({ key: "biru", name: "Uang Biru", remaining: 2_000_000 });
+
+  function open(extra: Record<string, unknown> = {}) {
+    return renderPage("/rencana/1", {
+      "GET /api/life-plans/1": DETAIL,
+      "GET /api/funds/summary": {
+        month: "2026-11",
+        strategy: null,
+        funds: [biru],
+        total_allocated: 2_000_000,
+        total_used: 0,
+      },
+      "POST /api/life-plans/1/contributions": { transaction: {}, plan: makePlan() },
+      ...extra,
+    });
+  }
+
+  it("fills the suggested amount with one tap and saves it without a question", async () => {
+    const user = userEvent.setup();
+    const api = open({
+      "GET /api/life-plans/1": { ...DETAIL, required_monthly: 750_000 },
+    });
+    await user.click(await screen.findByRole("button", { name: id.detail.contribute }));
+    await user.click(
+      screen.getByRole("button", { name: id.detail.contributeSuggest("Rp750.000") }),
+    );
+    expect(screen.getByLabelText(id.detail.contributeAmount)).toHaveValue("750.000");
+    await user.click(screen.getByRole("button", { name: id.detail.contributeConfirm }));
+    expect(await screen.findByText(id.detail.contributeDone)).toBeInTheDocument();
+    expect(api.calls.find((call) => call.method === "POST")?.body).toEqual({ amount: 750_000 });
+  });
+
+  it("clicking into the field and typing never adds to a suggestion", async () => {
+    const user = userEvent.setup();
+    open({ "GET /api/life-plans/1": { ...DETAIL, required_monthly: 750_000 } });
+    await user.click(await screen.findByRole("button", { name: id.detail.contribute }));
+    const amount = screen.getByLabelText(id.detail.contributeAmount);
+    await user.click(amount);
+    await user.keyboard("3.000.000");
+    expect(amount).toHaveValue("3.000.000");
+  });
+
+  it("asks before saving more than the Pos Dana still holds", async () => {
+    const user = userEvent.setup();
+    const api = open();
+    await user.click(await screen.findByRole("button", { name: id.detail.contribute }));
+    await user.type(screen.getByLabelText(id.detail.contributeAmount), "3000000");
+    await user.click(screen.getByRole("button", { name: id.detail.contributeConfirm }));
+
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent(id.detail.contributeCheckTitle("Rp3.000.000"));
+    expect(dialog).toHaveTextContent(id.detail.contributeOverFund("Uang Biru", "Rp2.000.000"));
+    expect(dialog).not.toHaveTextContent(id.detail.contributeOverTarget("Rp87.000.000"));
+    expect(api.calls.some((call) => call.method === "POST")).toBe(false);
+
+    // "Periksa lagi" closes the question and nothing is saved.
+    await user.click(screen.getByRole("button", { name: id.detail.contributeCheckNo }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(api.calls.some((call) => call.method === "POST")).toBe(false);
+
+    // Going over is still allowed after an explicit yes.
+    await user.click(screen.getByRole("button", { name: id.detail.contributeConfirm }));
+    await user.click(
+      screen.getByRole("button", { name: id.detail.contributeCheckYes("Rp3.000.000") }),
+    );
+    expect(await screen.findByText(id.detail.contributeDone)).toBeInTheDocument();
+    expect(api.calls.find((call) => call.method === "POST")?.body).toEqual({ amount: 3_000_000 });
+  });
+
+  it("asks before saving more than the plan still needs, with the amount in full", async () => {
+    const user = userEvent.setup();
+    const api = open();
+    await user.click(await screen.findByRole("button", { name: id.detail.contribute }));
+    await user.type(screen.getByLabelText(id.detail.contributeAmount), "7500003000000");
+    await user.click(screen.getByRole("button", { name: id.detail.contributeConfirm }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("Setor Rp7.500.003.000.000?");
+    expect(dialog).toHaveTextContent(id.detail.contributeOverTarget("Rp87.000.000"));
+    expect(dialog).toHaveTextContent(id.detail.contributeOverFund("Uang Biru", "Rp2.000.000"));
+    expect(api.calls.some((call) => call.method === "POST")).toBe(false);
   });
 });
 

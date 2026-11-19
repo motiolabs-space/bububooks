@@ -14,13 +14,14 @@ import {
   ButtonLink,
   Callout,
   Card,
+  Chip,
   EmptyState,
   Field,
   PageHeading,
   Pill,
 } from "../components/ui";
 import { id } from "../i18n/id";
-import { formatDate, formatMonth } from "../lib/dates";
+import { currentMonth, formatDate, formatMonth } from "../lib/dates";
 import { formatRupiah } from "../lib/money";
 
 const MILESTONES = [25, 50, 75, 100] as const;
@@ -49,14 +50,46 @@ function ContributeForm({
   onDone: () => void;
 }) {
   const { toast } = useToast();
+  // Offered as a chip, never put into the field: a pre-filled value that already has
+  // the focus gets digits added to its end by whoever clicks into it and types.
   const suggested = Math.min(plan.required_monthly, plan.remaining_amount) || null;
-  const [amount, setAmount] = useState<number | null>(suggested);
+  const [amount, setAmount] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The amount the user said yes to after a warning; a different amount asks again.
+  const [confirmed, setConfirmed] = useState<number | null>(null);
+  const [asking, setAsking] = useState(false);
+  // What the source Pos Dana still holds this month. Without it only the target is checked.
+  const summary = useLoad(() => api.fundSummary(currentMonth()));
+  const fundLeft = summary.data?.funds.find((fund) => fund.key === plan.fund_key)?.remaining;
+
+  const concerns: string[] = [];
+  if (amount !== null && amount > plan.remaining_amount) {
+    concerns.push(id.detail.contributeOverTarget(formatRupiah(plan.remaining_amount)));
+  }
+  if (amount !== null && fundLeft !== undefined && amount > fundLeft) {
+    concerns.push(id.detail.contributeOverFund(fundName, formatRupiah(fundLeft)));
+  }
+
+  function change(next: number | null) {
+    setAmount(next);
+    setAsking(false);
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!amount) return;
+    if (concerns.length > 0 && confirmed !== amount) {
+      // Going over is allowed (a Pos Dana may go negative), but never by accident.
+      setAsking(true);
+      return;
+    }
+    await save(amount);
+  }
+
+  async function save(amount: number) {
+    setAsking(false);
+    setConfirmed(amount);
     setSaving(true);
     setError(null);
     try {
@@ -77,14 +110,40 @@ function ContributeForm({
         htmlFor="contribute-amount"
         hint={id.detail.contributeHint(fundName)}
       >
-        <AmountInput id="contribute-amount" autoFocus value={amount} onChange={setAmount} />
+        <AmountInput id="contribute-amount" autoFocus value={amount} onChange={change} />
       </Field>
+      {suggested && amount !== suggested ? (
+        <div className="chips mb-3">
+          <Chip onClick={() => change(suggested)}>
+            {id.detail.contributeSuggest(formatRupiah(suggested))}
+          </Chip>
+        </div>
+      ) : null}
+      {asking && amount ? (
+        <Callout tone="gold" className="small mb-3" role="alertdialog">
+          <strong>{id.detail.contributeCheckTitle(formatRupiah(amount))}</strong>
+          {concerns.map((concern) => (
+            <p key={concern} className="m-0 mt-1">
+              {concern}
+            </p>
+          ))}
+          <p className="m-0 mt-1">{id.detail.contributeCheckHint}</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button variant="gold" size="sm" disabled={saving} onClick={() => save(amount)}>
+              {id.detail.contributeCheckYes(formatRupiah(amount))}
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => setAsking(false)}>
+              {id.detail.contributeCheckNo}
+            </Button>
+          </div>
+        </Callout>
+      ) : null}
       {error ? (
         <Callout tone="rose" className="small mb-3" role="alert">
           {error}
         </Callout>
       ) : null}
-      <Button type="submit" full disabled={!amount || saving}>
+      <Button type="submit" full disabled={!amount || saving || asking}>
         {saving ? id.common.saving : id.detail.contributeConfirm}
       </Button>
     </form>
