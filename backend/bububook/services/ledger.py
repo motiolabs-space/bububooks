@@ -331,6 +331,9 @@ def sync_ledger(session: Session) -> SyncResult:
     session.flush()
     timeline = load_timeline(session)
     if not timeline.versions:
+        # No strategy yet (a database that was never seeded): nothing to allocate to.
+        session.commit()
+        _expire_transactions(session)
         return SyncResult(0, 0)
     incomes = _allocate_missing_incomes(session, timeline)
     stamped = _stamp_expenses(session, timeline, start=None, only_missing=True)
@@ -416,8 +419,10 @@ def resync_from(session: Session, start: date, keymap: dict[str, str]) -> None:
     _stamp_expenses(session, timeline, start=start, only_missing=False)
 
     # Deposits follow the fund they were recorded against (or the fund of their plan).
-    fund_keys = dict(session.execute(select(Fund.id, Fund.key)).tuples().all())
-    plan_keys = dict(session.execute(select(LifePlan.id, LifePlan.fund_key)).tuples().all())
+    fund_keys = {row.id: row.key for row in session.execute(select(Fund.id, Fund.key))}
+    plan_keys = {
+        row.id: row.fund_key for row in session.execute(select(LifePlan.id, LifePlan.fund_key))
+    }
     deposits = session.execute(
         select(
             Transaction.id, Transaction.date, Transaction.fund_id, Transaction.life_plan_id

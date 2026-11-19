@@ -35,7 +35,7 @@ def _percents(strategy: dict[str, Any]) -> dict[str, int]:
     return {item["key"]: item["percent"] for item in strategy["funds"]}
 
 
-# --- the default and the templates ----------------------------------------------------------
+# --- the default and the templates ------------------------------------------------------------
 
 
 def test_the_seeded_default_is_3_warna_uang(client: TestClient) -> None:
@@ -146,7 +146,7 @@ def test_other_bad_requests(client: TestClient) -> None:
     assert len(client.get("/api/strategies").json()) == 1
 
 
-# --- saving ----------------------------------------------------------------------------------
+# --- saving --------------------------------------------------------------------------------
 
 
 def test_editing_percents_marks_the_strategy_as_modified(client: TestClient) -> None:
@@ -220,7 +220,7 @@ def test_picking_a_template_uses_it_as_is(client: TestClient) -> None:
     assert _percents(saved) == {"harian": 5000, "simpanan": 4000, "lain": 1000}
 
 
-# --- versions ---------------------------------------------------------------------------------
+# --- versions --------------------------------------------------------------------------------
 
 
 def test_changing_the_strategy_leaves_earlier_months_unchanged(client: TestClient) -> None:
@@ -399,7 +399,9 @@ def test_a_parent_category_takes_its_followers_along(client: TestClient) -> None
     assert own.status_code == 200
     spent = expense(client, 40_000, "2026-11-08", category="Belanja Dapur")
     earlier = expense(client, 40_000, "2026-11-01", category="Makanan & Minuman")
-    funds = {item["key"]: item["id"] for item in client.get("/api/strategies/active").json()["funds"]}
+    funds = {
+        item["key"]: item["id"] for item in client.get("/api/strategies/active").json()["funds"]
+    }
     assert spent["fund_id"] == funds["merah"]
 
     assert client.patch(f"/api/categories/{food}", json={"fund_key": "biru"}).status_code == 200
@@ -412,7 +414,7 @@ def test_a_parent_category_takes_its_followers_along(client: TestClient) -> None
     assert funds_of(client, "2026-11")["biru"]["used"] == 80_000
 
 
-# --- service level -----------------------------------------------------------------------------
+# --- service level ----------------------------------------------------------------------------
 
 
 def test_validation_also_holds_below_the_api(seeded: Session) -> None:

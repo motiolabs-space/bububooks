@@ -24,6 +24,7 @@ ENV_NAMES = (
     "BUBU_AI_PROVIDER",
     "BUBU_AI_MODEL",
     "BUBU_FRONTEND_DIST",
+    "BUBU_CONTENT_DIR",
     "BUBU_WATCH_INBOX",
     "ANTHROPIC_API_KEY",
     "OLLAMA_BASE_URL",
@@ -62,6 +63,8 @@ def settings(tmp_path: Path) -> Settings:
         _env_file=None,
         data_dir=tmp_path / "data",
         frontend_dist=tmp_path / "dist",
+        # Tips Keuangan links: a test writes its own links.json here.
+        content_dir=tmp_path / "content",
         # The inbox watcher has its own tests; everywhere else it would only add threads.
         watch_inbox=False,
     )

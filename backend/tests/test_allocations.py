@@ -34,7 +34,9 @@ def _today(client: TestClient) -> None:
 
 
 def _fund_ids(client: TestClient) -> dict[str, int]:
-    return {item["key"]: item["id"] for item in client.get("/api/strategies/active").json()["funds"]}
+    return {
+        item["key"]: item["id"] for item in client.get("/api/strategies/active").json()["funds"]
+    }
 
 
 def _session(client: TestClient) -> Session:
@@ -66,7 +68,7 @@ def _check_every_income_is_allocated(client: TestClient) -> int:
         return len(incomes)
 
 
-# --- split ------------------------------------------------------------------------------------
+# --- split --------------------------------------------------------------------------------
 
 
 def test_an_income_is_split_when_it_is_recorded(client: TestClient) -> None:
@@ -77,7 +79,12 @@ def test_an_income_is_split_when_it_is_recorded(client: TestClient) -> None:
     body = client.get(f"/api/transactions/{row['id']}/allocation").json()
     assert body["is_override"] is False
     # Emas is shown first.
-    assert [share["fund_key"] for share in body["allocations"]] == ["emas", "merah", "biru", "hijau"]
+    assert [share["fund_key"] for share in body["allocations"]] == [
+        "emas",
+        "merah",
+        "biru",
+        "hijau",
+    ]
     assert body["allocations"][0]["fund_name"] == "Uang Emas"
 
 
@@ -96,7 +103,7 @@ def test_amounts_must_be_whole_positive_rupiah(client: TestClient) -> None:
         assert response.status_code == 422, amount
 
 
-# --- override -----------------------------------------------------------------------------------
+# --- override --------------------------------------------------------------------------------
 
 
 def test_a_single_income_can_get_its_own_split(client: TestClient) -> None:
@@ -151,7 +158,10 @@ def test_an_override_can_be_given_when_recording(client: TestClient) -> None:
         client,
         750_000,
         "2026-11-10",
-        allocations=[{"fund_key": "hijau", "amount": 700_000}, {"fund_key": "emas", "amount": 50_000}],
+        allocations=[
+            {"fund_key": "hijau", "amount": 700_000},
+            {"fund_key": "emas", "amount": 50_000},
+        ],
     )
     assert split_of(client, row["id"]) == {"emas": 50_000, "merah": 0, "biru": 0, "hijau": 700_000}
     bad = client.post(
@@ -176,14 +186,17 @@ def test_only_incomes_have_a_split(client: TestClient) -> None:
         json={"allocations": [{"fund_key": "biru", "amount": 25_000}]},
     )
     assert response.status_code == 422
-    assert client.put(
-        "/api/transactions/99999/allocation",
-        json={"allocations": [{"fund_key": "biru", "amount": 1}]},
-    ).status_code == 404
+    assert (
+        client.put(
+            "/api/transactions/99999/allocation",
+            json={"allocations": [{"fund_key": "biru", "amount": 1}]},
+        ).status_code
+        == 404
+    )
     assert client.delete(f"/api/transactions/{spent['id']}/allocation").status_code == 422
 
 
-# --- edits keep the ledger consistent ---------------------------------------------------------------
+# --- edits keep the ledger consistent ---------------------------------------------------------
 
 
 def test_changing_the_amount_splits_the_income_again(client: TestClient) -> None:
@@ -269,7 +282,7 @@ def test_deleting_an_income_removes_its_allocations(client: TestClient) -> None:
     assert left == [keep["id"]]
 
 
-# --- expenses and deposits ------------------------------------------------------------------------
+# --- expenses and deposits --------------------------------------------------------------------
 
 
 def test_an_expense_draws_from_the_fund_of_its_category(client: TestClient) -> None:
@@ -327,9 +340,12 @@ def test_a_deposit_is_recorded_against_its_fund(client: TestClient) -> None:
         },
     ):
         assert client.post("/api/transactions", json=payload).status_code == 422, payload
-    assert client.patch(
-        f"/api/transactions/{deposit['id']}", json={"type": "pengeluaran", "fund_key": "biru"}
-    ).status_code == 422
+    assert (
+        client.patch(
+            f"/api/transactions/{deposit['id']}", json={"type": "pengeluaran", "fund_key": "biru"}
+        ).status_code
+        == 422
+    )
 
 
 def test_a_transfer_touches_no_fund(client: TestClient) -> None:
@@ -351,7 +367,7 @@ def test_two_equal_records_by_hand_are_both_kept(client: TestClient) -> None:
     assert client.get("/api/transactions").json()["total"] == 2
 
 
-# --- imported and existing rows ---------------------------------------------------------------------
+# --- imported and existing rows ---------------------------------------------------------------
 
 
 def test_imported_incomes_are_allocated_and_expenses_get_a_fund(client: TestClient) -> None:
@@ -366,22 +382,19 @@ def test_imported_incomes_are_allocated_and_expenses_get_a_fund(client: TestClie
 
 
 def test_rows_from_before_this_phase_are_backfilled_at_start(settings: Settings) -> None:
-    with TestClient(create_app(settings)) as first:
-        with _session(first) as session:
-            for number, amount in enumerate((3_000_000, -45_000, 1_234_567, -9_000)):
-                session.add(
-                    Transaction(
-                        date=dt.date(2025, 6, 1 + number),
-                        type=(
-                            TransactionType.PEMASUKAN if amount > 0 else TransactionType.PENGELUARAN
-                        ),
-                        amount=amount,
-                        description=f"lama {number}",
-                        dedup_hash=f"old-{number}",
-                    )
+    with TestClient(create_app(settings)) as first, _session(first) as session:
+        for number, amount in enumerate((3_000_000, -45_000, 1_234_567, -9_000)):
+            session.add(
+                Transaction(
+                    date=dt.date(2025, 6, 1 + number),
+                    type=(TransactionType.PEMASUKAN if amount > 0 else TransactionType.PENGELUARAN),
+                    amount=amount,
+                    description=f"lama {number}",
+                    dedup_hash=f"old-{number}",
                 )
-            session.commit()
-            assert session.scalar(select(func.count()).select_from(IncomeAllocation)) == 0
+            )
+        session.commit()
+        assert session.scalar(select(func.count()).select_from(IncomeAllocation)) == 0
     with TestClient(create_app(settings)) as second:
         assert _check_every_income_is_allocated(second) == 2
         items = second.get("/api/transactions").json()["items"]

@@ -62,7 +62,7 @@ def save_strategy(client: TestClient, **payload: Any) -> dict[str, Any]:
     return body
 
 
-def fund(name: str, percent: int, key: str | None = None, **extra: Any) -> dict[str, Any]:
+def fund(name: str, percent: Any, key: str | None = None, **extra: Any) -> dict[str, Any]:
     payload: dict[str, Any] = {"name": name, "percent": percent, **extra}
     if key is not None:
         payload["key"] = key
