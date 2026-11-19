@@ -84,6 +84,11 @@ describe("Pengaturan", () => {
       "/strategi",
     );
     expect(screen.getByText(id.pengaturan.backupHint)).toBeInTheDocument();
+    // Rules and categories have their own page, linked from here.
+    expect(screen.getByRole("link", { name: id.pengaturan.categoriesOpen })).toHaveAttribute(
+      "href",
+      "/kategori",
+    );
     expect(screen.getByRole("link", { name: id.pengaturan.exportAllocations })).toHaveAttribute(
       "href",
       "/api/allocations/export",

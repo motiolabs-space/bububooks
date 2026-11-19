@@ -118,11 +118,40 @@ export interface TransactionFilters {
   offset?: number;
 }
 
-export interface RuleCreated {
+/** A categorization rule the user made: text to find, or a regular expression. */
+export interface Rule {
   id: number;
   pattern: string;
+  is_regex: boolean;
   category_id: number;
+  scope: Scope | null;
+  priority: number;
+}
+
+export interface RuleCreate {
+  pattern: string;
+  is_regex?: boolean;
+  category_id: number;
+  scope?: Scope | null;
+  priority?: number;
+  apply_to_existing?: boolean;
+}
+
+export interface RuleCreated extends Rule {
   applied_count: number;
+}
+
+export interface CategoryCreate {
+  name: string;
+  kind: CategoryKind;
+  parent_id?: number | null;
+  /** Expense only. Left out, a subcategory follows its parent. */
+  fund_key?: string | null;
+}
+
+export interface CategoryUpdate {
+  name?: string;
+  fund_key?: string;
 }
 
 // --- imports ------------------------------------------------------------------------

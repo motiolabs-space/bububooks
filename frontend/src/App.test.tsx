@@ -4,7 +4,14 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import App from "./App";
 import { id } from "./i18n/id";
-import { makeDashboard, makeFundMonth, makeMood, makeTransaction, mockApi } from "./test/fixtures";
+import {
+  makeDashboard,
+  makeFundMonth,
+  makeMood,
+  makeStrategy,
+  makeTransaction,
+  mockApi,
+} from "./test/fixtures";
 
 const MASCOTS = {
   active: "bubu",
@@ -175,6 +182,34 @@ describe("App", () => {
     renderAt("/");
     expect(await screen.findByTestId("mood-card")).toBeInTheDocument();
     expect(window.localStorage.getItem("bububook.onboarded")).toBe("1");
+  });
+
+  it("opens Kategori & Aturan from the sidebar group that holds Pengaturan", async () => {
+    window.localStorage.setItem("bububook.onboarded", "1");
+    mockApi({
+      "GET /api/mascots": MASCOTS,
+      "GET /api/categories": [],
+      "GET /api/rules": [],
+      "GET /api/strategies/active": makeStrategy(),
+    });
+    renderAt("/kategori");
+    expect(await screen.findByRole("heading", { name: id.kategori.title })).toBeInTheDocument();
+    expect(await screen.findByText(id.kategori.rules.empty)).toBeInTheDocument();
+
+    const sidebar = document.querySelector<HTMLElement>("aside.sidebar");
+    expect(sidebar).not.toBeNull();
+    const links = within(sidebar as HTMLElement).getAllByRole("link");
+    const labels = links.map((link) => link.textContent?.trim());
+    const own = links.find((link) => link.getAttribute("href") === "/kategori");
+    expect(own).toHaveClass("active");
+    expect(own).toHaveTextContent(id.nav.kategori);
+    // Same group as Pengaturan: Tips Keuangan, Kategori & Aturan, Pengaturan follow each other.
+    const settings = links.find((link) => link.getAttribute("href") === "/pengaturan");
+    expect(own?.parentElement).toBe(settings?.parentElement);
+    expect(own?.parentElement?.querySelector(".nav-head")).toHaveTextContent(id.nav.groups.more);
+    expect(labels.filter((label) => label?.includes(id.nav.kategori))).toHaveLength(1);
+    // The top bar names the page.
+    expect(document.querySelector(".crumb strong")).toHaveTextContent(id.nav.kategori);
   });
 
   it("shows a friendly error when the server cannot be reached", async () => {

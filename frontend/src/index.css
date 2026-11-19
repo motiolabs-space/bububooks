@@ -853,6 +853,39 @@ html.dark {
   .settings-row:last-child {
     border: 0;
   }
+  /* Kategori & Aturan: a main category with its subcategories indented below it. */
+  .category-list,
+  .category-list ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .category-group {
+    border-bottom: 1px solid #edf0e9;
+    padding: 6px 0;
+  }
+  html.dark .category-group {
+    border-bottom-color: var(--color-line);
+  }
+  .category-row {
+    min-width: 0;
+    padding: 8px 0;
+    font-size: 12px;
+  }
+  .category-row.child {
+    margin-left: 10px;
+    border-left: 2px solid #e1e8e0;
+    padding-left: 12px;
+  }
+  html.dark .category-row.child {
+    border-left-color: var(--color-line);
+  }
+  /* The select never grows wider than a phone screen, whatever the Pos Dana is called. */
+  .category-row .category-fund {
+    width: auto;
+    min-width: 0;
+    max-width: min(100%, 220px);
+  }
   .toast {
     position: fixed;
     right: 23px;

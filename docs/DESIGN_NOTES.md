@@ -73,6 +73,7 @@ visual source of truth only; behavior comes from the PRD.
 | 10 Pengaturan | `28-profile`, `29-ai-settings`, `30-storage` | Settings rows. Add mood thresholds and mascot pack. |
 | 11 Onboarding | `05-welcome`, `04-setup` | Add the three 3 Warna Uang cards and the split step. |
 | 12 Tips Keuangan | none | **No design.** Three large cards in the same language. |
+| Kategori & Aturan (part of 10 Pengaturan, own route `/kategori`) | none | **No design.** Added for review finding Phase 6 M3: a rules table (`.table-wrap`) with an add form, and the categories as indented rows with a Pos Dana select. Same cards, tabs, pills, and callouts as Pengaturan. |
 
 ### Design screens not in the PRD (do not build)
 

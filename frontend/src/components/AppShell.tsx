@@ -36,6 +36,7 @@ const NAV: ReadonlyArray<{ head: string; items: NavItem[] }> = [
     head: id.nav.groups.more,
     items: [
       { to: "/tips", label: id.nav.tips, icon: "💡" },
+      { to: "/kategori", label: id.nav.kategori, icon: "🏷" },
       { to: "/pengaturan", label: id.nav.pengaturan, icon: "⚙" },
     ],
   },

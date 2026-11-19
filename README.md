@@ -254,7 +254,8 @@ bukan dari `.env`.
 
 Dengan `BUBU_AI_PROVIDER=none` (bawaan), BubuBook tidak pernah menghubungi layanan
 apa pun. Kategori ditentukan oleh aturan buatanmu dan kata kunci bawaan; sisanya
-masuk ke `Lainnya` dan bisa kamu betulkan sendiri.
+masuk ke `Lainnya` dan bisa kamu betulkan sendiri. Aturan, kategori, dan Pos Dana
+tiap kategori diatur di menu **Kategori & Aturan**.
 
 Kalau AI diaktifkan, AI hanya dipakai untuk dua hal:
 

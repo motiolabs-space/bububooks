@@ -11,6 +11,7 @@ import { MascotProvider } from "./mascot/MascotContext";
 import Beranda from "./pages/Beranda";
 import CatatTransaksi from "./pages/CatatTransaksi";
 import Impor from "./pages/Impor";
+import KategoriAturan from "./pages/KategoriAturan";
 import Onboarding from "./pages/Onboarding";
 import PencatatanAlokasi from "./pages/PencatatanAlokasi";
 import Pendapatan from "./pages/Pendapatan";
@@ -111,6 +112,7 @@ export default function App() {
             />
             <Route path="pendapatan" element={<Pendapatan />} />
             <Route path="pengaturan" element={<Pengaturan />} />
+            <Route path="kategori" element={<KategoriAturan />} />
             <Route path="tips" element={<TipsKeuangan />} />
             <Route path="*" element={<NotFound />} />
           </Route>

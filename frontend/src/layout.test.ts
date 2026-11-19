@@ -13,6 +13,13 @@ describe("layout rules that keep a phone page from scrolling sideways", () => {
     expect(css).toMatch(/\.grid-2 > \*,\s*\.grid-3 > \*,\s*\.grid-4 > \* \{\s*min-width: 0;/);
   });
 
+  it("keeps the Pos Dana select of a category row inside a narrow screen", () => {
+    expect(css).toMatch(/\.category-row \{\s*min-width: 0;/);
+    expect(css).toMatch(
+      /\.category-row \.category-fund \{\s*width: auto;\s*min-width: 0;\s*max-width: min\(100%, 220px\);/,
+    );
+  });
+
   it("scrolls a wide table inside its own container", () => {
     expect(css).toMatch(/\.table-wrap \{\s*overflow-x: auto;/);
   });

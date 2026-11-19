@@ -61,6 +61,9 @@ bash scripts/docker-check.sh           # container acceptance check (needs the d
 ## Conventions
 
 - UI copy in Bahasa Indonesia; all frontend strings live in `frontend/src/i18n/id.ts`.
+  Rules, categories, and the Pos Dana of a category are managed on
+  `pages/KategoriAturan.tsx` (`/kategori`); it shows the backend's own message when a
+  rule or a change is refused.
   Code, comments, commits, and contributor docs in English.
 - Conventional commits (`feat:`, `fix:`, `docs:`, `chore:`, `test:`).
 - Money is integer rupiah, displayed as `Rp1.250.000`. Percentages are basis points.
@@ -69,6 +72,12 @@ bash scripts/docker-check.sh           # container acceptance check (needs the d
   migration (`backend/tests/test_migrations.py` fails on drift). Enums are stored as strings.
 - Services raise `services/errors.py` errors with a Bahasa Indonesia message; `main.py` turns
   them into `{"detail": ...}` responses. Routers stay thin.
+- Every numeric id in a URL is `api/deps.PathId` (1 to 2.147.483.647), and an id in a
+  request body is `schemas/imports.DbId`: a number no database integer can hold is a
+  422, never a 500 (`tests/test_id_bounds.py` walks the OpenAPI schema).
+- Names are compared with `services/names.name_key` (NFKC, casefold, single spaces) in
+  Python, never with SQL `lower()`: SQLite folds ASCII only and PostgreSQL folds by
+  locale, so the same two names would clash on one database and not on the other.
 - A relative `BUBU_DATA_DIR` is resolved against the repo root, not the working directory.
 - Never log raw statement contents. Only date, amount, and description go to an AI
   provider, with account numbers masked. The app must work with `BUBU_AI_PROVIDER=none`.
@@ -80,6 +89,11 @@ bash scripts/docker-check.sh           # container acceptance check (needs the d
   file it is given and moves it, so pass an inbox file or a `stage_copy`. Log lines carry
   the import id, status, and counts only: no file names, no descriptions, no exception
   text. Parser errors shown to the user are `ParseError` with a Bahasa Indonesia message.
+- The CSV and XLSX readers stop with a `ParseError` above `MAX_GRID_ROWS` (200.000),
+  `MAX_GRID_COLUMNS` (200), or `MAX_GRID_CELLS` (`parsers/generic_csv.py`). Rows an AI
+  reads from a PDF go through `parsers.pdf_text.verify_rows`: the amount and the day
+  and month must stand on the same candidate line; a line without a readable date keeps
+  its row, and every AI-read import stays `needs_review`.
 - Every transaction needs a `dedup_hash` from `services/imports.compute_dedup_hash`.
 - Categorization lives in `services/categorize.py`: user rules (`rules` table), built-in
   keywords (`services/keyword_rules.py`, generic Indonesian words only), AI in batches of

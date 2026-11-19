@@ -62,6 +62,19 @@ function StrategyCard() {
   );
 }
 
+function CategoriesCard() {
+  return (
+    <Card title={id.pengaturan.categoriesTitle}>
+      <div className="settings-row flex-wrap" style={{ borderBottom: 0 }}>
+        <span className="muted small">{id.pengaturan.categoriesHint}</span>
+        <ButtonLink to="/kategori" variant="outline">
+          {id.pengaturan.categoriesOpen}
+        </ButtonLink>
+      </div>
+    </Card>
+  );
+}
+
 const MOOD_FIELDS: ReadonlyArray<{ key: keyof MoodThresholds; label: string; max: number }> = [
   { key: "sedih_days", label: id.pengaturan.sedihDays, max: 365 },
   { key: "marah_days", label: id.pengaturan.marahDays, max: 365 },
@@ -379,6 +392,7 @@ export default function Pengaturan() {
       <div className="grid-2">
         <DisplayCard />
         <StrategyCard />
+        <CategoriesCard />
         <LoadState state={settings}>
           {(data) => (
             <>

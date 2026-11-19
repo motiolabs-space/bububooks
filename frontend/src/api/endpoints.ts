@@ -6,7 +6,9 @@ import type {
   AllocationLedger,
   AllocationShareInput,
   Category,
+  CategoryCreate,
   CategoryKind,
+  CategoryUpdate,
   CheckinResult,
   ColumnMapping,
   Contribution,
@@ -28,6 +30,8 @@ import type {
   MoodState,
   Reminder,
   ReminderCreate,
+  Rule,
+  RuleCreate,
   RuleCreated,
   RuleSuggestion,
   Settings,
@@ -57,6 +61,10 @@ export const api = {
   accounts: () => apiGet<Account[]>("/accounts"),
   createAccount: (data: AccountCreate) => apiPost<Account>("/accounts", data),
   categories: (kind?: CategoryKind) => apiGet<Category[]>(`/categories${query({ kind })}`),
+  createCategory: (data: CategoryCreate) => apiPost<Category>("/categories", data),
+  updateCategory: (id: number, data: CategoryUpdate) =>
+    apiPatch<Category>(`/categories/${id}`, data),
+  deleteCategory: (id: number) => apiDelete(`/categories/${id}`),
 
   transactions: (filters: TransactionFilters = {}) =>
     apiGet<TransactionPage>(`/transactions${query({ ...filters })}`),
@@ -74,6 +82,10 @@ export const api = {
       category_id: rule.category_id,
       scope: rule.scope,
     }),
+
+  rules: () => apiGet<Rule[]>("/rules"),
+  addRule: (data: RuleCreate) => apiPost<RuleCreated>("/rules", data),
+  deleteRule: (id: number) => apiDelete(`/rules/${id}`),
 
   imports: () => apiGet<ImportFile[]>("/imports"),
   uploadImport: (file: File, accountId?: number | null) => {
