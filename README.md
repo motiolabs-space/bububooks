@@ -159,8 +159,32 @@ Pilih salah satu cara berikut:
 
    Selama sambungan itu terbuka, buka <http://localhost:8787> di laptop.
 
-2. **Jaringan pribadi atau VPN** (misalnya WireGuard): BubuBook hanya bisa
-   dijangkau oleh perangkat yang tergabung di jaringan itu.
+2. **Jaringan pribadi atau VPN** (misalnya WireGuard). Port bawaan hanya terbuka
+   di `127.0.0.1`, jadi perangkat lain di VPN belum bisa menjangkaunya. Buka
+   port itu juga di alamat VPN milik VPS (alamat pribadi seperti `10.8.0.1`,
+   **bukan** alamat publik dan **bukan** `0.0.0.0`). Tulis alamatnya di `.env`:
+
+   ```bash
+   BUBU_VPN_ADDR=10.8.0.1
+   ```
+
+   lalu jalankan BubuBook dengan berkas tambahan `docker-compose.vpn.yml`:
+
+   ```bash
+   docker compose -f docker-compose.yml -f docker-compose.vpn.yml up -d --build
+   ```
+
+   Sekarang perangkat yang tergabung di VPN bisa membuka
+   `http://10.8.0.1:8787` (ganti dengan alamat VPN-mu). Yang perlu diingat:
+
+   - VPN harus sudah aktif sebelum kontainer dimulai; kalau alamatnya belum
+     ada, Docker gagal membuka port itu.
+   - Pakai dua berkas `-f` yang sama untuk setiap perintah `docker compose`
+     berikutnya (`logs`, `restart`, `down`, memperbarui).
+   - Belum ada login: setiap perangkat di VPN itu bisa membaca dan mengubah
+     semua catatan. Pakai hanya di jaringan yang isinya perangkatmu sendiri.
+   - Alamat VPN itu otomatis dikenali BubuBook. Kalau kamu membukanya lewat
+     nama (misalnya `buku.vpn`), tambahkan nama itu ke `BUBU_ALLOWED_HOSTS`.
 
 3. **Reverse proxy dengan autentikasi** (misalnya Nginx atau Caddy di VPS yang
    sama): proxy meneruskan ke `http://127.0.0.1:8787`, memakai HTTPS, dan
@@ -179,7 +203,12 @@ Pilih salah satu cara berikut:
    header `Host` apa adanya (Caddy melakukannya sendiri; di Nginx tambahkan
    `proxy_set_header Host $host;`).
 
-Tutup juga port 8787 di firewall VPS.
+Tutup juga port 8787 di firewall VPS untuk alamat publiknya.
+
+Tanpa Docker (BubuBook dijalankan langsung di VPS dengan `bububook start`),
+cara 1 dan 3 sama persis. Untuk cara 2, isi `BUBU_HOST` di `.env` dengan alamat
+VPN itu; BubuBook lalu hanya mendengarkan di sana (dan tidak lagi di
+`127.0.0.1`).
 
 ### Menyesuaikan kontainer
 
@@ -204,6 +233,7 @@ opsional; tanpa berkas `.env` pun BubuBook jalan dengan nilai bawaan.
 | `BUBU_PORT` | `8787` | Port aplikasi. Dengan Docker: port yang dibuka di mesin host. |
 | `BUBU_HOST` | `127.0.0.1` | Alamat yang didengarkan. Biarkan `127.0.0.1` karena belum ada login. Di dalam kontainer sudah diatur. |
 | `BUBU_ALLOWED_HOSTS` | kosong | Nama tambahan yang boleh dipakai untuk membuka BubuBook, dipisah koma (misalnya `buku.example.com`). `localhost`, `127.0.0.1`, dan `[::1]` selalu boleh; nama lain dijawab HTTP 400. `*` mengizinkan semua nama: hanya di belakang reverse proxy yang memeriksa nama host sendiri. |
+| `BUBU_VPN_ADDR` | kosong | Hanya untuk Docker dengan `docker-compose.vpn.yml`: alamat VPN milik VPS tempat port ikut dibuka. Lihat [Pasang di VPS](#membuka-bububook-dari-perangkat-lain-dengan-aman). |
 | `BUBU_AI_PROVIDER` | `none` | `none`, `anthropic`, atau `ollama`. |
 | `BUBU_AI_MODEL` | kosong | Nama model. Wajib diisi kalau penyedia AI dipilih; BubuBook tidak menebak nama model. |
 | `ANTHROPIC_API_KEY` | kosong | Kunci API, wajib untuk `anthropic`. |

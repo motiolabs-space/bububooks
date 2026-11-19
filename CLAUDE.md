@@ -20,6 +20,8 @@ model, phases), `docs/DECISIONS.md`, `docs/KICKOFF.md`, `docs/ASSUMPTIONS.md`, a
 - `scripts/verify.sh`: every lint and test command; keep it current.
 - `scripts/docker-check.sh`: builds and starts the container in a throwaway Compose
   project and checks it (needs Docker and network; not part of verify).
+- `docker-compose.vpn.yml`: optional override that also publishes on the private address
+  in `BUBU_VPN_ADDR` (no default, so it can never mean every interface).
 - `Dockerfile`, `docker-compose.yml`, `.dockerignore`: one container, one process, port
   8787 published on `127.0.0.1` only, data in the volume at `/data`, non-root user.
 - `README.md` (Bahasa Indonesia, users) and `CONTRIBUTING.md` (English, contributors).

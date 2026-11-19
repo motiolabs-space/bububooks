@@ -8,6 +8,7 @@ import re
 import tomllib
 from pathlib import Path
 
+from bububook.core.hosts import allowed_hosts
 from bububook.core.settings import REPO_ROOT
 
 DOCKERFILE = REPO_ROOT / "Dockerfile"
@@ -78,6 +79,36 @@ def test_compose_publishes_only_on_this_machine_and_keeps_data_in_a_volume() -> 
     # No key and no model name is written into the file.
     assert "ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}" in text
     assert "BUBU_AI_MODEL: ${BUBU_AI_MODEL:-}" in text
+
+
+def test_the_vpn_override_publishes_only_on_an_address_the_user_names() -> None:
+    """Phase 7 M1: the README's VPN option needs a publish that is not 127.0.0.1."""
+    text = (REPO_ROOT / "docker-compose.vpn.yml").read_text(encoding="utf-8")
+    lines = [line for line in text.splitlines() if not line.lstrip().startswith("#")]
+    code = "\n".join(lines)
+    ports = re.findall(r'^\s*- "([^"]*:8787)"\s*$', code, flags=re.MULTILINE)
+    # No default: compose stops with a message when the address is not set, so the port
+    # can never fall back to every interface.
+    assert len(ports) == 1
+    assert re.fullmatch(r"\$\{BUBU_VPN_ADDR:\?[^}]+\}:\$\{BUBU_PORT:-8787\}:8787", ports[0])
+    assert "0.0.0.0" not in code
+    # The address is made known to the Host check, next to the names from .env.
+    assert "BUBU_ALLOWED_HOSTS: ${BUBU_VPN_ADDR},${BUBU_ALLOWED_HOSTS:-}" in code
+    assert allowed_hosts("10.8.0.1,") >= {"10.8.0.1", "127.0.0.1"}
+    assert allowed_hosts("10.8.0.1,buku.example.com") >= {"10.8.0.1", "buku.example.com"}
+    # The main file passes the setting through.
+    assert "BUBU_ALLOWED_HOSTS: ${BUBU_ALLOWED_HOSTS:-}" in COMPOSE.read_text(encoding="utf-8")
+
+
+def test_the_readme_names_a_working_step_for_every_way_in() -> None:
+    readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    section = readme[readme.index("### Membuka BubuBook dari perangkat lain") :]
+    section = section[: section.index("### Menyesuaikan kontainer")]
+    assert "ssh -L 8787:127.0.0.1:8787" in section
+    assert "docker compose -f docker-compose.yml -f docker-compose.vpn.yml up -d --build" in section
+    assert "BUBU_VPN_ADDR=" in section
+    assert "BUBU_ALLOWED_HOSTS=" in section
+    assert "belum punya login" in section
 
 
 def _requirements(entries: list[str]) -> set[tuple[str, str]]:

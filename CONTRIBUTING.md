@@ -162,7 +162,9 @@ test fails when `uv.lock` no longer matches `pyproject.toml`.
 
 `Dockerfile` builds the frontend, installs the locked backend dependencies, and
 runs `bububook start` as a non-root user. `docker-compose.yml` publishes the app
-on `127.0.0.1:8787` and keeps the data in a named volume.
+on `127.0.0.1:8787` and keeps the data in a named volume. `docker-compose.vpn.yml`
+is an optional second file that also publishes on the private address in
+`BUBU_VPN_ADDR` (README, "Pasang di VPS"); it has no default on purpose.
 
 ```bash
 docker compose config            # validate the compose file (no daemon needed)

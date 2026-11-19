@@ -1,0 +1,19 @@
+# Optional: also publish BubuBook on the address this server has inside a private
+# network or VPN (for example its WireGuard address), so that devices on that network
+# can open it. Used together with the main file:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.vpn.yml up -d --build
+#
+# Set BUBU_VPN_ADDR in `.env` to that private address (for example 10.8.0.1). Never a
+# public address, and never the "every interface" address: BubuBook has no login, so
+# whoever reaches the port can read and change everything. See "Pasang di VPS" in
+# README.md.
+
+services:
+  bububook:
+    ports:
+      # Added to the 127.0.0.1 publish of the main file; it does not replace it.
+      - "${BUBU_VPN_ADDR:?Isi BUBU_VPN_ADDR di .env dengan alamat VPN server ini}:${BUBU_PORT:-8787}:8787"
+    environment:
+      # The app only answers under names it knows: the VPN address is one of them now.
+      BUBU_ALLOWED_HOSTS: ${BUBU_VPN_ADDR},${BUBU_ALLOWED_HOSTS:-}
