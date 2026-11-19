@@ -1,5 +1,6 @@
 """Inbox watcher. Every wait has a short deadline, and every watcher is stopped."""
 
+import datetime as dt
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -13,8 +14,9 @@ from sqlalchemy.orm import Session, sessionmaker
 from bububook.core.db import make_session_factory
 from bububook.core.settings import Settings
 from bububook.main import create_app
-from bububook.models import ImportFile, Transaction
-from bububook.models.enums import ImportStatus
+from bububook.models import DailyCheckin, ImportFile, Transaction
+from bububook.models.enums import CheckinKind, ImportStatus
+from bububook.services import checkins
 from bububook.services.watcher import InboxWatcher
 from tests.import_fixtures import OVERLAP_CSV, SIMPLE_CSV, write_text
 
@@ -115,6 +117,27 @@ def test_a_bad_file_does_not_stop_the_watcher(
 
 def test_process_ignores_a_file_that_is_gone(watcher: InboxWatcher, settings: Settings) -> None:
     watcher.process(settings.inbox_dir / "tidak-ada.csv")
+
+
+def test_a_file_from_the_inbox_feeds_bubu_on_the_day_it_is_imported(
+    watcher: InboxWatcher,
+    settings: Settings,
+    factory: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The watcher has no request behind it: the day comes from `checkins.current_day`."""
+    monkeypatch.setattr(checkins, "current_day", lambda: dt.date(2031, 3, 9))
+
+    def days() -> list[tuple[dt.date, CheckinKind]]:
+        with factory() as session:
+            rows = session.execute(select(DailyCheckin.date, DailyCheckin.kind)).all()
+            return sorted((day, kind) for day, kind in rows)
+
+    write_text(settings.inbox_dir / "a.csv", SIMPLE_CSV)
+    watcher.start()
+    assert _wait_for(lambda: _transactions(factory) == 4 and _inbox_is_empty(settings))
+    # The dates inside the file are from another month; only the import day counts.
+    assert _wait_for(lambda: days() == [(dt.date(2031, 3, 9), CheckinKind.RECORDED)])
 
 
 def test_start_twice_and_stop_twice_are_safe(watcher: InboxWatcher) -> None:

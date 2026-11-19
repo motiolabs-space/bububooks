@@ -158,3 +158,44 @@ def test_categorize_command_reports_counts(tmp_path: Path) -> None:
     )
     everything = runner.invoke(app, ["categorize", "--all"])
     assert "[OK] 4 transaksi diperiksa: 0 lewat aturan, 3 lewat kata kunci" in everything.output
+
+
+def _checkins(tmp_path: Path) -> list[tuple[str, str]]:
+    from sqlalchemy import select
+
+    from bububook.core.db import make_engine, make_session_factory, sqlite_url
+    from bububook.models import DailyCheckin
+
+    engine = make_engine(sqlite_url(tmp_path / "data" / "bububook.db"))
+    try:
+        with make_session_factory(engine)() as session:
+            rows = session.execute(select(DailyCheckin.date, DailyCheckin.kind)).all()
+            return sorted((day.isoformat(), str(kind.value)) for day, kind in rows)
+    finally:
+        engine.dispose()
+
+
+def test_an_import_from_the_command_line_feeds_bubu_on_the_day_it_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No request, so no pinned date: the day comes from `checkins.current_day`."""
+    import datetime as dt
+
+    from bububook.services import checkins
+
+    monkeypatch.setattr(checkins, "current_day", lambda: dt.date(2031, 3, 9))
+    source = write_text(tmp_path / "unduhan" / "mutasi.csv", SIMPLE_CSV)
+    assert runner.invoke(app, ["import", str(source)]).exit_code == 0
+    # One row, for the day of the import, not for the dates inside the file.
+    assert _checkins(tmp_path) == [("2031-03-09", "recorded")]
+
+    # The same file again brings nothing new, so the next day is not a record.
+    monkeypatch.setattr(checkins, "current_day", lambda: dt.date(2031, 3, 10))
+    assert runner.invoke(app, ["import", str(source)]).exit_code == 0
+    assert _checkins(tmp_path) == [("2031-03-09", "recorded")]
+
+    # New rows on a later day are a record of that day.
+    monkeypatch.setattr(checkins, "current_day", lambda: dt.date(2031, 3, 11))
+    other = write_text(tmp_path / "unduhan" / "lain.csv", OVERLAP_CSV)
+    assert runner.invoke(app, ["import", str(other)]).exit_code == 0
+    assert _checkins(tmp_path) == [("2031-03-09", "recorded"), ("2031-03-11", "recorded")]

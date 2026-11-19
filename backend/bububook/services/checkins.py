@@ -38,12 +38,18 @@ def _put_checkin(session: Session, day: date, kind: CheckinKind) -> DailyCheckin
     return row
 
 
+def current_day() -> date:
+    """This machine's date: the one place outside a request where the clock is read."""
+    return date.today()
+
+
 def mark_recorded(session: Session, today: date | None = None) -> None:
     """The user recorded or imported something today. The caller commits.
 
-    `today` is None only for work with no request behind it (inbox watcher, CLI).
+    `today` is None only for work with no request behind it (inbox watcher, CLI); the
+    day then comes from `current_day`, which a test can replace.
     """
-    _put_checkin(session, today or date.today(), CheckinKind.RECORDED)
+    _put_checkin(session, today or current_day(), CheckinKind.RECORDED)
 
 
 def check_in(session: Session, today: date, kind: CheckinKind) -> DailyCheckin:
