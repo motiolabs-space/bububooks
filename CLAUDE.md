@@ -12,7 +12,7 @@ model, phases), `docs/DECISIONS.md`, `docs/KICKOFF.md`, `docs/ASSUMPTIONS.md`, a
 - `backend/tests/`: pytest
 - `backend/alembic/`: migrations (from Phase 1)
 - `frontend/src/`: `pages/`, `components/`, `mascot/`, `api/`, `i18n/id.ts`
-- `content/links.json`: Tips Keuangan channel shortcuts
+- `content/links.json`: Tips Keuangan channel shortcuts (`BUBU_CONTENT_DIR` moves the folder)
 - `data/`, `samples/`: gitignored user data. Never read, print, or commit them.
   `data/` holds `bububook.db`, `inbox/` (watched), `pending/` (uploads being read and
   files waiting for a column mapping), `processed/`, `failed/`.
@@ -85,6 +85,21 @@ bash scripts/verify.sh                 # everything; must pass before a phase is
 - AI tests use mocked HTTP only (`httpx2.MockTransport`, or `FakeExtractor` from
   `tests/import_fixtures.py`). `conftest.py` blocks every connection that leaves this
   machine. The suite must pass with `BUBU_AI_PROVIDER=none`.
+- Money math lives in `services/money.py`: integer rupiah, integer basis points, never a
+  float. `split_amount` floors each share and gives the remainder to the first fund.
+  API money fields are strict integers (`schemas/strategies.py`: `Rupiah`, `BasisPoints`).
+- Strategy versions: `services/strategies.py` (`load_timeline`, `Timeline.at(date)`,
+  `resolve_fund`), saving and reset in `services/strategy_changes.py`. Never edit a
+  version in place; `save_strategy` adds a row and applies it from `effective_from`.
+- The ledger (`services/ledger.py`) keeps `income_allocations` and `transactions.fund_id`
+  right. Any code that creates a transaction or changes its amount, date, type, or
+  category must call `refresh_transaction` (one row) or `sync_ledger` (bulk, fills only
+  what is missing). `sync_ledger` runs at start, after an import, after categorization.
+- Aggregates (`services/funds.py`, `services/dashboard.py`) are SQL sums over date
+  ranges. No per-row Python loop, no `strftime`: `test_dashboard.py` seeds 50.000 rows
+  and fails when the dashboard takes more than a second.
+- Endpoints that depend on the current day take `TodayDep` (`api/deps.py`); tests pin it
+  with `tests/ledger_fixtures.pin_today`. Services take `today` as an argument.
 - Never invent channel URLs or handles, and never write content under Coach Ferra
   Trisiana's name.
 - No LICENSE file until `docs/DECISIONS.md` names one.
