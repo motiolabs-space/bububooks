@@ -141,6 +141,8 @@ export interface ImportFile {
   needs_mapping: boolean;
   confidence: number | null;
   skipped_count: number;
+  /** Rows left out because their date is more than a year ahead. */
+  future_count?: number;
 }
 
 export interface ImportUploadResult extends ImportFile {

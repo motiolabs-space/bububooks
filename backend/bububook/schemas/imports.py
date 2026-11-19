@@ -52,6 +52,13 @@ class ImportRead(BaseModel):
         value = (self.mapping or {}).get("skipped_rows")
         return value if isinstance(value, int) and not isinstance(value, bool) else 0
 
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def future_count(self) -> int:
+        """Rows left out because their date is more than a year after the import day."""
+        value = (self.mapping or {}).get("future_rows")
+        return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
 
 class ImportUploadResult(ImportRead):
     # True when exactly this file was imported before; nothing was added.

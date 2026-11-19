@@ -5,9 +5,11 @@ import { api } from "../api/endpoints";
 import type { RuleSuggestion, Scope, Transaction, TransactionUpdate } from "../api/types";
 import { useLoad } from "../api/useLoad";
 import { useToast } from "../components/Toast";
+import { todayIso } from "../lib/dates";
 import { TransactionTable } from "../components/TransactionTable";
 import {
   AmountInput,
+  FutureDateConfirm,
   Button,
   ButtonLink,
   Callout,
@@ -36,10 +38,21 @@ function EditForm({
   const [amount, setAmount] = useState<number | null>(Math.abs(transaction.amount));
   const [date, setDate] = useState(transaction.date);
   const [saving, setSaving] = useState(false);
+  const [askDate, setAskDate] = useState(false);
 
-  async function submit(event: FormEvent) {
+  function submit(event: FormEvent) {
     event.preventDefault();
+    void save(false);
+  }
+
+  async function save(futureDateMeant: boolean) {
     if (!amount) return;
+    // Asked only when the date was moved to a day after today in this edit.
+    if (date !== transaction.date && date > todayIso() && !futureDateMeant) {
+      setAskDate(true);
+      return;
+    }
+    setAskDate(false);
     setSaving(true);
     await onSave({ description: description.trim(), amount, date });
     setSaving(false);
@@ -69,11 +82,22 @@ function EditForm({
               max="2999-12-31"
               className="input"
               value={date}
-              onChange={(event) => setDate(event.target.value || transaction.date)}
+              onChange={(event) => {
+                setDate(event.target.value || transaction.date);
+                setAskDate(false);
+              }}
             />
           </Field>
+          {askDate ? (
+            <FutureDateConfirm
+              date={date}
+              busy={saving}
+              onYes={() => void save(true)}
+              onNo={() => setAskDate(false)}
+            />
+          ) : null}
           <div className="flex gap-2">
-            <Button type="submit" disabled={!amount || saving}>
+            <Button type="submit" disabled={!amount || saving || askDate}>
               {saving ? id.common.saving : id.common.save}
             </Button>
             <Button variant="ghost" onClick={onCancel}>

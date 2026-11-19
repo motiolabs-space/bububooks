@@ -81,6 +81,11 @@ export const id = {
     amountUnreadable:
       "Nominal ini belum terbaca. Titik hanya untuk pemisah ribuan, misalnya 1.250.000. Bisa juga 25rb atau 1,5jt.",
     amountPlaceholder: "0",
+    futureDateTitle: (date: string) => `Tanggalnya ${date}, masih di depan.`,
+    futureDateHint:
+      "Kalau memang sengaja dicatat lebih awal, lanjutkan saja. Kalau salah ketik, betulkan dulu tanggalnya, ya.",
+    futureDateYes: (date: string) => `Ya, simpan untuk ${date}`,
+    futureDateNo: "Ubah tanggal",
     mascotAlt: (name: string, mood: string) => `${name} sedang ${mood}`,
     mascotFallback: "🐱",
     of: "dari",
@@ -379,6 +384,8 @@ export const id = {
       `Nyam! ${rows} transaksi baru masuk buku, ${duplicates} duplikat dilewati.`,
     resultSkipped: (count: number) =>
       `${count} baris dilewati karena tanggal atau nominalnya tidak terbaca.`,
+    resultFuture: (count: number) =>
+      `${count} baris dilewati karena tanggalnya lebih dari setahun ke depan. Coba cek tahun di berkasnya.`,
     resultDuplicateFile: "Berkas ini sudah pernah diimpor, jadi tidak ada yang ditambahkan.",
     resultPending:
       "Bubu belum yakin kolom mana yang berisi tanggal dan nominal. Bantu cocokkan sebentar, ya.",

@@ -327,6 +327,9 @@ function ResultNote({ result }: { result: ImportUploadResult }) {
       {result.skipped_count > 0 ? (
         <p className="small m-0">{id.impor.resultSkipped(result.skipped_count)}</p>
       ) : null}
+      {(result.future_count ?? 0) > 0 ? (
+        <p className="small m-0">{id.impor.resultFuture(result.future_count ?? 0)}</p>
+      ) : null}
       {result.needs_review ? <p className="small m-0">{id.impor.needsReview}</p> : null}
       <div className="mt-2">
         <ButtonLink to="/transaksi" variant="outline" size="sm">

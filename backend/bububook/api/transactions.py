@@ -63,14 +63,14 @@ def get_transaction(transaction_id: TransactionId, session: SessionDep) -> Trans
 
 @router.patch("/{transaction_id}", response_model=TransactionUpdated)
 def update_transaction(
-    transaction_id: TransactionId, data: TransactionUpdate, session: SessionDep
+    transaction_id: TransactionId, data: TransactionUpdate, session: SessionDep, today: TodayDep
 ) -> TransactionUpdated:
     """Change category, scope, or the emergency flag.
 
     A new category marks the row as categorized by the user and comes back with
     `rule_suggestion`: post it to `/api/rules` when the user accepts the offer.
     """
-    transaction, suggestion = service.update_transaction(session, transaction_id, data)
+    transaction, suggestion = service.update_transaction(session, transaction_id, data, today=today)
     result = TransactionUpdated.model_validate(transaction)
     result.rule_suggestion = suggestion
     return result

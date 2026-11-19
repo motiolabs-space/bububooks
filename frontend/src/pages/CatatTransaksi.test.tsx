@@ -1,11 +1,11 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { ToastProvider } from "../components/Toast";
 import { id } from "../i18n/id";
-import { todayIso } from "../lib/dates";
+import { formatDate, todayIso } from "../lib/dates";
 import {
   CATEGORIES,
   makeFundMonth,
@@ -96,6 +96,47 @@ describe("Catat Transaksi", () => {
     await screen.findByTestId("saved-panel");
     const post = api.calls.find((call) => call.method === "POST");
     expect(post?.body).toMatchObject({ amount: 1250000, is_emergency: true });
+  });
+
+  it("asks before saving a record dated after today", async () => {
+    const user = userEvent.setup();
+    const api = setup();
+    const future = `${Number(todayIso().slice(0, 4)) + 5}-01-15`;
+    await user.type(screen.getByLabelText(id.catat.amount), "25000");
+    fireEvent.change(screen.getByLabelText(id.catat.date), { target: { value: future } });
+    await user.click(screen.getByRole("button", { name: id.catat.submit }));
+
+    const question = await screen.findByRole("alertdialog");
+    expect(question).toHaveTextContent(id.common.futureDateTitle(formatDate(future)));
+    expect(api.calls.some((call) => call.method === "POST")).toBe(false);
+
+    // "Ubah tanggal": nothing is saved and the question goes away.
+    await user.click(screen.getByRole("button", { name: id.common.futureDateNo }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(api.calls.some((call) => call.method === "POST")).toBe(false);
+
+    await user.click(screen.getByRole("button", { name: id.catat.submit }));
+    await user.click(
+      screen.getByRole("button", { name: id.common.futureDateYes(formatDate(future)) }),
+    );
+    await screen.findByTestId("saved-panel");
+    expect(api.calls.find((call) => call.method === "POST")?.body).toMatchObject({
+      date: future,
+      amount: 25000,
+    });
+  });
+
+  it("does not ask for today or an earlier date", async () => {
+    const user = userEvent.setup();
+    const api = setup();
+    await user.type(screen.getByLabelText(id.catat.amount), "25000");
+    fireEvent.change(screen.getByLabelText(id.catat.date), { target: { value: "2020-01-15" } });
+    await user.click(screen.getByRole("button", { name: id.catat.submit }));
+    await screen.findByTestId("saved-panel");
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(api.calls.find((call) => call.method === "POST")?.body).toMatchObject({
+      date: "2020-01-15",
+    });
   });
 
   it("keeps the save button off until there is an amount", async () => {

@@ -168,6 +168,25 @@ def adjust_plan(session: Session, plan_id: int | None, delta: int) -> None:
         plan.status = LifePlanStatus.ACTIVE
 
 
+def latest_allowed_date(today: date) -> date:
+    """The last date a transaction may have: one year after today."""
+    try:
+        return today.replace(year=today.year + 1)
+    except ValueError:  # 29 February
+        return today.replace(year=today.year + 1, day=28)
+
+
+def check_not_far_ahead(when: date, today: date) -> None:
+    """A date years ahead is a typo (2031 for 2026), and it would hide the record from
+    every month the user looks at. Dates up to a year ahead stay possible."""
+    latest = latest_allowed_date(today)
+    if when > latest:
+        raise InvalidInputError(
+            "Tanggal transaksi terlalu jauh di depan. Paling jauh setahun dari hari ini "
+            f"({latest:%d-%m-%Y}). Coba periksa lagi tahunnya, ya."
+        )
+
+
 def create_transaction(
     session: Session, data: TransactionCreate, *, today: date | None = None
 ) -> Transaction:
@@ -175,6 +194,7 @@ def create_transaction(
 
     `today` is the day of the recording: it feeds Bubu, whatever date the transaction has.
     """
+    check_not_far_ahead(data.date, today or checkins.current_day())
     if data.account_id is not None and session.get(Account, data.account_id) is None:
         raise InvalidInputError("Akun tidak ditemukan.")
     if data.category_id is not None:
@@ -253,12 +273,15 @@ def delete_transaction(session: Session, transaction_id: int) -> None:
 
 
 def _apply_money_fields(
-    session: Session, transaction: Transaction, changes: dict[str, Any]
+    session: Session, transaction: Transaction, changes: dict[str, Any], today: date
 ) -> str | None:
     """Apply date, type, amount, note, and fund edits. Returns the fund key of a deposit."""
     for name in ("date", "type", "amount", "description"):
         if name in changes and changes[name] is None:
             raise InvalidInputError("Tanggal, jenis, jumlah, dan catatan tidak boleh dikosongkan.")
+    # Only a date that really changes is checked: an old row can still be edited.
+    if "date" in changes and changes["date"] != transaction.date:
+        check_not_far_ahead(changes["date"], today)
     old_type, old_amount = transaction.type, transaction.amount
     old_plan = transaction.life_plan_id if old_type == TransactionType.SETORAN else None
     if "description" in changes:
@@ -298,7 +321,7 @@ def _apply_money_fields(
 
 
 def update_transaction(
-    session: Session, transaction_id: int, data: TransactionUpdate
+    session: Session, transaction_id: int, data: TransactionUpdate, *, today: date | None = None
 ) -> tuple[Transaction, RuleSuggestion | None]:
     """Apply an edit. A new category comes back with a rule to offer the user.
 
@@ -312,7 +335,11 @@ def update_transaction(
     suggestion: RuleSuggestion | None = None
     old_type, old_category = transaction.type, transaction.category_id
     money_fields = {"date", "type", "amount", "description", "fund_key"} & changes.keys()
-    setoran_fund_key = _apply_money_fields(session, transaction, changes) if money_fields else None
+    setoran_fund_key = (
+        _apply_money_fields(session, transaction, changes, today or checkins.current_day())
+        if money_fields
+        else None
+    )
 
     if "scope" in changes:
         if changes["scope"] is None:

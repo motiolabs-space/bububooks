@@ -63,6 +63,7 @@ from bububook.services.categorize import categorize_transactions
 from bububook.services.errors import ConflictError, InvalidInputError, NotFoundError
 from bububook.services.ledger import sync_ledger
 from bububook.services.strategy_changes import apply_due
+from bububook.services.transactions import latest_allowed_date
 
 logger = logging.getLogger(__name__)
 
@@ -93,6 +94,10 @@ MSG_PDF_NO_LINES = (
 MSG_PDF_TOO_LONG = (
     "PDF ini terlalu panjang untuk dibaca dengan AI. "
     "Unduh mutasi dalam bentuk CSV atau XLSX, lalu impor lagi."
+)
+MSG_ALL_FAR_FUTURE = (
+    "Semua transaksi di berkas ini bertanggal lebih dari setahun ke depan. "
+    "Coba periksa lagi tanggal di berkasnya."
 )
 MSG_UNEXPECTED = "Terjadi kesalahan tak terduga saat membaca berkas ({kind})."
 
@@ -352,6 +357,28 @@ def _feed_bubu(session: Session, record: ImportFile, today: date | None) -> None
         logger.error("import %s: check-in stopped with %s", record.id, type(exc).__name__)
 
 
+def _drop_far_future(
+    record: ImportFile, rows: Sequence[RawTransaction], today: date | None
+) -> Sequence[RawTransaction]:
+    """Leave out rows dated more than a year ahead, and count them on the import.
+
+    Such a date is a misread year; the row would sit in a month nobody opens. The same
+    limit holds for a transaction typed in by hand (`transactions.check_not_far_ahead`).
+    """
+    latest = latest_allowed_date(today or checkins.current_day())
+    kept = [row for row in rows if row.date <= latest]
+    dropped = len(rows) - len(kept)
+    if dropped:
+        record.mapping = {**(record.mapping or {}), "future_rows": dropped}
+    return kept
+
+
+def future_rows_of(record: ImportFile) -> int:
+    """How many rows were left out because their date is more than a year ahead."""
+    value = (record.mapping or {}).get("future_rows")
+    return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
+
 def _finish(
     session: Session,
     settings: Settings,
@@ -361,9 +388,13 @@ def _finish(
     *,
     account_id: int | None,
     ai: AIProvider | None,
+    today: date | None,
 ) -> None:
     if not rows:
         raise ParseError(MSG_NO_TRANSACTIONS)
+    rows = _drop_far_future(record, rows, today)
+    if not rows:
+        raise ParseError(MSG_ALL_FAR_FUTURE)
     added, duplicates = insert_new_transactions(
         session, rows, account_id=account_id, import_file_id=record.id
     )
@@ -421,6 +452,7 @@ def _process_table(
     path: Path,
     account_id: int | None,
     ai: AIProvider | None,
+    today: date | None,
 ) -> None:
     record.source_type = source_type_for(path)
     grid = read_grid(path)
@@ -443,7 +475,16 @@ def _process_table(
             _remember(session, detection.signature, mapping, account_id)
         parsed = parse_grid(grid, mapping)
         record.mapping = _mapping_blob(mapping, 1.0, detection.signature, parsed.skipped_rows)
-        _finish(session, settings, record, path, parsed.transactions, account_id=account_id, ai=ai)
+        _finish(
+            session,
+            settings,
+            record,
+            path,
+            parsed.transactions,
+            account_id=account_id,
+            ai=ai,
+            today=today,
+        )
         return
     if detection.mapping is None and not data_rows(grid, None):
         raise ParseError(MSG_EMPTY)
@@ -454,7 +495,16 @@ def _process_table(
         )
         if account_id is not None:
             _remember(session, detection.signature, detection.mapping, account_id)
-        _finish(session, settings, record, path, parsed.transactions, account_id=account_id, ai=ai)
+        _finish(
+            session,
+            settings,
+            record,
+            path,
+            parsed.transactions,
+            account_id=account_id,
+            ai=ai,
+            today=today,
+        )
         return
     # Not sure enough: keep the file and let the user confirm the columns.
     record.mapping = _mapping_blob(detection.mapping, detection.confidence, detection.signature)
@@ -472,6 +522,7 @@ def _process_pdf(
     path: Path,
     account_id: int | None,
     ai: AIProvider | None,
+    today: date | None,
 ) -> None:
     record.source_type = SOURCE_PDF
     text = extract_pdf_text(path)
@@ -497,7 +548,7 @@ def _process_pdf(
         # The answer may only hold what the lines of this batch hold.
         rows.extend(check_against_lines(parse_extracted_json(answer), batch))
     record.needs_review = True
-    _finish(session, settings, record, path, rows, account_id=account_id, ai=ai)
+    _finish(session, settings, record, path, rows, account_id=account_id, ai=ai, today=today)
 
 
 def import_path(
@@ -580,11 +631,12 @@ def import_path(
                     plugin.parse(path),
                     account_id=account_id,
                     ai=ai,
+                    today=today,
                 )
             elif kind in ("csv", "xlsx"):
-                _process_table(session, settings, record, path, account_id, ai)
+                _process_table(session, settings, record, path, account_id, ai, today)
             elif kind == "pdf":
-                _process_pdf(session, settings, record, path, account_id, ai)
+                _process_pdf(session, settings, record, path, account_id, ai, today)
             else:
                 raise ParseError(MSG_UNSUPPORTED)
         except Exception as exc:
@@ -712,14 +764,18 @@ def confirm_mapping(
                 "Dengan pilihan kolom ini tidak ada transaksi yang terbaca. "
                 "Periksa lagi kolom tanggal dan jumlah."
             )
+        latest = latest_allowed_date(today or checkins.current_day())
+        if all(row.date > latest for row in rows):
+            raise InvalidInputError(MSG_ALL_FAR_FUTURE)
         if account_id is None:
             account_id = record.account_id
         signature = header_signature(grid, mapping.header_row)
         record.mapping = _mapping_blob(mapping, 1.0, signature, parsed.skipped_rows)
+        kept = _drop_far_future(record, rows, today)
         if remember:
             _remember(session, signature, mapping, account_id)
         added, duplicates = insert_new_transactions(
-            session, rows, account_id=account_id, import_file_id=record.id
+            session, kept, account_id=account_id, import_file_id=record.id
         )
         record.account_id = account_id
         record.row_count = added
@@ -746,7 +802,12 @@ def describe_outcome(outcome: ImportOutcome) -> str:
             f"{record.duplicate_count} duplikat dilewati."
         )
         skipped = skipped_rows_of(record)
-        return f"{line} {skipped} baris tidak terbaca." if skipped else line
+        if skipped:
+            line = f"{line} {skipped} baris tidak terbaca."
+        future = future_rows_of(record)
+        if future:
+            line = f"{line} {future} baris bertanggal lebih dari setahun ke depan dilewati."
+        return line
     if record.status == ImportStatus.PENDING:
         return f"{record.filename}: kolomnya perlu dikonfirmasi di halaman Impor."
     return f"{record.filename}: gagal. {record.error or ''}".rstrip()

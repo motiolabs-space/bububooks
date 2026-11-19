@@ -14,7 +14,7 @@ import { Link, type LinkProps } from "react-router";
 
 import type { Loaded } from "../api/useLoad";
 import { id } from "../i18n/id";
-import { formatMonth, shiftMonth } from "../lib/dates";
+import { formatDate, formatMonth, shiftMonth } from "../lib/dates";
 import { formatAmountInput, parseRupiah } from "../lib/money";
 import { MascotImage } from "../mascot/MascotContext";
 
@@ -363,6 +363,39 @@ export function AmountInput({
         </span>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * The question before a record dated after today is saved. Such a date is allowed (a
+ * salary typed in a day early), but a wrong year should not slip through unseen.
+ */
+export function FutureDateConfirm({
+  date,
+  busy,
+  onYes,
+  onNo,
+}: {
+  /** `YYYY-MM-DD`. */
+  date: string;
+  busy?: boolean;
+  onYes: () => void;
+  onNo: () => void;
+}) {
+  const shown = formatDate(date);
+  return (
+    <Callout tone="gold" className="small mb-[14px]" role="alertdialog">
+      <strong>{id.common.futureDateTitle(shown)}</strong>
+      <p className="m-0 mt-1">{id.common.futureDateHint}</p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <Button variant="gold" size="sm" disabled={busy} onClick={onYes}>
+          {id.common.futureDateYes(shown)}
+        </Button>
+        <Button variant="outline" size="sm" onClick={onNo}>
+          {id.common.futureDateNo}
+        </Button>
+      </div>
+    </Callout>
   );
 }
 

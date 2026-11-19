@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
@@ -107,6 +107,39 @@ describe("Riwayat Transaksi", () => {
       description: "Kopi susu",
       amount: 50_000,
       date: row.date,
+    });
+  });
+
+  it("asks before an edit moves a transaction to a date after today", async () => {
+    const user = userEvent.setup();
+    const { api, row } = setup({
+      "GET /api/transactions": {
+        items: [makeTransaction({ id: 7, description: "Kopi susu" })],
+        total: 1,
+        limit: 50,
+        offset: 0,
+      },
+      "PATCH /api/transactions/7": {
+        ...makeTransaction({ id: 7, description: "Kopi susu" }),
+        rule_suggestion: null,
+      },
+    });
+    await user.click(
+      await screen.findByRole("button", { name: id.riwayat.editOf(row.description) }),
+    );
+    const edit = screen.getByTestId("edit-transaction");
+    fireEvent.change(within(edit).getByLabelText(id.riwayat.editDate), {
+      target: { value: "2099-01-15" },
+    });
+    await user.click(within(edit).getByRole("button", { name: id.common.save }));
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent(
+      id.common.futureDateTitle("15 Jan 2099"),
+    );
+    expect(api.calls.some((call) => call.method === "PATCH")).toBe(false);
+    await user.click(screen.getByRole("button", { name: id.common.futureDateYes("15 Jan 2099") }));
+    await screen.findByText(id.riwayat.updated);
+    expect(api.calls.find((call) => call.method === "PATCH")?.body).toMatchObject({
+      date: "2099-01-15",
     });
   });
 

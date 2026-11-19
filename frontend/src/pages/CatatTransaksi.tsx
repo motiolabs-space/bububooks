@@ -19,6 +19,7 @@ import { SplitEditor } from "../components/SplitEditor";
 import { useToast } from "../components/Toast";
 import {
   AmountInput,
+  FutureDateConfirm,
   Button,
   ButtonLink,
   Callout,
@@ -74,6 +75,9 @@ export default function CatatTransaksi() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<Saved | null>(null);
+  // True while the form asks whether a date after today is meant.
+  const [askDate, setAskDate] = useState(false);
+  const dateRef = useRef<HTMLInputElement>(null);
 
   const categories = useLoad(() => api.categories());
   const strategy = useLoad(() => api.activeStrategy());
@@ -118,12 +122,21 @@ export default function CatatTransaksi() {
     if (on) setShares(Object.fromEntries(preview.map((share) => [share.key, share.amount])));
   }
 
-  async function submit(event: FormEvent) {
+  function submit(event: FormEvent) {
     event.preventDefault();
+    void save(false);
+  }
+
+  async function save(futureDateMeant: boolean) {
     if (amount === null || amount <= 0) {
       setError(id.common.amountInvalid);
       return;
     }
+    if (date > todayIso() && !futureDateMeant) {
+      setAskDate(true);
+      return;
+    }
+    setAskDate(false);
     const body: TransactionCreate = { date, type, amount, description: note.trim(), scope };
     if (kind && categoryId) body.category_id = Number(categoryId);
     if (accountId) body.account_id = Number(accountId);
@@ -283,9 +296,13 @@ export default function CatatTransaksi() {
                   type="date"
                   min="1970-01-01"
                   className="input"
+                  ref={dateRef}
                   value={date}
                   max="2999-12-31"
-                  onChange={(event) => setDate(event.target.value || todayIso())}
+                  onChange={(event) => {
+                    setDate(event.target.value || todayIso());
+                    setAskDate(false);
+                  }}
                 />
               </Field>
               <Field label={id.catat.account} htmlFor="catat-account">
@@ -368,7 +385,19 @@ export default function CatatTransaksi() {
               </Callout>
             ) : null}
 
-            <Button type="submit" full disabled={!canSubmit}>
+            {askDate ? (
+              <FutureDateConfirm
+                date={date}
+                busy={saving}
+                onYes={() => void save(true)}
+                onNo={() => {
+                  setAskDate(false);
+                  dateRef.current?.focus();
+                }}
+              />
+            ) : null}
+
+            <Button type="submit" full disabled={!canSubmit || askDate}>
               {saving ? id.common.saving : id.catat.submit}
             </Button>
           </form>
