@@ -344,3 +344,48 @@ def test_the_app_starts_with_a_configured_provider_without_calling_it(settings: 
     with TestClient(create_app(configured)) as client:
         assert client.app.state.ai.name == "ollama"  # type: ignore[attr-defined]
         assert client.get("/api/health").status_code == 200
+
+
+# --- review fixes -------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "pattern",
+    [r"(\w+\s?)+$", r"(a+)+", r"a{99999999999}", r".*.*.*x", "x" * 101],
+)
+def test_a_regex_rule_that_could_hang_the_app_is_rejected(filled: TestClient, pattern: str) -> None:
+    hobby = _category(filled, "Hiburan")
+    response = filled.post(
+        "/api/rules", json={"pattern": pattern, "is_regex": True, "category_id": hobby}
+    )
+    assert response.status_code == 422, response.text
+    assert response.json()["detail"].startswith("Pola regex")
+    assert filled.get("/api/rules").json() == []
+    # Nothing is stuck: imports and edits still answer.
+    row = _by_description(filled)["Kopi Contoh"]
+    assert filled.patch(f"/api/transactions/{row['id']}", json={"category_id": hobby}).is_success
+    # As plain text the same pattern is harmless.
+    plain = filled.post("/api/rules", json={"pattern": pattern, "category_id": hobby})
+    assert plain.status_code == 201, plain.text
+
+
+def test_a_scope_edit_holds_against_a_later_rule(filled: TestClient) -> None:
+    hobby = _category(filled, "Hiburan")
+    rows = _by_description(filled)
+    mine, theirs = rows["Bengkel Contoh"], rows["Toko Serba Ada 0091"]
+    edited = filled.patch(f"/api/transactions/{mine['id']}", json={"scope": "keluarga"}).json()
+    assert (edited["scope"], edited["categorized_by"]) == ("keluarga", mine["categorized_by"])
+
+    for pattern in ("bengkel", "toko serba"):
+        created = filled.post(
+            "/api/rules", json={"pattern": pattern, "category_id": hobby, "scope": "bisnis"}
+        )
+        assert created.status_code == 201, created.text
+    filled.post("/api/categorize", json={"mode": "all", "use_ai": False})
+
+    rows = _by_description(filled)
+    assert (rows["Bengkel Contoh"]["category_id"], rows["Bengkel Contoh"]["scope"]) == (
+        hobby,
+        "keluarga",
+    )
+    assert (theirs["scope"], rows["Toko Serba Ada 0091"]["scope"]) == ("pribadi", "bisnis")

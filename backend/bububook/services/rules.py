@@ -4,7 +4,6 @@ Rules are tried by priority (highest first), then oldest first. They run before 
 built-in keywords and before AI.
 """
 
-import re
 from collections.abc import Sequence
 
 from sqlalchemy import select
@@ -14,6 +13,7 @@ from bububook.models import Category, Rule
 from bububook.schemas.rules import RuleCreate
 from bububook.services.categorize import (
     Mode,
+    RulePatternError,
     categorize_transactions,
     compile_rule_pattern,
     fold,
@@ -48,8 +48,8 @@ def create_rule(session: Session, data: RuleCreate) -> tuple[Rule, int]:
     if data.is_regex:
         try:
             compile_rule_pattern(data.pattern, is_regex=True)
-        except re.error as exc:
-            raise InvalidInputError("Pola regex ini tidak valid.") from exc
+        except RulePatternError as exc:
+            raise InvalidInputError(exc.message) from exc
     if find_rule(session, data.pattern, is_regex=data.is_regex) is not None:
         raise ConflictError("Aturan dengan pola ini sudah ada.")
     rule = Rule(

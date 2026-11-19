@@ -147,3 +147,35 @@ def test_0002_keeps_existing_import_rows_and_can_be_undone(tmp_path: Path) -> No
         } == old_columns
     finally:
         engine.dispose()
+
+
+def test_0003_adds_the_scope_lock_unset_and_can_be_undone(tmp_path: Path) -> None:
+    """Rows from before the column existed have no hand-set scope."""
+    engine = make_engine(sqlite_url(tmp_path / "old.db"))
+    try:
+        upgrade_database(engine, "0002")
+        old_columns = {column["name"] for column in inspect(engine).get_columns("transactions")}
+        assert "scope_set_by_user" not in old_columns
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO transactions "
+                    "(date, type, amount, description, scope, is_emergency, dedup_hash, "
+                    "created_at, updated_at) "
+                    "VALUES ('2026-01-01', 'pengeluaran', -25000, 'Kopi Contoh', 'keluarga', 0, "
+                    "'abc', '2026-01-01 00:00:00', '2026-01-01 00:00:00')"
+                )
+            )
+        upgrade_database(engine)
+        with engine.connect() as connection:
+            row = connection.execute(
+                text("SELECT scope, scope_set_by_user, amount FROM transactions")
+            ).one()
+        assert (row[0], bool(row[1]), row[2]) == ("keluarga", False, -25000)
+
+        downgrade_database(engine, "0002")
+        assert {
+            column["name"] for column in inspect(engine).get_columns("transactions")
+        } == old_columns
+    finally:
+        engine.dispose()

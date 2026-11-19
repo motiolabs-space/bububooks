@@ -163,6 +163,8 @@ class Transaction(Base):
     merchant: Mapped[str | None] = mapped_column(String(160))
     category_id: Mapped[int | None] = mapped_column(ForeignKey("categories.id"), index=True)
     scope: Mapped[Scope] = mapped_column(enum_column(Scope), default=Scope.PRIBADI)
+    # True once the user picked the scope by hand: rules and AI then leave it alone.
+    scope_set_by_user: Mapped[bool] = mapped_column(Boolean, default=False)
     is_emergency: Mapped[bool] = mapped_column(Boolean, default=False)
     categorized_by: Mapped[CategorizedBy | None] = mapped_column(enum_column(CategorizedBy))
     confidence: Mapped[float | None] = mapped_column(Float)

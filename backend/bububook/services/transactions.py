@@ -128,6 +128,8 @@ def update_transaction(
         if changes["scope"] is None:
             raise InvalidInputError("Pilih pribadi, keluarga, atau bisnis.")
         transaction.scope = changes["scope"]
+        # From here on rules and AI leave the scope of this row alone.
+        transaction.scope_set_by_user = True
     if "is_emergency" in changes:
         if changes["is_emergency"] is None:
             raise InvalidInputError("Tanda darurat harus ya atau tidak.")

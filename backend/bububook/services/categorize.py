@@ -18,9 +18,11 @@ description of each row (see `ai/base.py`), nothing else.
 
 import logging
 import re
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
+from re import _constants as sre_constants  # type: ignore[attr-defined]
+from re import _parser as sre_parser  # type: ignore[attr-defined]
 from typing import Any
 
 from sqlalchemy import ColumnElement, or_, select, update
@@ -43,6 +45,26 @@ CHUNK = 1000
 BACKFILL_FLAG = "categorize.backfill"
 MSG_AI_UNEXPECTED = "AI gagal dipakai karena kesalahan tak terduga ({kind})."
 
+# A regex rule is checked before it is used (see `compile_rule_pattern`).
+MAX_REGEX_CHARS = 100
+# A regex rule reads at most this much of a description.
+MAX_MATCH_CHARS = 200
+# How many ways the repeats of one pattern may be combined: room for two open repeats
+# (`.*`, `\w+`) and a few short ones. Beyond it a match can take seconds per row.
+MAX_REGEX_COST = 5 * MAX_MATCH_CHARS * MAX_MATCH_CHARS
+MSG_REGEX_INVALID = "Pola regex ini tidak valid."
+MSG_REGEX_TOO_LONG = f"Pola regex paling panjang {MAX_REGEX_CHARS} karakter."
+MSG_REGEX_SLOW = (
+    "Pola regex ini bisa membuat pencocokan sangat lambat. Jangan menaruh pengulangan "
+    "atau pilihan (|) di dalam pengulangan, misalnya (a+)+, dan pakai paling banyak dua "
+    "pengulangan bebas seperti .* atau \\w+."
+)
+_REPEATS = (
+    sre_constants.MAX_REPEAT,
+    sre_constants.MIN_REPEAT,
+    sre_constants.POSSESSIVE_REPEAT,
+)
+
 # Only these come out of a statement; `setoran` and `transfer` rows are the user's own.
 _AUTO_TYPES = (TransactionType.PEMASUKAN, TransactionType.PENGELUARAN)
 
@@ -61,6 +83,8 @@ class CategorizeSummary:
     by_keyword: int = 0
     by_ai: int = 0
     fallback: int = 0
+    # Rows that kept the category an earlier AI run gave them (mode `all` only).
+    kept_ai: int = 0
     # Set when the AI step stopped early; the rows it did not reach are in `fallback`.
     ai_error: str | None = None
 
@@ -80,7 +104,7 @@ class _UserRule:
 
     def matches(self, folded: str) -> bool:
         if self.regex is not None:
-            return self.regex.search(folded) is not None
+            return self.regex.search(folded[:MAX_MATCH_CHARS]) is not None
         return self.needle is not None and self.needle in folded
 
 
@@ -119,9 +143,67 @@ class _Catalog:
         return self.keyword_targets[best][0] if best is not None else None
 
 
+class RulePatternError(ValueError):
+    """A regex rule that cannot be used. `message` is shown to the user (Bahasa Indonesia)."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self.message = message
+
+
+def _subpatterns(value: Any) -> Iterator[Any]:
+    if isinstance(value, sre_parser.SubPattern):
+        yield value
+    elif isinstance(value, tuple | list):
+        for item in value:
+            yield from _subpatterns(item)
+
+
+def _regex_cost(node: Any, *, repeated: bool) -> int:
+    """Roughly how many ways the repeats in `node` can share out a description.
+
+    Raises RulePatternError for a repeat or an alternation inside a repeat: that is the
+    shape that makes matching take exponential time (`(a+)+`, `(a|aa)*`, `(\\w+\\s?)+`).
+    """
+    cost = 1
+    for op, value in node.data:
+        if op in _REPEATS:
+            low, high, body = value
+            choices = min(int(high), MAX_MATCH_CHARS) - min(int(low), MAX_MATCH_CHARS) + 1
+            if repeated and choices > 1:
+                raise RulePatternError(MSG_REGEX_SLOW)
+            cost *= choices * _regex_cost(body, repeated=repeated or high > 1)
+        elif op is sre_constants.BRANCH:
+            if repeated:
+                raise RulePatternError(MSG_REGEX_SLOW)
+            cost *= sum(_regex_cost(item, repeated=False) for item in value[1])
+        else:
+            for item in _subpatterns(value):
+                cost *= _regex_cost(item, repeated=repeated)
+        if cost > MAX_REGEX_COST:
+            raise RulePatternError(MSG_REGEX_SLOW)
+    return cost
+
+
 def compile_rule_pattern(pattern: str, *, is_regex: bool) -> re.Pattern[str] | None:
-    """The compiled regular expression of a regex rule. Raises `re.error` when it is broken."""
-    return re.compile(pattern, re.IGNORECASE) if is_regex else None
+    """The compiled regular expression of a regex rule, or None for a plain-text rule.
+
+    Raises RulePatternError when the pattern is broken, too long, or of a shape that can
+    take very long to match (catastrophic backtracking). Python's `re` has no timeout and
+    a running match cannot be stopped, so such a pattern is refused before it ever runs,
+    both when a rule is created and when stored rules are loaded.
+    """
+    if not is_regex:
+        return None
+    if len(pattern) > MAX_REGEX_CHARS:
+        raise RulePatternError(MSG_REGEX_TOO_LONG)
+    try:
+        tree = sre_parser.parse(pattern, re.IGNORECASE)
+        compiled = re.compile(pattern, re.IGNORECASE)
+        _regex_cost(tree, repeated=False)
+    except (re.error, OverflowError, RecursionError, MemoryError) as exc:
+        raise RulePatternError(MSG_REGEX_INVALID) from exc
+    return compiled
 
 
 def _keyword_pattern(words: Sequence[str]) -> re.Pattern[str] | None:
@@ -149,8 +231,8 @@ def load_catalog(session: Session) -> _Catalog:
             continue
         try:
             regex = compile_rule_pattern(rule.pattern, is_regex=rule.is_regex)
-        except re.error:
-            continue  # a rule that can no longer be read never matches
+        except RulePatternError:
+            continue  # a rule that is broken or unsafe to run never matches
         needle = None if rule.is_regex else fold(rule.pattern)
         if regex is None and not needle:
             continue
@@ -270,7 +352,8 @@ def _write(session: Session, rows: Sequence[Any], decisions: dict[int, _Decision
         decision = decisions.get(row.id)
         if decision is None:
             continue
-        scope = decision.scope or row.scope
+        # A scope the user set by hand holds, like a category the user picked.
+        scope = row.scope if row.scope_set_by_user else decision.scope or row.scope
         if (
             row.category_id == decision.category_id
             and row.categorized_by == decision.categorized_by
@@ -318,6 +401,7 @@ def categorize_transactions(
         Transaction.amount,
         Transaction.description,
         Transaction.scope,
+        Transaction.scope_set_by_user,
         Transaction.category_id,
         Transaction.categorized_by,
         Transaction.confidence,
@@ -358,11 +442,17 @@ def categorize_transactions(
         if use_ai and ai is not None and summary.ai_error is None and unmatched:
             _ask_ai(ai, catalog, unmatched, decisions, summary)
         for row in unmatched:
-            if row.id not in decisions:
-                decisions[row.id] = _Decision(
-                    catalog.fallback[row.amount < 0], None, None, CONFIDENCE_FALLBACK
-                )
-                summary.fallback += 1
+            if row.id in decisions:
+                continue
+            if row.categorized_by == CategorizedBy.AI and row.category_id in catalog.kinds:
+                # An earlier AI answer is kept when this run has nothing better: a run
+                # without AI, or one whose AI call failed, must not throw it away.
+                summary.kept_ai += 1
+                continue
+            decisions[row.id] = _Decision(
+                catalog.fallback[row.amount < 0], None, None, CONFIDENCE_FALLBACK
+            )
+            summary.fallback += 1
         _write(session, rows, decisions)
     # Rows were changed behind the back of the ORM: make loaded transactions read again.
     for instance in list(session.identity_map.values()):
