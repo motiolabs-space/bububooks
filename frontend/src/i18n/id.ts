@@ -610,6 +610,9 @@ export const id = {
     exportAllocations: "Ekspor alokasi (CSV)",
     exporting: "Menyiapkan berkas…",
     exportDone: (count: number) => `${count} transaksi diekspor.`,
+    exportEmpty: "Belum ada transaksi untuk diekspor. Yuk, catat dulu!",
+    exportFile: "bububook-transaksi.csv",
+    strategyActive: "Strategi yang sedang dipakai",
     backupHint:
       "Cadangan: tutup BubuBook, lalu salin seluruh folder data ke tempat yang aman. Untuk memulihkan, salin kembali folder itu.",
     csvHeader: [

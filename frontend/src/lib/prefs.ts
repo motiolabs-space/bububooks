@@ -45,6 +45,7 @@ export function applyTheme(theme: Theme): void {
 export function setTheme(theme: Theme): void {
   write(KEYS.theme, theme);
   applyTheme(theme);
+  window.dispatchEvent(new Event(THEME_EVENT));
 }
 
 export function isOnboarded(): boolean {
@@ -53,4 +54,13 @@ export function isOnboarded(): boolean {
 
 export function setOnboarded(): void {
   write(KEYS.onboarded, "1");
+}
+
+const THEME_EVENT = "bububook:theme";
+
+/** Calls `listener` whenever the theme is changed from anywhere in the app. */
+export function onThemeChange(listener: (theme: Theme) => void): () => void {
+  const handler = () => listener(getTheme());
+  window.addEventListener(THEME_EVENT, handler);
+  return () => window.removeEventListener(THEME_EVENT, handler);
 }

@@ -95,7 +95,6 @@ function NavList({ onNavigate }: { onNavigate?: () => void }) {
 export function AppShell() {
   const location = useLocation();
   const mascot = useMascot();
-  const [theme, setThemeState] = useState<Theme>(() => getTheme());
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -104,9 +103,9 @@ export function AppShell() {
   }, [location.pathname]);
 
   function toggleTheme() {
-    const next: Theme = theme === "dark" ? "light" : "dark";
+    // Pengaturan can change the theme too, so read the stored value.
+    const next: Theme = getTheme() === "dark" ? "light" : "dark";
     setTheme(next);
-    setThemeState(next);
   }
 
   const bottomClass = ({ isActive }: { isActive: boolean }) => (isActive ? "active" : "");
