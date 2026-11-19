@@ -13,8 +13,10 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 
 from bububook import __version__
 from bububook.ai import build_provider
+from bububook.api.imports import MAX_UPLOAD_BYTES
 from bububook.api.router import api_router
 from bububook.core.db import make_engine, make_session_factory, sqlite_url
+from bububook.core.limits import BodyLimitMiddleware
 from bububook.core.migrations import upgrade_database
 from bububook.core.settings import Settings, get_settings
 from bububook.services.categorize import backfill_once
@@ -23,6 +25,8 @@ from bububook.services.imports import clean_staging
 from bububook.services.ledger import sync_ledger
 from bububook.services.seed import seed_database
 from bububook.services.watcher import InboxWatcher
+
+REQUEST_OVERHEAD_BYTES = 1024 * 1024
 
 # Shown when the frontend has not been built yet. UI copy is Bahasa Indonesia.
 FRONTEND_MISSING_HTML = """<!doctype html>
@@ -101,6 +105,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.state.settings = settings
+    # The largest honest request is one upload; the form around the file needs a little room.
+    app.add_middleware(BodyLimitMiddleware, max_bytes=MAX_UPLOAD_BYTES + REQUEST_OVERHEAD_BYTES)
     app.include_router(api_router)
 
     @app.exception_handler(DomainError)
