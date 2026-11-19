@@ -101,6 +101,21 @@ def test_unique_constraints_exist(engine: Engine) -> None:
     assert ("transaction_id", "fund_key") in unique_columns("income_allocations")
 
 
+def test_the_emergency_index_comes_and_goes_with_its_migration(engine: Engine) -> None:
+    def indexes() -> dict[str, list[str | None]]:
+        return {
+            index["name"] or "": list(index["column_names"])
+            for index in inspect(engine).get_indexes("transactions")
+        }
+
+    assert indexes()["ix_transactions_is_emergency_date"] == ["is_emergency", "date"]
+    downgrade_database(engine, "0004")
+    assert "ix_transactions_is_emergency_date" not in indexes()
+    assert "ix_transactions_type_date" in indexes()
+    upgrade_database(engine)
+    assert indexes()["ix_transactions_is_emergency_date"] == ["is_emergency", "date"]
+
+
 def test_database_file_is_created_inside_the_given_folder(tmp_path: Path) -> None:
     db_path = tmp_path / "another folder" / "bububook.db"
     db_path.parent.mkdir()

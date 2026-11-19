@@ -150,6 +150,8 @@ class Transaction(Base):
         Index("ix_transactions_fund_id_date", "fund_id", "date"),
         # Month totals per type and the incomes of a month (dashboard, ledger).
         Index("ix_transactions_type_date", "type", "date"),
+        # Darurat rows of a date range (mood engine): a few rows instead of the history.
+        Index("ix_transactions_is_emergency_date", "is_emergency", "date"),
     )
 
     # Null for a manual record that is not tied to an account.

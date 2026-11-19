@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
-from sqlalchemy import case, func, select
+from sqlalchemy import Select, case, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -141,6 +141,24 @@ def fund_penalty(over: int, budget: int) -> int:
     return min(FUND_PENALTY_CAP, max(1, over * 100 // budget))
 
 
+def emergency_before_query(month_start: date) -> Select[int, str, int]:
+    """Darurat spending before a month, summed per fund.
+
+    Served by `ix_transactions_is_emergency_date`: only the Darurat rows are read, not
+    every spending row of the history (`test_mood.py` checks the plan on SQLite).
+    """
+    return (
+        select(Fund.strategy_id, Fund.key, func.sum(Transaction.amount))
+        .join(Fund, Fund.id == Transaction.fund_id)
+        .where(
+            Transaction.type.in_(SPENDING_TYPES),
+            Transaction.is_emergency.is_(True),
+            Transaction.date < month_start,
+        )
+        .group_by(Fund.strategy_id, Fund.key)
+    )
+
+
 def _emergency_before(
     session: Session, timeline: Timeline, index: int, month_start: date
 ) -> dict[str, int]:
@@ -150,16 +168,7 @@ def _emergency_before(
     emergency from costing Disiplin a month later.
     """
     back: dict[str, int] = defaultdict(int)
-    rows = session.execute(
-        select(Fund.strategy_id, Fund.key, func.sum(Transaction.amount))
-        .join(Fund, Fund.id == Transaction.fund_id)
-        .where(
-            Transaction.type.in_(SPENDING_TYPES),
-            Transaction.is_emergency.is_(True),
-            Transaction.date < month_start,
-        )
-        .group_by(Fund.strategy_id, Fund.key)
-    ).all()
+    rows = session.execute(emergency_before_query(month_start)).all()
     for strategy_id, key, total in rows:
         source = timeline.index_of(strategy_id)
         if source is None or source > index:

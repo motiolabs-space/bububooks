@@ -9,6 +9,8 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
+from sqlalchemy import text as sql_text
+from sqlalchemy.orm import Session
 
 from bububook.models import DailyCheckin, LifePlan, MoodSnapshot
 from bububook.models.enums import Mood
@@ -708,3 +710,14 @@ def test_celebration_seen_rejects_bad_requests(client: TestClient) -> None:
     missing = client.post("/api/mood/celebrations/seen", json={"plan_id": 999, "percent": 25})
     assert missing.status_code == 404
     assert missing.json()["detail"] == "Rencana tidak ditemukan."
+
+
+def test_the_emergency_sum_reads_only_emergency_rows(session: Session) -> None:
+    """Phase 5 M2: the sum used to walk every spending row of the whole history."""
+    statement = mood_service.emergency_before_query(dt.date(2026, 11, 1))
+    compiled = statement.compile(session.get_bind(), compile_kwargs={"literal_binds": True})
+    plan = " | ".join(
+        str(row[-1]) for row in session.execute(sql_text(f"EXPLAIN QUERY PLAN {compiled}"))
+    )
+    assert "ix_transactions_is_emergency_date" in plan, plan
+    assert "SCAN transactions" not in plan, plan
