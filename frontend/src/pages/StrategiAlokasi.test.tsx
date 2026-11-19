@@ -111,6 +111,78 @@ describe("Strategi Alokasi", () => {
     expect(screen.getByText(id.strategi.scheduledCancelled)).toBeInTheDocument();
   });
 
+  it("schedules for next month, shows the waiting card, and cancels it with one DELETE", async () => {
+    const user = userEvent.setup();
+    const next = shiftMonth(currentMonth(), 1);
+    type Waiting = NonNullable<ReturnType<typeof makeStrategy>["scheduled"]>;
+    let waiting: Waiting | null = null;
+    const api = setup(makeStrategy(), {
+      // The server is the one that knows what waits: every read reports it.
+      "GET /api/strategies/active": () => makeStrategy({ scheduled: waiting }),
+      "POST /api/strategies": (body: unknown) => {
+        waiting = {
+          name: "3 Warna Uang",
+          template_key: "tiga_warna_uang",
+          effective_from: (body as { effective_from: string }).effective_from,
+          is_modified: false,
+          funds: makeStrategy().funds,
+        };
+        return makeStrategy({ scheduled: waiting });
+      },
+      "DELETE /api/strategies/scheduled": () => {
+        waiting = null;
+        return undefined;
+      },
+    });
+
+    await screen.findByRole("button", { name: id.strategi.save });
+    expect(screen.queryByText(id.strategi.scheduledTitle)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(id.strategi.effective), { target: { value: next } });
+    await user.click(screen.getByRole("button", { name: id.strategi.schedule }));
+
+    // The "pending change" card names the month it starts in.
+    expect(await screen.findByText(id.strategi.scheduledTitle)).toBeInTheDocument();
+    expect(screen.getByText(id.strategi.scheduledFrom(formatMonth(next)))).toBeInTheDocument();
+    expect(screen.getByText(id.strategi.scheduledFrom(formatMonth(next)))).toHaveTextContent(
+      `Berlaku mulai ${formatMonth(next)}`,
+    );
+    expect(screen.getByTestId("scheduled-funds")).toBeInTheDocument();
+    expect(api.calls.filter((call) => call.method === "DELETE")).toHaveLength(0);
+
+    await user.click(screen.getByRole("button", { name: id.strategi.scheduledCancel }));
+    await waitFor(() =>
+      expect(screen.queryByText(id.strategi.scheduledTitle)).not.toBeInTheDocument(),
+    );
+    const deletes = api.calls.filter((call) => call.method === "DELETE");
+    expect(deletes.map((call) => call.path)).toEqual(["/api/strategies/scheduled"]);
+    expect(screen.queryByTestId("scheduled-funds")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(id.strategi.scheduledFrom(formatMonth(next))),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText(id.strategi.scheduledCancelled)).toBeInTheDocument();
+  });
+
+  it("keeps the waiting card and says why when the cancel is refused", async () => {
+    const user = userEvent.setup();
+    const scheduled = {
+      name: "3 Warna Uang",
+      template_key: "tiga_warna_uang",
+      effective_from: "2026-12-01",
+      is_modified: false,
+      funds: makeStrategy().funds,
+    };
+    setup(makeStrategy({ scheduled }), {
+      "DELETE /api/strategies/scheduled": () =>
+        new Response(JSON.stringify({ detail: "Tidak ada perubahan yang menunggu." }), {
+          status: 404,
+          headers: { "Content-Type": "application/json" },
+        }),
+    });
+    await user.click(await screen.findByRole("button", { name: id.strategi.scheduledCancel }));
+    expect(await screen.findByText("Tidak ada perubahan yang menunggu.")).toBeInTheDocument();
+    expect(screen.getByText(id.strategi.scheduledTitle)).toBeInTheDocument();
+  });
+
   it("schedules a change when a coming month is picked", async () => {
     const user = userEvent.setup();
     const next = shiftMonth(currentMonth(), 1);

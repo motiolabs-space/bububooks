@@ -126,6 +126,31 @@ describe("Catat Transaksi", () => {
     });
   });
 
+  it("asks for tomorrow already, and for today not yet", async () => {
+    const user = userEvent.setup();
+    const api = setup();
+    const now = new Date();
+    const tomorrow = todayIso(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
+    await user.type(screen.getByLabelText(id.catat.amount), "25000");
+
+    fireEvent.change(screen.getByLabelText(id.catat.date), { target: { value: tomorrow } });
+    await user.click(screen.getByRole("button", { name: id.catat.submit }));
+    const question = await screen.findByRole("alertdialog");
+    expect(question).toHaveTextContent(id.common.futureDateTitle(formatDate(tomorrow)));
+    expect(question).toHaveTextContent(id.common.futureDateHint);
+    expect(api.calls.some((call) => call.method === "POST")).toBe(false);
+
+    // Back to today: the question is gone and the record is saved at once.
+    await user.click(screen.getByRole("button", { name: id.common.futureDateNo }));
+    fireEvent.change(screen.getByLabelText(id.catat.date), { target: { value: todayIso() } });
+    await user.click(screen.getByRole("button", { name: id.catat.submit }));
+    await screen.findByTestId("saved-panel");
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    const posts = api.calls.filter((call) => call.method === "POST");
+    expect(posts).toHaveLength(1);
+    expect(posts[0]?.body).toMatchObject({ date: todayIso(), amount: 25000 });
+  });
+
   it("does not ask for today or an earlier date", async () => {
     const user = userEvent.setup();
     const api = setup();
