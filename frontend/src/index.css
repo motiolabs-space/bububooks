@@ -168,11 +168,15 @@ html.dark {
   html.dark .nav-link {
     color: var(--color-muted);
   }
-  .nav-link:hover {
+  /* The hover and active backgrounds stay light in the dark theme, so the dark rule
+     above must not win over their text color. */
+  .nav-link:hover,
+  html.dark .nav-link:hover {
     background: #f2f6f0;
     color: var(--color-dark);
   }
-  .nav-link.active {
+  .nav-link.active,
+  html.dark .nav-link.active {
     background: #e4f1e8;
     color: #255b3f;
   }
@@ -183,7 +187,10 @@ html.dark {
   }
   .nav-import,
   .nav-import:hover,
-  .nav-import.active {
+  .nav-import.active,
+  html.dark .nav-import,
+  html.dark .nav-import:hover,
+  html.dark .nav-import.active {
     justify-content: center;
     margin: 12px 3px 8px;
     background: var(--color-dark);
@@ -361,6 +368,8 @@ html.dark {
   }
   .kpi .metric {
     margin-top: 9px;
+    /* A rupiah amount is never clipped: it wraps when the card is too narrow. */
+    overflow-wrap: anywhere;
   }
   .kpi .muted {
     font-weight: 650;
@@ -398,7 +407,10 @@ html.dark {
     color: #6b7c70;
     font-size: 12px;
   }
-  .hero .muted {
+  /* These surfaces stay light in the dark theme: muted text keeps its light color. */
+  .hero .muted,
+  .callout .muted,
+  .drop .muted {
     color: #758179;
   }
   .hero .bubu {
@@ -602,7 +614,9 @@ html.dark {
     color: var(--color-ink);
   }
   .chip.active,
-  .chip:hover:not(:disabled) {
+  .chip:hover:not(:disabled),
+  html.dark .chip.active,
+  html.dark .chip:hover:not(:disabled) {
     border-color: #c9dfd0;
     background: #e8f2e9;
     color: #2a6a48;
@@ -727,6 +741,10 @@ html.dark {
     width: 100%;
     min-width: 625px;
     border-collapse: collapse;
+  }
+  /* Inline selects keep their full word on a phone; the table scrolls sideways. */
+  .table-wrap td select.input {
+    min-width: 104px;
   }
   .table-wrap th {
     background: #f8faf6;
@@ -1048,6 +1066,14 @@ html.dark {
     .card {
       padding: 15px;
     }
+    .footnote {
+      margin-bottom: 6px;
+    }
+  }
+
+  /* Three KPI cards stay side by side only while a rupiah amount still fits. On a
+     narrower phone (360px) they stack like every other grid, at the normal size. */
+  @media (min-width: 441px) and (max-width: 520px) {
     .grid-3.keep-3 {
       grid-template-columns: repeat(3, 1fr);
       gap: 8px;
@@ -1064,9 +1090,6 @@ html.dark {
     }
     .grid-3.keep-3 .kpi-icon {
       display: none;
-    }
-    .footnote {
-      margin-bottom: 6px;
     }
   }
 }

@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
 
-import logoUrl from "../assets/bububook-logo.webp";
 import { id } from "../i18n/id";
 import { getTheme, setTheme, type Theme } from "../lib/prefs";
 import { MascotImage, useMascot } from "../mascot/MascotContext";
@@ -53,9 +52,17 @@ function pageTitle(pathname: string): string {
 }
 
 function Brand() {
+  const mascot = useMascot();
   return (
     <Link className="brand" to="/">
-      <img className="mark" src={logoUrl} alt="" width={38} height={38} />
+      {/* Design: the mark is the mascot's avatar, not a slice of the wordmark. */}
+      {mascot.assets.avatar ? (
+        <img className="mark" src={mascot.assets.avatar} alt="" width={38} height={38} />
+      ) : (
+        <span className="mark grid place-items-center text-[20px]" aria-hidden="true">
+          {id.common.mascotFallback}
+        </span>
+      )}
       <span>
         {id.app.brandFirst}
         <strong>{id.app.brandSecond}</strong>
@@ -120,7 +127,7 @@ export function AppShell() {
         <nav aria-label={id.nav.primaryLabel}>
           <NavList />
         </nav>
-        <div className="side-footer mt-4">
+        <div className="side-footer">
           <MascotImage asset="santai" />
           <span>
             {id.nav.sideFooter}

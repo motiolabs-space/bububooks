@@ -19,6 +19,22 @@ function setup() {
   return { onSave, user, save, percent, setPercent };
 }
 
+describe("StrategyEditor: row layout", () => {
+  it("lays a Pos Dana row out by the width of the editor, not of the window", () => {
+    setup();
+    // Review H1: with a viewport breakpoint the name input shrank to 17px in a
+    // half-width card. The one-line row now needs a 520px list and keeps 140px for
+    // the name; below that the checkbox and the remove button go to a second line.
+    expect(screen.getByTestId("fund-rows")).toHaveClass("@container");
+    for (const row of screen.getAllByTestId("fund-row")) {
+      expect(row).toHaveClass("grid-cols-[34px_minmax(0,1fr)_78px]");
+      expect(row).toHaveClass("@min-[520px]:grid-cols-[34px_minmax(140px,1fr)_78px_auto_auto]");
+      expect(row.className).not.toMatch(/(^|\s)(xs|md|xl):grid-cols/);
+      expect(row.querySelector("label.check")).toHaveClass("col-span-2");
+    }
+  });
+});
+
 describe("StrategyEditor: the 100% rule", () => {
   it("starts from the active strategy at exactly 100% and can be saved", () => {
     const { save, percent } = setup();

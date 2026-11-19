@@ -170,14 +170,16 @@ export function StrategyEditor({
         </div>
       </Field>
 
-      <div className="flex flex-col gap-2">
+      {/* The one-line row depends on the width of this list, not of the window: the
+          editor sits in half-width cards, where a viewport breakpoint starved the name. */}
+      <div className="@container flex flex-col gap-2" data-testid="fund-rows">
         {rows.map((row, index) => {
           const label = row.name.trim() || id.strategi.fundNameOf(index + 1);
           return (
             <div
               key={row.uid}
               data-testid="fund-row"
-              className="border-line grid grid-cols-[34px_minmax(0,1fr)_78px] items-center gap-2 rounded-[12px] border p-2 xs:grid-cols-[34px_minmax(0,1fr)_78px_auto_auto]"
+              className="border-line grid grid-cols-[34px_minmax(0,1fr)_78px] items-center gap-2 rounded-[12px] border p-2 @min-[520px]:grid-cols-[34px_minmax(140px,1fr)_78px_auto_auto]"
             >
               <input
                 type="color"
@@ -205,7 +207,7 @@ export function StrategyEditor({
                 />
                 <span aria-hidden="true">%</span>
               </div>
-              <label className="check small col-span-2 xs:col-span-1">
+              <label className="check small col-span-2 @min-[520px]:col-span-1">
                 <input
                   type="checkbox"
                   aria-label={id.strategi.carryOverOf(label)}
