@@ -1,5 +1,6 @@
 """Command line interface: `bububook start`, `import`, `categorize`, and `doctor`."""
 
+import ipaddress
 import os
 import sys
 from pathlib import Path
@@ -26,6 +27,22 @@ def _ai_or_exit(settings: Settings) -> "AIProvider":
         raise typer.Exit(code=1) from exc
 
 
+def _is_loopback(host: str) -> bool:
+    """True when only this machine can reach the address."""
+    if host.lower() == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host.strip("[]")).is_loopback
+    except ValueError:
+        return False
+
+
+def _banner_url(host: str, port: int) -> str:
+    """The address the server really listens on, as a URL."""
+    bare = host.strip("[]")
+    return f"http://[{bare}]:{port}" if ":" in bare else f"http://{bare}:{port}"
+
+
 app = typer.Typer(
     help="BubuBook: catatan keuangan pribadi bersama Bubu.",
     no_args_is_help=True,
@@ -36,7 +53,10 @@ app = typer.Typer(
 @app.command()
 def start(
     host: Annotated[str | None, typer.Option(help="Alamat host. Bawaan: 127.0.0.1.")] = None,
-    port: Annotated[int | None, typer.Option(help="Port. Bawaan: BUBU_PORT atau 8787.")] = None,
+    port: Annotated[
+        int | None,
+        typer.Option(min=1, max=65535, help="Port, 1 sampai 65535. Bawaan: BUBU_PORT atau 8787."),
+    ] = None,
     reload: Annotated[bool, typer.Option(help="Muat ulang otomatis (pengembangan).")] = False,
 ) -> None:
     """Jalankan BubuBook di komputer ini."""
@@ -54,7 +74,13 @@ def start(
         # here, because the Host check serves the address the app listens on.
         os.environ["BUBU_HOST"] = host
         get_settings.cache_clear()
-    typer.echo(f"BubuBook berjalan di http://localhost:{bind_port}")
+    typer.echo(f"BubuBook berjalan di {_banner_url(bind_host, bind_port)}")
+    if not _is_loopback(bind_host):
+        typer.echo(
+            "[!!] Alamat ini bisa dibuka dari perangkat lain, dan BubuBook tidak punya "
+            "login. Pastikan hanya jaringan pribadimu (VPN, firewall, atau reverse proxy) "
+            "yang bisa menjangkaunya."
+        )
     typer.echo(f"Folder data: {settings.data_dir.resolve()}")
     uvicorn.run(
         "bububook.main:create_app",
@@ -76,7 +102,7 @@ def import_files(
     ] = None,
 ) -> None:
     """Impor mutasi dari berkas CSV, XLSX, atau PDF."""
-    from bububook.core.db import make_engine, make_session_factory, sqlite_url
+    from bububook.core.db import make_engine, make_session_factory
     from bububook.core.migrations import upgrade_database
     from bububook.models.enums import ImportStatus
     from bububook.services import imports as service
@@ -90,7 +116,7 @@ def import_files(
         raise typer.Exit(code=1)
     ai = _ai_or_exit(settings)
 
-    engine = make_engine(sqlite_url(settings.db_path))
+    engine = make_engine(settings.database_url)
     failed = 0
     try:
         upgrade_database(engine)
@@ -150,7 +176,7 @@ def categorize(
     ] = False,
 ) -> None:
     """Kategorikan transaksi yang sudah ada (misalnya setelah AI diaktifkan)."""
-    from bububook.core.db import make_engine, make_session_factory, sqlite_url
+    from bububook.core.db import make_engine, make_session_factory
     from bububook.core.migrations import upgrade_database
     from bububook.services.categorize import Mode, categorize_transactions
     from bububook.services.seed import seed_database
@@ -158,7 +184,7 @@ def categorize(
     settings = get_settings()
     settings.ensure_data_dirs()
     ai = None if no_ai else _ai_or_exit(settings)
-    engine = make_engine(sqlite_url(settings.db_path))
+    engine = make_engine(settings.database_url)
     try:
         upgrade_database(engine)
         with make_session_factory(engine)() as session:

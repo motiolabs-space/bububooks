@@ -16,9 +16,10 @@ from bububook import __version__
 from bububook.ai import build_provider
 from bububook.api.imports import MAX_UPLOAD_BYTES
 from bububook.api.router import api_router
-from bububook.core.db import make_engine, make_session_factory, sqlite_url
+from bububook.core.db import make_engine, make_session_factory
 from bububook.core.hosts import HostCheckMiddleware, allowed_hosts
 from bububook.core.limits import BodyLimitMiddleware
+from bububook.core.logging import protect_access_log
 from bububook.core.migrations import upgrade_database
 from bububook.core.settings import Settings, get_settings
 from bububook.parsers.generic_csv import warm_up as warm_up_xlsx
@@ -73,6 +74,8 @@ def _looks_like_a_file(requested: str) -> bool:
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
+    # Whoever starts the server: the access log never holds a query string.
+    protect_access_log()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -81,7 +84,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         ai = build_provider(settings)
         # Open the database, bring it to the latest schema, and seed a fresh one.
         settings.ensure_data_dirs()
-        engine = make_engine(sqlite_url(settings.db_path))
+        engine = make_engine(settings.database_url)
         watcher: InboxWatcher | None = None
         try:
             upgrade_database(engine)
@@ -135,7 +138,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def domain_error(request: Request, exc: DomainError) -> JSONResponse:
         return JSONResponse(status_code=exc.status_code, content={"detail": exc.message})
 
-    @app.get("/{full_path:path}", include_in_schema=False)
+    # HEAD too: `curl -I` and uptime checkers ask for the page that way.
+    @app.api_route("/{full_path:path}", methods=["GET", "HEAD"], include_in_schema=False)
     def frontend(full_path: str) -> Response:
         # Unknown API paths must stay JSON 404s, never the SPA shell.
         if full_path == "api" or full_path.startswith("api/"):

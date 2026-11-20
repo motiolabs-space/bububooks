@@ -16,7 +16,9 @@ def build_provider(settings: Settings) -> AIProvider:
     if settings.ai_provider == "anthropic":
         from bububook.ai.anthropic_provider import AnthropicProvider
 
-        return AnthropicProvider(api_key=settings.anthropic_api_key, model=settings.ai_model)
+        return AnthropicProvider(
+            api_key=settings.anthropic_api_key.get_secret_value(), model=settings.ai_model
+        )
     if settings.ai_provider == "ollama":
         from bububook.ai.ollama_provider import OllamaProvider
 

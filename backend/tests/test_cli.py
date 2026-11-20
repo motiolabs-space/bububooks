@@ -82,6 +82,121 @@ def test_start_with_a_host_option_tells_the_app_which_address_it_listens_on(
     get_settings.cache_clear()
 
 
+def _capture_uvicorn(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, object]]:
+    calls: list[dict[str, object]] = []
+    monkeypatch.setattr("uvicorn.run", lambda target, **kwargs: calls.append(kwargs))
+    return calls
+
+
+def test_start_takes_the_port_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BUBU_PORT", "9345")
+    get_settings.cache_clear()
+    calls = _capture_uvicorn(monkeypatch)
+    result = runner.invoke(app, ["start"])
+    assert result.exit_code == 0, result.output
+    assert calls[0]["port"] == 9345
+    assert "BubuBook berjalan di http://127.0.0.1:9345" in result.output
+    # The default address is this machine only: nothing to warn about.
+    assert "[!!]" not in result.output
+
+
+@pytest.mark.parametrize("port", ["0", "65536", "99999", "-1"])
+def test_start_refuses_a_port_out_of_range(monkeypatch: pytest.MonkeyPatch, port: str) -> None:
+    calls = _capture_uvicorn(monkeypatch)
+    result = runner.invoke(app, ["start", "--port", port])
+    assert result.exit_code == 2
+    assert calls == []
+    assert "Traceback" not in result.output
+
+
+@pytest.mark.parametrize(
+    ("host", "url"),
+    [("0.0.0.0", "http://0.0.0.0:8787"), ("10.8.0.1", "http://10.8.0.1:8787")],
+)
+def test_start_prints_the_real_address_and_warns_when_others_can_reach_it(
+    monkeypatch: pytest.MonkeyPatch, host: str, url: str
+) -> None:
+    monkeypatch.setenv("BUBU_HOST", "127.0.0.1")
+    _capture_uvicorn(monkeypatch)
+    result = runner.invoke(app, ["start", "--host", host])
+    assert result.exit_code == 0, result.output
+    assert f"BubuBook berjalan di {url}" in result.output
+    assert "localhost" not in result.output
+    assert "[!!]" in result.output
+    assert "tidak punya login" in " ".join(result.output.split())
+    get_settings.cache_clear()
+
+
+@pytest.mark.parametrize(
+    ("host", "url"),
+    [
+        ("localhost", "http://localhost:8787"),
+        ("127.0.0.1", "http://127.0.0.1:8787"),
+        ("::1", "http://[::1]:8787"),
+    ],
+)
+def test_start_on_a_loopback_address_does_not_warn(
+    monkeypatch: pytest.MonkeyPatch, host: str, url: str
+) -> None:
+    monkeypatch.setenv("BUBU_HOST", "127.0.0.1")
+    _capture_uvicorn(monkeypatch)
+    result = runner.invoke(app, ["start", "--host", host])
+    assert result.exit_code == 0, result.output
+    assert f"BubuBook berjalan di {url}" in result.output
+    assert "[!!]" not in result.output
+    get_settings.cache_clear()
+
+
+def test_a_public_address_from_the_environment_warns_too(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BUBU_HOST", "0.0.0.0")
+    get_settings.cache_clear()
+    _capture_uvicorn(monkeypatch)
+    result = runner.invoke(app, ["start"])
+    assert "[!!]" in result.output
+
+
+def test_doctor_with_a_built_frontend(tmp_path: Path) -> None:
+    (tmp_path / "dist").mkdir()
+    (tmp_path / "dist" / "index.html").write_text("<!doctype html>", encoding="utf-8")
+    result = runner.invoke(app, ["doctor"])
+    assert result.exit_code == 0, result.output
+    assert "[OK] Tampilan sudah dibangun" in result.output
+    assert "npm run build" not in result.output
+    assert "[!!]" not in result.output
+
+
+def test_doctor_never_prints_the_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BUBU_AI_PROVIDER", "anthropic")
+    monkeypatch.setenv("BUBU_AI_MODEL", "model-contoh")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "kunci-uji-123")
+    get_settings.cache_clear()
+    result = runner.invoke(app, ["doctor"])
+    assert result.exit_code == 0, result.output
+    assert "Penyedia AI: anthropic" in result.output
+    assert "kunci-uji-123" not in result.output
+    assert "kunci-uji-123" not in repr(get_settings())
+
+
+def test_python_dash_m_runs_the_same_command_line(tmp_path: Path) -> None:
+    import os
+    import subprocess
+    import sys
+
+    result = subprocess.run(
+        [sys.executable, "-m", "bububook", "doctor"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        cwd=tmp_path,
+        env=dict(os.environ),
+        timeout=120,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "BubuBook versi" in result.stdout
+    assert f"Folder data: {(tmp_path / 'data').resolve()}" in result.stdout
+
+
 def _transaction_count(tmp_path: Path) -> int:
     from sqlalchemy import func, select
 

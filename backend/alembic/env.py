@@ -11,7 +11,7 @@ from alembic import context
 from alembic.autogenerate.api import AutogenContext
 from sqlalchemy import Connection
 
-from bububook.core.db import UTCDateTime, make_engine, sqlite_url
+from bububook.core.db import UTCDateTime, make_engine
 from bububook.core.settings import get_settings
 from bububook.models import Base
 
@@ -42,7 +42,7 @@ def _run(connection: Connection) -> None:
 def run_migrations_offline() -> None:
     """Emit SQL to stdout instead of running it (`alembic upgrade head --sql`)."""
     context.configure(
-        url=sqlite_url(get_settings().db_path),
+        url=get_settings().database_url,
         target_metadata=target_metadata,
         literal_binds=True,
         render_as_batch=True,
@@ -58,7 +58,7 @@ def run_migrations_online() -> None:
         return
     settings = get_settings()
     settings.ensure_data_dirs()
-    engine = make_engine(sqlite_url(settings.db_path))
+    engine = make_engine(settings.database_url)
     try:
         with engine.connect() as new_connection:
             _run(new_connection)

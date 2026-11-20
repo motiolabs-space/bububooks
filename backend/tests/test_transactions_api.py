@@ -4,6 +4,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from bububook.ai import AIConfigError
 from bububook.ai.base import AIError
@@ -338,7 +339,9 @@ def test_the_default_app_has_the_none_provider(client: TestClient) -> None:
 def test_the_app_does_not_start_with_a_provider_but_no_model(
     settings: Settings, provider: str
 ) -> None:
-    broken = settings.model_copy(update={"ai_provider": provider, "anthropic_api_key": "test-key"})
+    broken = settings.model_copy(
+        update={"ai_provider": provider, "anthropic_api_key": SecretStr("test-key")}
+    )
     with pytest.raises(AIConfigError) as excinfo, local_client(create_app(broken)):
         pass
     assert "BUBU_AI_MODEL" in excinfo.value.message

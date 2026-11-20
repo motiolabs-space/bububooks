@@ -104,7 +104,10 @@ def test_a_request_that_announces_a_huge_body_is_refused_before_it_is_read(
     assert "terlalu besar" in response.json()["detail"]
 
     nonsense = client.post("/api/accounts", content=b"{}", headers={"Content-Length": "abc"})
-    assert nonsense.status_code == 413
+    # Not a size at all: the request is malformed, and the answer says so (P7-L10).
+    assert nonsense.status_code == 400
+    assert "Content-Length" in nonsense.json()["detail"]
+    assert "terlalu besar" not in nonsense.json()["detail"]
     # An ordinary request is untouched.
     assert client.get("/api/health").status_code == 200
 

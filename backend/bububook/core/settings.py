@@ -4,8 +4,11 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy import URL
+
+from bububook.core.db import sqlite_url
 
 # backend/bububook/core/settings.py -> the repo root is three levels above the package.
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -43,7 +46,10 @@ class Settings(BaseSettings):
     watch_inbox: bool = True
 
     # These two keep their conventional names (no BUBU_ prefix).
-    anthropic_api_key: str = Field(default="", validation_alias="ANTHROPIC_API_KEY")
+    # A secret: `repr(settings)` and a traceback that prints the settings show stars.
+    anthropic_api_key: SecretStr = Field(
+        default=SecretStr(""), validation_alias="ANTHROPIC_API_KEY"
+    )
     ollama_base_url: str = Field(
         default="http://localhost:11434", validation_alias="OLLAMA_BASE_URL"
     )
@@ -61,6 +67,11 @@ class Settings(BaseSettings):
     @property
     def db_path(self) -> Path:
         return self.data_dir / "bububook.db"
+
+    @property
+    def database_url(self) -> URL:
+        """The one place that says which database the app opens."""
+        return sqlite_url(self.db_path)
 
     @property
     def inbox_dir(self) -> Path:

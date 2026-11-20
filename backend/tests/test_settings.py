@@ -63,3 +63,21 @@ def test_ensure_data_dirs(tmp_path: Path) -> None:
     assert settings.inbox_dir.is_dir()
     assert settings.processed_dir.is_dir()
     assert settings.failed_dir.is_dir()
+
+
+def test_the_api_key_is_a_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    # P0-L6: the key must not show in a repr, a dump, or a traceback of the settings.
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "kunci-uji-abc")
+    settings = Settings(_env_file=None)
+    assert "kunci-uji-abc" not in repr(settings)
+    assert "kunci-uji-abc" not in str(settings.model_dump())
+    assert "kunci-uji-abc" not in settings.model_dump_json()
+    assert settings.anthropic_api_key.get_secret_value() == "kunci-uji-abc"
+
+
+def test_database_url_is_the_sqlite_file_in_the_data_folder(tmp_path: Path) -> None:
+    # P1-L4: the app, the command line, and Alembic all open this one URL.
+    folder = tmp_path / "folder dengan spasi"
+    settings = Settings(_env_file=None, data_dir=folder)
+    assert settings.database_url.get_backend_name() == "sqlite"
+    assert settings.database_url.database == str(folder / "bububook.db")
