@@ -24,6 +24,10 @@ class MoodMascotRead(BaseModel):
     # The picture of the mood itself.
     mood_asset_url: str
     avatar_url: str
+    # The clip that goes with `asset_url` (same slot), when the pack has one.
+    animation_url: str | None = None
+    # The art has a transparent background: do not blend it into the card.
+    transparent: bool = False
 
 
 class CelebrationRead(BaseModel):
@@ -83,6 +87,19 @@ class CelebrationSeenResult(BaseModel):
     seen_percent: int
 
 
+class MascotSlotRead(BaseModel):
+    key: str
+    # The slot that stands in when the pack brings nothing for this one.
+    fallback: str | None
+    # Whether the app plays an animation in this place.
+    animated: bool
+    # The pack declares a picture / an animation for this very key.
+    has_image: bool
+    has_animation: bool
+    # The key whose picture is shown here (the slot itself, or one of its fallbacks).
+    source: str
+
+
 class MascotPackRead(BaseModel):
     id: str
     name: str
@@ -90,11 +107,17 @@ class MascotPackRead(BaseModel):
     description: str
     version: str
     active: bool
-    # Asset key -> URL. The three moods are always there; `peduli`, `waspada`,
-    # `santai`, `hero`, and `avatar` point to a mood picture when the pack has none.
+    # The art has a transparent background: do not blend it into the card.
+    transparent: bool
+    # Slot key -> picture URL. Every slot of the catalog is there: one that the pack
+    # does not bring points to the picture of its fallback.
     assets: dict[str, str]
-    # The asset keys the pack really brings.
+    # Slot key -> clip URL, only for the slots that show an animation.
+    animations: dict[str, str]
+    # The keys the pack really brings a picture for.
     declared: list[str]
+    # The catalog of slots, in display order, with what this pack has for each.
+    slots: list[MascotSlotRead]
 
 
 class MascotList(BaseModel):

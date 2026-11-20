@@ -16,6 +16,7 @@ from bububook.schemas.mood import (
     CheckinResult,
     MascotList,
     MascotPackRead,
+    MascotSlotRead,
     MoodMascotRead,
     MoodRead,
     ReasonRead,
@@ -87,6 +88,38 @@ def check_in(
     return CheckinResult(checkin=CheckinRead(date=row.date, kind=row.kind), mood=mood_read(view))
 
 
+def _pack_read(pack: mascots.MascotPack, *, active: bool) -> MascotPackRead:
+    return MascotPackRead(
+        id=pack.id,
+        name=pack.name,
+        author=pack.author,
+        description=pack.description,
+        version=pack.version,
+        active=active,
+        transparent=pack.transparent,
+        assets={
+            key: mascots.asset_url(pack, file_name)
+            for key, file_name in pack.resolved_assets().items()
+        },
+        animations={
+            key: mascots.asset_url(pack, file_name)
+            for key, file_name in pack.resolved_animations().items()
+        },
+        declared=sorted(pack.assets),
+        slots=[
+            MascotSlotRead(
+                key=slot.key,
+                fallback=slot.fallback,
+                animated=slot.animated,
+                has_image=slot.key in pack.assets,
+                has_animation=slot.key in pack.animations,
+                source=pack.resolve(slot.key).source,
+            )
+            for slot in mascots.SLOTS
+        ],
+    )
+
+
 @router.get("/mascots", response_model=MascotList)
 def list_mascots(session: SessionDep, request: Request) -> MascotList:
     """Installed mascot packs. `active` is the pack in use: the default pack when the
@@ -97,19 +130,7 @@ def list_mascots(session: SessionDep, request: Request) -> MascotList:
     return MascotList(
         active=active.id if active is not None else None,
         packs=[
-            MascotPackRead(
-                id=pack.id,
-                name=pack.name,
-                author=pack.author,
-                description=pack.description,
-                version=pack.version,
-                active=active is not None and pack.id == active.id,
-                assets={
-                    key: mascots.asset_url(pack, file_name)
-                    for key, file_name in pack.resolved_assets().items()
-                },
-                declared=sorted(pack.assets),
-            )
+            _pack_read(pack, active=active is not None and pack.id == active.id)
             for pack in mascots.list_packs(folder)
         ],
     )
@@ -117,7 +138,11 @@ def list_mascots(session: SessionDep, request: Request) -> MascotList:
 
 @router.get("/mascots/{pack_id}/assets/{file_name}", include_in_schema=False)
 def mascot_asset(pack_id: str, file_name: str, request: Request) -> FileResponse:
-    """One picture of a pack. Only image files that the manifest declares are served."""
+    """One picture or clip of a pack. Only files that the manifest declares are served.
+
+    `FileResponse` answers a `Range` request with 206 and the part asked for, which is
+    what a browser needs to loop and seek a video.
+    """
     found = mascots.asset_path(_mascots_dir(request), pack_id, file_name)
     if found is None:
         raise HTTPException(status_code=404, detail="Not Found")

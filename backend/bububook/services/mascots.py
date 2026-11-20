@@ -1,22 +1,46 @@
-"""Mascot packs (build spec 7.5, PRD F6 rule 6).
+"""Mascot packs, also called character packs (build spec 7.5, PRD F6 rule 6).
 
 A pack is a folder `mascots/<id>/` with a `manifest.json`:
 
     {
       "name": "Bubu",
       "author": "...",
-      "assets": {"senang": "happy.svg", "sedih": "sad.svg", "marah": "angry.svg"},
+      "transparent": true,
+      "assets": {"senang": "senang.webp", "sedih": "sedih.webp", "marah": "marah.webp"},
+      "animations": {"senang": "senang.webm", "makan": "makan.webm"},
       "messages": {"senang": ["..."], "marah": "..."}
     }
 
-Only `name` and the three mood assets are required. Optional assets (`peduli`,
-`waspada`, `santai`, `hero`, `avatar`) fall back to a mood asset when they are missing.
-Unknown manifest fields are ignored, so a newer pack still loads in an older app.
-`messages` may hold lines per mood or expression, and `baru` for a book without any
-record yet (the app has its own welcome when a pack brings none).
+Only `name` and the three mood pictures are required. Unknown manifest fields are
+ignored, so a newer pack still loads in an older app. `messages` may hold lines per
+mood or expression, and `baru` for a book without any record yet (the app has its own
+welcome when a pack brings none). `transparent` says that the art has a transparent
+background, so the app must not blend it into the card (default false).
 
-Asset files are plain file names inside the pack folder, of an image type. Only files
-that a manifest declares are ever served.
+Slots. Every place the character appears is a named slot, listed in `SLOTS` (the one
+catalog; the API returns it). A slot has a `fallback`, another slot that stands in when
+the pack brings nothing for it, and the fallbacks chain: `impor` -> `waspada` -> `sedih`.
+The three moods have no fallback, which is why their pictures are required. `animated`
+says whether the app shows an animation in that place: only `avatar` (a 38px mark) does
+not, and an animation declared for it is ignored.
+
+`assets` holds the picture of a slot and `animations` a short silent clip for it
+(`.webm` or `.mp4`). What a slot shows:
+
+1. Walk the chain from the slot. The first key that the pack declares a picture or an
+   animation for wins.
+2. The animation is the winner's own, if it has one. It is never taken from a key
+   further along the chain.
+3. The picture is the winner's own, or, when the winner has only an animation, the
+   nearest picture further along the chain. It is the poster of the clip and what is
+   shown when the user asks for reduced motion.
+
+So a slot never shows an animation that belongs to a later key than its picture: a
+`senang` clip does not play behind a `catat` picture.
+
+Asset files are plain file names inside the pack folder, of an image type (`assets`)
+or a video type (`animations`). Only files that a manifest declares are ever served.
+An animation above `MAX_ANIMATION_BYTES` is ignored and reported once in the log.
 """
 
 import json
@@ -41,7 +65,7 @@ ASSET_KEY = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
 # A plain file name: no folder part, no leading dot.
 ASSET_FILE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._-]{0,119}$")
 
-MEDIA_TYPES = {
+IMAGE_TYPES = {
     ".svg": "image/svg+xml",
     ".png": "image/png",
     ".webp": "image/webp",
@@ -49,16 +73,86 @@ MEDIA_TYPES = {
     ".jpeg": "image/jpeg",
     ".gif": "image/gif",
 }
-
-REQUIRED_ASSETS = tuple(mood.value for mood in Mood)
-# Optional asset -> the mood asset shown when the pack does not have it.
-OPTIONAL_ASSETS = {
-    "peduli": Mood.SENANG.value,  # supportive message for Darurat transactions
-    "waspada": Mood.SEDIH.value,  # an overspent Pos Dana
-    "santai": Mood.SENANG.value,  # empty states
-    "hero": Mood.SENANG.value,
-    "avatar": Mood.SENANG.value,
+VIDEO_TYPES = {
+    ".webm": "video/webm",
+    ".mp4": "video/mp4",
 }
+MEDIA_TYPES = IMAGE_TYPES | VIDEO_TYPES
+# A looping clip of a few seconds is one or two megabytes. Anything far above that is
+# a mistake (a raw export), and every page that shows the slot would download it.
+MAX_ANIMATION_BYTES = 20 * 1024 * 1024
+
+
+@dataclass(frozen=True, slots=True)
+class Slot:
+    """One place where the character appears."""
+
+    key: str
+    # The slot that stands in when the pack brings nothing for this one.
+    fallback: str | None
+    # Whether the app plays an animation in this place.
+    animated: bool = True
+
+
+_SENANG = Mood.SENANG.value
+_SEDIH = Mood.SEDIH.value
+
+# The catalog, in the order the app lists it. The three moods come first.
+SLOTS: tuple[Slot, ...] = (
+    Slot(_SENANG, None),
+    Slot(_SEDIH, None),
+    Slot(Mood.MARAH.value, None),
+    Slot("peduli", _SENANG),  # supportive message for Darurat transactions
+    Slot("waspada", _SEDIH),  # an overspent Pos Dana
+    Slot("santai", _SENANG),
+    Slot("hero", _SENANG),  # onboarding
+    Slot("avatar", _SENANG, animated=False),  # brand mark, 38px
+    Slot("makan", _SENANG),  # mood card right after a record or "Beri makan"
+    Slot("catat", _SENANG),  # Catat Transaksi
+    Slot("rencana", _SENANG),  # Rencana Keuangan and the plan form
+    Slot("impor", "waspada"),  # Impor drop zone
+    Slot("tips", "santai"),  # Tips Keuangan
+    Slot("kosong", "santai"),  # empty lists
+    Slot("galat", "santai"),  # 404 and load errors
+    Slot("tidur", "santai"),  # sidebar footer
+)
+SLOT_BY_KEY = {slot.key: slot for slot in SLOTS}
+
+REQUIRED_ASSETS = tuple(slot.key for slot in SLOTS if slot.fallback is None)
+# Optional asset -> the slot that stands in when the pack does not have it.
+OPTIONAL_ASSETS = {slot.key: slot.fallback for slot in SLOTS if slot.fallback is not None}
+
+
+def slot_chain(key: str, fallback: str | None = None) -> list[str]:
+    """The key and the slots that stand in for it, nearest first.
+
+    `fallback` replaces the catalog's own first fallback (the mood card passes the
+    current mood). A key outside the catalog falls back to `senang`.
+    """
+    chain = [key]
+    following = fallback
+    if following is None:
+        following = _next_key(key)
+    while following is not None and following not in chain:
+        chain.append(following)
+        following = _next_key(following)
+    return chain
+
+
+def _next_key(key: str) -> str | None:
+    slot = SLOT_BY_KEY.get(key)
+    return slot.fallback if slot is not None else _SENANG
+
+
+@dataclass(frozen=True, slots=True)
+class ResolvedSlot:
+    """What a slot shows (the rule is in the module docstring)."""
+
+    # The key whose picture is shown, and the file.
+    source: str
+    image: str
+    # The clip, only when the winning key brings its own.
+    animation: str | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,29 +163,56 @@ class MascotPack:
     description: str
     version: str
     folder: Path
-    # Asset key -> file name, only what the manifest declares and what exists.
+    # Slot key -> picture file name, only what the manifest declares and what exists.
     assets: dict[str, str]
     messages: dict[str, list[str]] = field(default_factory=dict)
+    # Slot key -> clip file name, declared, existing, and not above the size limit.
+    animations: dict[str, str] = field(default_factory=dict)
+    # The art has a transparent background.
+    transparent: bool = False
+
+    def resolve(self, key: str, fallback: str | None = None) -> ResolvedSlot:
+        """What the slot shows: its picture, and its animation when it has one."""
+        chain = slot_chain(key, fallback)
+        animation: str | None = None
+        slot = SLOT_BY_KEY.get(key)
+        # A place that plays no animation (`avatar`) looks at pictures only.
+        clips = self.animations if slot is None or slot.animated else {}
+        for index, candidate in enumerate(chain):
+            if candidate in self.assets or candidate in clips:
+                animation = clips.get(candidate)
+                chain = chain[index:]
+                break
+        for candidate in chain:
+            if candidate in self.assets:
+                return ResolvedSlot(candidate, self.assets[candidate], animation)
+        # Unreachable for a loaded pack: every chain ends in a mood, and a pack
+        # without the three mood pictures does not load.
+        return ResolvedSlot(_SENANG, self.assets[_SENANG], animation)
 
     def file_for(self, key: str, fallback: str | None = None) -> str:
-        """The file for an asset key; a missing optional asset uses a mood asset."""
-        if key in self.assets:
-            return self.assets[key]
-        if fallback is not None and fallback in self.assets:
-            return self.assets[fallback]
-        return self.assets[OPTIONAL_ASSETS.get(key, Mood.SENANG.value)]
+        """The picture file for a slot; a missing one uses its fallback."""
+        return self.resolve(key, fallback).image
+
+    def keys(self) -> list[str]:
+        """Every slot of the catalog, then whatever else the pack declares."""
+        return list(dict.fromkeys([*SLOT_BY_KEY, *self.assets, *self.animations]))
 
     def resolved_assets(self) -> dict[str, str]:
-        """Every known asset key with a file, fallbacks applied."""
-        keys = [*REQUIRED_ASSETS, *OPTIONAL_ASSETS, *self.assets]
-        return {key: self.file_for(key) for key in dict.fromkeys(keys)}
+        """Every known key with a picture file, fallbacks applied."""
+        return {key: self.file_for(key) for key in self.keys()}
+
+    def resolved_animations(self) -> dict[str, str]:
+        """The keys that show an animation, fallbacks applied."""
+        resolved = {key: self.resolve(key).animation for key in self.keys()}
+        return {key: file_name for key, file_name in resolved.items() if file_name is not None}
 
 
-def _asset_file(folder: Path, value: Any) -> str | None:
+def _asset_file(folder: Path, value: Any, types: dict[str, str]) -> str | None:
     """A declared asset file name when it is safe to serve, else None."""
     if not isinstance(value, str) or not ASSET_FILE.fullmatch(value):
         return None
-    if Path(value).suffix.lower() not in MEDIA_TYPES:
+    if Path(value).suffix.lower() not in types:
         return None
     root = folder.resolve()
     candidate = (root / value).resolve()
@@ -191,9 +312,25 @@ def load_pack(mascots_dir: Path, pack_id: str) -> MascotPack | None:
         for key, value in data["assets"].items():
             if not isinstance(key, str) or not ASSET_KEY.fullmatch(key):
                 continue
-            file_name = _asset_file(folder, value)
+            file_name = _asset_file(folder, value, IMAGE_TYPES)
             if file_name is not None:
                 assets[key] = file_name
+        animations: dict[str, str] = {}
+        too_large = 0
+        declared = data.get("animations")
+        for key, value in (declared if isinstance(declared, dict) else {}).items():
+            if not isinstance(key, str) or not ASSET_KEY.fullmatch(key):
+                continue
+            slot = SLOT_BY_KEY.get(key)
+            if slot is not None and not slot.animated:
+                continue
+            file_name = _asset_file(folder, value, VIDEO_TYPES)
+            if file_name is None:
+                continue
+            if (folder / file_name).stat().st_size > MAX_ANIMATION_BYTES:
+                too_large += 1
+                continue
+            animations[key] = file_name
         texts = _messages(data.get("messages"))
     except (OSError, ValueError, RecursionError, MemoryError):
         _report(manifest, signature, pack_id, "manifest cannot be read")
@@ -202,7 +339,11 @@ def load_pack(mascots_dir: Path, pack_id: str) -> MascotPack | None:
     if missing:
         _report(manifest, signature, pack_id, f"mood assets missing: {', '.join(missing)}")
         return None
-    _REPORTED.pop(manifest, None)
+    if too_large:
+        # The pack still loads: those slots fall back to a picture.
+        _report(manifest, signature, pack_id, f"animation files too large, ignored: {too_large}")
+    else:
+        _REPORTED.pop(manifest, None)
     return MascotPack(
         id=pack_id,
         name=_text(data.get("name"), 60) or pack_id,
@@ -212,6 +353,8 @@ def load_pack(mascots_dir: Path, pack_id: str) -> MascotPack | None:
         folder=folder,
         assets=assets,
         messages=texts,
+        animations=animations,
+        transparent=data.get("transparent") is True,
     )
 
 
@@ -238,13 +381,15 @@ def active_pack(mascots_dir: Path, wanted: str) -> MascotPack | None:
 
 
 def asset_path(mascots_dir: Path, pack_id: str, file_name: str) -> tuple[Path, str] | None:
-    """(file, media type) for an asset that the pack declares, else None.
+    """(file, media type) for a picture or clip that the pack declares, else None.
 
     The file name is compared with the names in the manifest and never joined into a
     path on its own, so `..`, absolute paths, and undeclared files all end here.
     """
     pack = load_pack(mascots_dir, pack_id)
-    if pack is None or file_name not in pack.assets.values():
+    if pack is None:
+        return None
+    if file_name not in pack.assets.values() and file_name not in pack.animations.values():
         return None
     return pack.folder / file_name, MEDIA_TYPES[Path(file_name).suffix.lower()]
 

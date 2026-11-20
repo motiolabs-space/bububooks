@@ -1,6 +1,7 @@
 """Mascot packs: the loader, the `bubu` pack, the API, and the asset endpoint."""
 
 import json
+import logging
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -18,6 +19,24 @@ SVG = (
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><circle cx="4" cy="4" r="3"/></svg>'
 )
 MOODS = ("senang", "sedih", "marah")
+SLOT_KEYS = (
+    *MOODS,
+    "peduli",
+    "waspada",
+    "santai",
+    "hero",
+    "avatar",
+    "makan",
+    "catat",
+    "rencana",
+    "impor",
+    "tips",
+    "kosong",
+    "galat",
+    "tidur",
+)
+# Not a real clip: the loader looks at the name and the size, never inside.
+CLIP = b"\x1a\x45\xdf\xa3" + bytes(range(256)) * 4
 
 
 def _pack(
@@ -92,9 +111,9 @@ def test_mascots_endpoint_lists_the_active_pack(client: TestClient) -> None:
     assert [pack["id"] for pack in body["packs"]] == ["bubu"]
     pack = body["packs"][0]
     assert (pack["name"], pack["active"]) == ("Bubu", True)
-    assert set(pack["assets"]) == {*MOODS, "peduli", "waspada", "santai", "hero", "avatar"}
+    assert list(pack["assets"]) == list(SLOT_KEYS)
     assert pack["assets"]["sedih"] == "/api/mascots/bubu/assets/bubu-lapar.webp"
-    assert sorted(pack["declared"]) == sorted(pack["assets"])
+    assert pack["declared"] == sorted([*MOODS, "peduli", "waspada", "santai", "hero", "avatar"])
 
     for url in set(pack["assets"].values()):
         picture = client.get(url)
@@ -113,6 +132,8 @@ def test_mood_points_at_the_pictures_of_the_active_pack(client: TestClient) -> N
         "asset_url": "/api/mascots/bubu/assets/bubu-senang.webp",
         "mood_asset_url": "/api/mascots/bubu/assets/bubu-senang.webp",
         "avatar_url": "/api/mascots/bubu/assets/bubu-avatar.webp",
+        "animation_url": None,
+        "transparent": False,
     }
     # An emergency: the caring picture, while the mood stays senang.
     income(client, 1_000_000, "2026-11-02")
@@ -292,6 +313,8 @@ def test_choosing_a_community_pack_changes_pictures_name_and_lines(
         "asset_url": "/api/mascots/oren/assets/senang.svg",
         "mood_asset_url": "/api/mascots/oren/assets/senang.svg",
         "avatar_url": "/api/mascots/oren/assets/senang.svg",
+        "animation_url": None,
+        "transparent": False,
     }
     # Nothing recorded yet: the welcome, in the name of the chosen pack (it has no
     # `baru` line of its own). After the first record the pack's own line is used.
@@ -401,3 +424,321 @@ def test_the_app_keeps_answering_when_the_default_pack_turns_malicious(
     assert mood.status_code == 200, mood.text
     assert mood.json()["mascot"] is None
     assert pack_client.get("/api/dashboard").status_code == 200
+
+
+# --- slots and animations -----------------------------------------------------------------
+
+
+def _animated(
+    folder: Path,
+    pack_id: str,
+    animations: dict[str, Any],
+    *,
+    assets: dict[str, str] | None = None,
+    clips: dict[str, bytes] | None = None,
+    **manifest: Any,
+) -> Path:
+    """A pack with an `animations` block; by default every named clip exists."""
+    root = _pack(folder, pack_id, assets=assets, animations=animations, **manifest)
+    if clips is None:
+        clips = {
+            name: CLIP
+            for name in animations.values()
+            if isinstance(name, str) and "/" not in name and ".." not in name
+        }
+    for name, content in clips.items():
+        (root / name).write_bytes(content)
+    return root
+
+
+def test_the_catalog_has_sixteen_slots_and_every_chain_ends_in_a_mood() -> None:
+    assert tuple(slot.key for slot in mascots.SLOTS) == SLOT_KEYS
+    assert mascots.REQUIRED_ASSETS == MOODS
+    assert [slot.key for slot in mascots.SLOTS if not slot.animated] == ["avatar"]
+    for slot in mascots.SLOTS:
+        chain = mascots.slot_chain(slot.key)
+        assert chain[0] == slot.key
+        assert chain[-1] in MOODS, slot.key
+        assert len(chain) == len(set(chain))
+    assert mascots.slot_chain("impor") == ["impor", "waspada", "sedih"]
+    assert mascots.slot_chain("tidur") == ["tidur", "santai", "senang"]
+    assert mascots.slot_chain("peduli", "marah") == ["peduli", "marah"]
+    assert mascots.slot_chain("bukan-slot") == ["bukan-slot", "senang"]
+
+
+def test_the_bubu_pack_fills_all_sixteen_slots_without_animations() -> None:
+    pack = mascots.load_pack(REPO_ROOT / "mascots", "bubu")
+    assert pack is not None
+    assert pack.animations == {}
+    assert pack.transparent is False
+    assert pack.resolved_animations() == {}
+    resolved = {key: pack.resolve(key) for key in SLOT_KEYS}
+    assert {key: item.source for key, item in resolved.items()} == {
+        "senang": "senang",
+        "sedih": "sedih",
+        "marah": "marah",
+        "peduli": "peduli",
+        "waspada": "waspada",
+        "santai": "santai",
+        "hero": "hero",
+        "avatar": "avatar",
+        "makan": "senang",
+        "catat": "senang",
+        "rencana": "senang",
+        "impor": "waspada",
+        "tips": "santai",
+        "kosong": "santai",
+        "galat": "santai",
+        "tidur": "santai",
+    }
+    for key, item in resolved.items():
+        assert (pack.folder / item.image).is_file(), key
+        assert item.animation is None
+
+
+def test_a_slot_shows_its_own_animation_and_never_one_from_further_along(
+    packs_dir: Path,
+) -> None:
+    assets = {mood: f"{mood}.svg" for mood in MOODS} | {"catat": "catat.svg"}
+    _animated(
+        packs_dir,
+        "oren",
+        {
+            "senang": "senang.webm",  # a picture and a clip
+            "santai": "santai.mp4",  # a clip only
+            "tidur": "tidur.webm",  # a clip only, and so is its fallback
+            "sedih": "sedih.webm",
+        },
+        assets=assets,
+    )
+    pack = mascots.load_pack(packs_dir, "oren")
+    assert pack is not None
+    resolve = pack.resolve
+    # Its own picture and its own clip.
+    assert resolve("senang") == mascots.ResolvedSlot("senang", "senang.svg", "senang.webm")
+    # Its own picture, no clip of its own: the clip of `senang` is not borrowed.
+    assert resolve("catat") == mascots.ResolvedSlot("catat", "catat.svg", None)
+    # Nothing of its own: the whole of the fallback, picture and clip.
+    assert resolve("makan") == mascots.ResolvedSlot("senang", "senang.svg", "senang.webm")
+    # A clip only: the nearest picture further along is its poster.
+    assert resolve("santai") == mascots.ResolvedSlot("senang", "senang.svg", "santai.mp4")
+    assert resolve("tidur") == mascots.ResolvedSlot("senang", "senang.svg", "tidur.webm")
+    # Nothing of its own, and the fallback has a clip only.
+    assert resolve("kosong") == mascots.ResolvedSlot("senang", "senang.svg", "santai.mp4")
+    # Two steps: impor -> waspada (nothing) -> sedih.
+    assert resolve("impor") == mascots.ResolvedSlot("sedih", "sedih.svg", "sedih.webm")
+    # The mood card passes the mood as the fallback of the expression.
+    assert resolve("waspada", fallback="marah") == mascots.ResolvedSlot("marah", "marah.svg", None)
+    assert resolve("peduli", fallback="senang").animation == "senang.webm"
+    assert pack.resolved_animations() == {
+        "senang": "senang.webm",
+        "sedih": "sedih.webm",
+        "peduli": "senang.webm",
+        "waspada": "sedih.webm",
+        "santai": "santai.mp4",
+        "hero": "senang.webm",
+        "makan": "senang.webm",
+        "rencana": "senang.webm",
+        "impor": "sedih.webm",
+        "tips": "santai.mp4",
+        "kosong": "santai.mp4",
+        "galat": "santai.mp4",
+        "tidur": "tidur.webm",
+    }
+    # `avatar` falls back to `senang` for its picture, yet never plays a clip.
+    assert resolve("avatar") == mascots.ResolvedSlot("senang", "senang.svg", None)
+
+
+def test_avatar_never_gets_an_animation(packs_dir: Path) -> None:
+    _animated(packs_dir, "oren", {"avatar": "avatar.webm"})
+    pack = mascots.load_pack(packs_dir, "oren")
+    assert pack is not None
+    assert pack.animations == {}
+    assert mascots.asset_path(packs_dir, "oren", "avatar.webm") is None
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "../luar.webm",  # outside the folder
+        "sub/klip.webm",
+        "tidak-ada.webm",  # declared, not there
+        "klip.gif",  # a picture type is not an animation
+        "klip.mov",
+        "klip.webm.exe",
+        ".klip.webm",
+        "manifest.json",
+        7,
+        None,
+        ["klip.webm"],
+    ],
+)
+def test_an_unsafe_animation_is_dropped_not_the_pack(packs_dir: Path, value: Any) -> None:
+    (packs_dir / "luar.webm").write_bytes(CLIP)
+    clips = dict.fromkeys(("klip.gif", "klip.mov", "klip.webm.exe", ".klip.webm"), CLIP)
+    _animated(packs_dir, "oren", {"senang": value, "Tidak Sah": "klip.webm"}, clips=clips)
+    pack = mascots.load_pack(packs_dir, "oren")
+    assert pack is not None
+    assert pack.animations == {}
+    assert pack.resolve("senang").animation is None
+    for name in ("luar.webm", "klip.gif", "klip.mov", "klip.webm.exe", "../luar.webm"):
+        assert mascots.asset_path(packs_dir, "oren", name) is None, name
+
+
+def test_a_video_file_cannot_stand_in_as_a_picture(packs_dir: Path) -> None:
+    assets = {"senang": "senang.svg", "sedih": "sedih.svg", "marah": "marah.webm"}
+    root = _pack(packs_dir, "oren", assets=assets, files={"senang.svg": SVG, "sedih.svg": SVG})
+    (root / "marah.webm").write_bytes(CLIP)
+    assert mascots.load_pack(packs_dir, "oren") is None
+
+
+def test_an_animation_above_the_size_limit_is_ignored_and_reported_once(
+    packs_dir: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(mascots, "MAX_ANIMATION_BYTES", len(CLIP))
+    _animated(
+        packs_dir,
+        "oren",
+        {"senang": "pas.webm", "makan": "rahasia-besar.webm", "sedih": "besar-juga.mp4"},
+        clips={
+            "pas.webm": CLIP,
+            "rahasia-besar.webm": CLIP + b"x",
+            "besar-juga.mp4": CLIP * 2,
+        },
+    )
+    with caplog.at_level(logging.WARNING, logger=mascots.__name__):
+        for _ in range(3):
+            pack = mascots.load_pack(packs_dir, "oren")
+            assert pack is not None
+            assert pack.animations == {"senang": "pas.webm"}
+    messages = [record.getMessage() for record in caplog.records]
+    assert messages == ["mascot pack oren: animation files too large, ignored: 2"]
+    assert "rahasia" not in caplog.text
+    assert mascots.asset_path(packs_dir, "oren", "rahasia-besar.webm") is None
+    assert mascots.asset_path(packs_dir, "oren", "pas.webm") is not None
+
+
+def test_the_default_size_limit_is_twenty_megabytes() -> None:
+    assert mascots.MAX_ANIMATION_BYTES == 20 * 1024 * 1024
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [(True, True), (False, False), ("true", False), (1, False), (None, False)],
+)
+def test_transparent_is_true_only_when_the_manifest_says_true(
+    packs_dir: Path, raw: Any, expected: bool
+) -> None:
+    _pack(packs_dir, "oren", transparent=raw)
+    pack = mascots.load_pack(packs_dir, "oren")
+    assert pack is not None
+    assert pack.transparent is expected
+
+
+def test_the_api_lists_slots_animations_and_transparency(
+    pack_client: TestClient, packs_dir: Path
+) -> None:
+    _animated(
+        packs_dir,
+        "bubu",
+        {"senang": "senang.webm", "tidur": "tidur nyenyak.mp4", "avatar": "avatar.webm"},
+        assets={mood: f"{mood}.svg" for mood in MOODS} | {"waspada": "waspada.svg"},
+        transparent=True,
+    )
+    body = pack_client.get("/api/mascots").json()
+    pack = body["packs"][0]
+    assert pack["transparent"] is True
+    assert list(pack["assets"]) == list(SLOT_KEYS)
+    assert pack["declared"] == ["marah", "sedih", "senang", "waspada"]
+    assert pack["animations"] == {
+        "senang": "/api/mascots/bubu/assets/senang.webm",
+        "peduli": "/api/mascots/bubu/assets/senang.webm",
+        "santai": "/api/mascots/bubu/assets/senang.webm",
+        "hero": "/api/mascots/bubu/assets/senang.webm",
+        "makan": "/api/mascots/bubu/assets/senang.webm",
+        "catat": "/api/mascots/bubu/assets/senang.webm",
+        "rencana": "/api/mascots/bubu/assets/senang.webm",
+        "tips": "/api/mascots/bubu/assets/senang.webm",
+        "kosong": "/api/mascots/bubu/assets/senang.webm",
+        "galat": "/api/mascots/bubu/assets/senang.webm",
+        "tidur": "/api/mascots/bubu/assets/tidur%20nyenyak.mp4",
+    }
+    slots = {slot["key"]: slot for slot in pack["slots"]}
+    assert list(slots) == list(SLOT_KEYS)
+    assert slots["senang"] == {
+        "key": "senang",
+        "fallback": None,
+        "animated": True,
+        "has_image": True,
+        "has_animation": True,
+        "source": "senang",
+    }
+    assert slots["impor"] == {
+        "key": "impor",
+        "fallback": "waspada",
+        "animated": True,
+        "has_image": False,
+        "has_animation": False,
+        "source": "waspada",
+    }
+    assert slots["tidur"] == {
+        "key": "tidur",
+        "fallback": "santai",
+        "animated": True,
+        "has_image": False,
+        "has_animation": True,
+        "source": "senang",
+    }
+    assert slots["avatar"] == {
+        "key": "avatar",
+        "fallback": "senang",
+        "animated": False,
+        "has_image": False,
+        "has_animation": False,
+        "source": "senang",
+    }
+
+    mood = pack_client.get("/api/mood").json()["mascot"]
+    assert mood["animation_url"] == "/api/mascots/bubu/assets/senang.webm"
+    assert mood["transparent"] is True
+
+
+def test_the_shipped_pack_reports_eight_own_pictures_and_no_animation(
+    client: TestClient,
+) -> None:
+    pack = client.get("/api/mascots").json()["packs"][0]
+    assert pack["transparent"] is False
+    assert pack["animations"] == {}
+    assert [slot["key"] for slot in pack["slots"] if slot["has_image"]] == list(SLOT_KEYS[:8])
+    assert not any(slot["has_animation"] for slot in pack["slots"])
+    for slot in pack["slots"]:
+        assert pack["assets"][slot["key"]] == pack["assets"][slot["source"]]
+
+
+@pytest.mark.parametrize(
+    ("name", "media_type"), [("senang.webm", "video/webm"), ("makan.mp4", "video/mp4")]
+)
+def test_a_declared_animation_is_served_as_video_with_ranges(
+    pack_client: TestClient, packs_dir: Path, name: str, media_type: str
+) -> None:
+    root = _animated(packs_dir, "bubu", {"senang": "senang.webm", "makan": "makan.mp4"})
+    (root / "lain.webm").write_bytes(CLIP)
+    url = f"/api/mascots/bubu/assets/{name}"
+    whole = pack_client.get(url)
+    assert whole.status_code == 200
+    assert whole.headers["content-type"] == media_type
+    assert whole.headers["x-content-type-options"] == "nosniff"
+    assert whole.headers["cache-control"] == "max-age=3600"
+    assert whole.headers["accept-ranges"] == "bytes"
+    assert "content-security-policy" not in whole.headers
+    assert whole.content == CLIP
+
+    part = pack_client.get(url, headers={"Range": "bytes=4-19"})
+    assert part.status_code == 206
+    assert part.headers["content-range"] == f"bytes 4-19/{len(CLIP)}"
+    assert part.headers["content-type"] == media_type
+    assert part.headers["x-content-type-options"] == "nosniff"
+    assert part.content == CLIP[4:20]
+
+    # A clip in the folder that the manifest does not name stays private.
+    assert pack_client.get("/api/mascots/bubu/assets/lain.webm").status_code == 404

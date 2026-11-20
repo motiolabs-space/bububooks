@@ -671,6 +671,9 @@ class MascotView:
     asset_url: str
     mood_asset_url: str
     avatar_url: str
+    # The clip that goes with `asset_url`, when the pack has one.
+    animation_url: str | None = None
+    transparent: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -729,14 +732,17 @@ def read_mood(
     mascot: MascotView | None = None
     if pack is not None:
         mood_file = pack.file_for(state.mood.value)
+        shown = pack.resolve(state.expression, fallback=state.mood.value)
         mascot = MascotView(
             pack=pack.id,
             name=pack.name,
-            asset_url=mascots.asset_url(
-                pack, pack.file_for(state.expression, fallback=state.mood.value)
-            ),
+            asset_url=mascots.asset_url(pack, shown.image),
             mood_asset_url=mascots.asset_url(pack, mood_file),
             avatar_url=mascots.asset_url(pack, pack.file_for("avatar")),
+            animation_url=(
+                mascots.asset_url(pack, shown.animation) if shown.animation is not None else None
+            ),
+            transparent=pack.transparent,
         )
     return MoodView(
         state=state,
