@@ -175,10 +175,12 @@ docker compose down              # stop; the data volume is kept
 bash scripts/docker-check.sh     # full check in a throwaway project and volume
 ```
 
-`scripts/docker-check.sh` builds the image, starts it on port 18787 under its own
+`scripts/docker-check.sh` builds the image under its own tag
+(`bububook-check:local`, through `BUBU_IMAGE`), starts it on port 18787 under its own
 Compose project, checks the app, the non-root user, the healthcheck, and that data
-survives a new container on the same volume, then removes what it created. It
-needs a running Docker daemon and network access; CI runs it in the `docker` job.
+survives a new container on the same volume, then removes the containers, the
+volume, and that image. The image of a real install (`bububook:local`) is not
+touched. It needs a running Docker daemon and network access; CI runs it in the `docker` job.
 `backend/tests/test_packaging.py` checks the packaging files without Docker.
 
 ## Pull requests

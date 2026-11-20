@@ -8,7 +8,9 @@ name: bububook
 services:
   bububook:
     build: .
-    image: bububook:local
+    # The tag of the built image. scripts/docker-check.sh sets BUBU_IMAGE to a tag of
+    # its own, so a test build never replaces the image of a real install.
+    image: ${BUBU_IMAGE:-bububook:local}
     restart: unless-stopped
     init: true
     ports:

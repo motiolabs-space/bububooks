@@ -2,9 +2,10 @@
 # Phase 7 acceptance check: builds the image, starts it, and proves that the app
 # answers on its port and that data survives a restart of the container.
 #
-# It uses its own Compose project ("bububook-check"), its own volume, and port 18787,
-# so a running BubuBook and its data are never touched. Everything it creates is
-# removed at the end. Needs a running Docker daemon and network access for the build.
+# It uses its own Compose project ("bububook-check"), its own volume, its own image
+# tag ("bububook-check:local"), and port 18787, so a running BubuBook, its image, and
+# its data are never touched. The containers, the volume, and the image it creates are
+# removed at the end (Docker's build cache stays). Needs a running Docker daemon and network access for the build.
 #
 # Usage: bash scripts/docker-check.sh
 set -euo pipefail
@@ -14,6 +15,8 @@ cd "$ROOT"
 
 PROJECT="bububook-check"
 export BUBU_PORT=18787
+# Not the tag of a real install (bububook:local): see `image` in docker-compose.yml.
+export BUBU_IMAGE="bububook-check:local"
 export BUBU_AI_PROVIDER=none
 BASE="http://127.0.0.1:${BUBU_PORT}"
 compose() { docker compose -p "$PROJECT" "$@"; }
@@ -24,7 +27,9 @@ if ! docker info >/dev/null 2>&1; then
 fi
 
 cleanup() {
-  compose down --volumes --remove-orphans >/dev/null 2>&1 || true
+  # `--rmi all`, not `local`: `local` skips an image that has a tag from the `image`
+  # field. The only image of this project is the BUBU_IMAGE tag set above.
+  compose down --volumes --remove-orphans --rmi all >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 

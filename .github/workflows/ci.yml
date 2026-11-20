@@ -13,6 +13,10 @@ jobs:
     name: Lint and tests
     runs-on: ubuntu-latest
     steps:
+      # The actions are pinned to their major version tag, which the publisher can
+      # move. They are GitHub's own actions, and this workflow holds no secret and
+      # only reads the repository (`permissions` above). Pin them to a commit SHA
+      # before a job is given a secret or write access.
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
@@ -30,7 +34,8 @@ jobs:
       - name: Install backend dependencies
         run: |
           python -m venv .venv
-          .venv/bin/python -m pip install uv
+          # The same uv as the Dockerfile (UV_VERSION) and uv.lock.
+          .venv/bin/python -m pip install "uv==0.13.9"
           .venv/bin/uv sync --locked
 
       - name: Install frontend dependencies
@@ -43,6 +48,8 @@ jobs:
   docker:
     name: Docker image
     runs-on: ubuntu-latest
+    # A build that hangs must not hold a runner for the default six hours.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
