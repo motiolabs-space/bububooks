@@ -3,6 +3,7 @@
 Panduan ini untuk pemilik BubuBook dan pembuat paket karakter: aset apa saja yang
 perlu dibuat, ukurannya, dan cara memasangnya. Status tiap paket bisa dilihat
 langsung di aplikasi, menu **Paket Karakter** (`/karakter`).
+Prompt siap tempel untuk membuat tiap aset ada di [PROMPTS.md](PROMPTS.md).
 
 ## Isi folder
 
