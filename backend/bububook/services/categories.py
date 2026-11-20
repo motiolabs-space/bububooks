@@ -11,7 +11,17 @@ from bububook.schemas.categories import CategoryCreate, CategoryUpdate
 from bububook.services.errors import ConflictError, InvalidInputError, NotFoundError
 from bububook.services.ledger import restamp_expenses_from
 from bububook.services.names import name_key
+from bububook.services.seed import FALLBACK_CATEGORY_NAME, FALLBACK_INCOME_CATEGORY_NAME
 from bububook.services.strategies import active_fund_keys, get_active_strategy
+
+_FALLBACK_NAMES = {
+    CategoryKind.EXPENSE: FALLBACK_CATEGORY_NAME.casefold(),
+    CategoryKind.INCOME: FALLBACK_INCOME_CATEGORY_NAME.casefold(),
+}
+MSG_FALLBACK_STAYS = (
+    "Kategori {name} tidak bisa dihapus: transaksi yang belum cocok dengan kategori lain "
+    "ditampung di sini."
+)
 
 
 def list_categories(session: Session, kind: CategoryKind | None = None) -> Sequence[Category]:
@@ -149,8 +159,27 @@ def update_category(session: Session, category_id: int, data: CategoryUpdate) ->
     return category
 
 
+def is_fallback(session: Session, category: Category) -> bool:
+    """True for the category that takes the rows nothing else matched.
+
+    Categorization finds it by name: the first `Lainnya` among the expense categories
+    and the first `Pemasukan Lainnya` among the income ones (`categorize.load_catalog`).
+    """
+    wanted = _FALLBACK_NAMES.get(category.kind)
+    if wanted is None or category.name.casefold() != wanted:
+        return False
+    same_kind = select(Category.id, Category.name).where(Category.kind == category.kind)
+    first = min(
+        other_id for other_id, name in session.execute(same_kind) if name.casefold() == wanted
+    )
+    return first == category.id
+
+
 def delete_category(session: Session, category_id: int) -> None:
     category = get_category(session, category_id)
+    if is_fallback(session, category):
+        # Without it, rows that match no rule would be left without any category.
+        raise ConflictError(MSG_FALLBACK_STAYS.format(name=category.name))
     if _has_children(session, category_id):
         raise ConflictError("Kategori ini masih punya subkategori, jadi belum bisa dihapus.")
     if _count(session, Transaction, Transaction.category_id == category_id):

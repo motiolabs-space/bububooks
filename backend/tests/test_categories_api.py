@@ -267,6 +267,63 @@ def test_category_in_use_cannot_be_deleted(client: TestClient) -> None:
     assert "aturan" in second.json()["detail"]
 
 
+@pytest.mark.parametrize("name", ["Lainnya", "Pemasukan Lainnya"])
+def test_the_fallback_categories_cannot_be_deleted(client: TestClient, name: str) -> None:
+    # P1-L7: rows that match nothing are parked there.
+    fallback = _by_name(client, name)
+    response = client.delete(f"/api/categories/{fallback['id']}")
+    assert response.status_code == 409
+    assert name in response.json()["detail"]
+    assert "tidak bisa dihapus" in response.json()["detail"]
+    assert client.get(f"/api/categories/{fallback['id']}").status_code == 200
+
+
+def test_another_category_with_the_fallback_name_can_be_deleted(client: TestClient) -> None:
+    parent = _by_name(client, "Belanja")
+    child = _create(client, name="lainnya", kind="expense", parent_id=parent["id"])
+    transfer = _create(client, name="Lainnya", kind="transfer")
+    assert client.delete(f"/api/categories/{child['id']}").status_code == 204
+    assert client.delete(f"/api/categories/{transfer['id']}").status_code == 204
+    # The fallback itself is still there and still refused.
+    assert client.delete(f"/api/categories/{_by_name(client, 'Lainnya')['id']}").status_code == 409
+
+
+def test_a_renamed_fallback_is_an_ordinary_category(client: TestClient) -> None:
+    fallback = _by_name(client, "Lainnya")
+    url = f"/api/categories/{fallback['id']}"
+    assert client.patch(url, json={"name": "Serba-serbi"}).status_code == 200
+    assert client.delete(url).status_code == 204
+
+
+def test_get_session_rolls_back_what_a_failed_request_left_behind(client: TestClient) -> None:
+    """`core.db.get_session`: "one session per request, rolled back on error" (P1-L8)."""
+    from collections.abc import Generator
+    from types import SimpleNamespace
+    from typing import cast
+
+    from sqlalchemy.orm import Session
+
+    from bububook.core.db import get_session
+    from bububook.models import Account
+    from bububook.models.enums import AccountType
+
+    app = client.app
+    request = SimpleNamespace(app=app)
+    dependency = cast("Generator[Session, None, None]", get_session(request))  # type: ignore[arg-type]
+    session = next(dependency)
+    session.add(Account(name="Setengah jalan", type=AccountType.CASH))
+    session.flush()
+    with pytest.raises(RuntimeError, match="gagal"):
+        dependency.throw(RuntimeError("gagal"))
+    assert client.get("/api/accounts").json() == []
+
+    # A refused change leaves the row as it was, through the API as well.
+    category = _by_name(client, "Tagihan")
+    refused = client.patch(f"/api/categories/{category['id']}", json={"name": "Belanja"})
+    assert refused.status_code == 409
+    assert client.get(f"/api/categories/{category['id']}").json()["name"] == "Tagihan"
+
+
 def test_missing_category_is_a_404_in_bahasa_indonesia(client: TestClient) -> None:
     for response in (
         client.get("/api/categories/99999"),

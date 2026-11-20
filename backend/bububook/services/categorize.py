@@ -34,11 +34,10 @@ from bububook.models import Category, Rule, Setting, Transaction
 from bububook.models.enums import CategorizedBy, CategoryKind, Scope, TransactionType
 from bububook.services.keyword_rules import KEYWORD_RULES
 from bububook.services.ledger import sync_ledger
-from bububook.services.seed import FALLBACK_CATEGORY_NAME
+from bububook.services.seed import FALLBACK_CATEGORY_NAME, FALLBACK_INCOME_CATEGORY_NAME
 
 logger = logging.getLogger(__name__)
 
-FALLBACK_INCOME_CATEGORY_NAME = "Pemasukan Lainnya"
 CONFIDENCE_USER_RULE = 1.0
 CONFIDENCE_KEYWORD = 0.9
 CONFIDENCE_FALLBACK = 0.0

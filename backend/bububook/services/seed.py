@@ -29,6 +29,8 @@ SEED_EFFECTIVE_FROM = date(2000, 1, 1)
 
 # Categorization falls back to this expense category (build spec 7.2).
 FALLBACK_CATEGORY_NAME = "Lainnya"
+# The same for money in: an expense category on an income would draw from a fund.
+FALLBACK_INCOME_CATEGORY_NAME = "Pemasukan Lainnya"
 
 MUTED = "#758179"
 FUND_COLORS = {"merah": CORAL, "biru": BLUE, "hijau": GREEN, "emas": GOLD}
@@ -77,7 +79,7 @@ INCOME_CATEGORIES: tuple[CategorySeed, ...] = (
     CategorySeed("Bonus & THR", "🎁"),
     CategorySeed("Usaha", "🏪"),
     CategorySeed("Penghasilan Tambahan", "✨"),
-    CategorySeed("Pemasukan Lainnya", "💰"),
+    CategorySeed(FALLBACK_INCOME_CATEGORY_NAME, "💰"),
 )
 
 TRANSFER_CATEGORIES: tuple[CategorySeed, ...] = (

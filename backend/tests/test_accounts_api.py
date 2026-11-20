@@ -43,7 +43,38 @@ def test_account_number_is_masked_before_it_is_stored(client: TestClient) -> Non
     assert created["masked_number"] == "****-****-****-3456"
     listed = client.get("/api/accounts").json()[0]
     assert "1234" not in listed["masked_number"]
-    assert _create(client, masked_number="9876")["masked_number"] == "9876"
+    # A short number is never kept whole: at least one digit is hidden (P1-L1).
+    assert _create(client, masked_number="9876")["masked_number"] == "*876"
+    assert _create(client, masked_number="123")["masked_number"] == "*23"
+    assert _create(client, masked_number="7")["masked_number"] == "*"
+    assert _create(client, masked_number="12345")["masked_number"] == "*2345"
+    assert _create(client, masked_number="12-34")["masked_number"] == "*2-34"
+    assert _create(client, masked_number="tanpa angka")["masked_number"] == "tanpa angka"
+
+
+def test_a_number_that_is_already_masked_loses_no_further_digit(client: TestClient) -> None:
+    created = _create(client, masked_number="1234567890")
+    assert created["masked_number"] == "******7890"
+    # A form that sends the stored value back must not eat it away, save after save.
+    for _ in range(3):
+        again = client.patch(
+            f"/api/accounts/{created['id']}", json={"masked_number": created["masked_number"]}
+        ).json()
+        assert again["masked_number"] == "******7890"
+    short = _create(client, masked_number="9876")
+    again = client.patch(
+        f"/api/accounts/{short['id']}", json={"masked_number": short["masked_number"]}
+    ).json()
+    assert again["masked_number"] == "*876"
+
+
+def test_name_and_institution_are_stored_as_typed(client: TestClient) -> None:
+    """Only the number field is masked: free text is the user's own (P1-L8)."""
+    created = _create(client, name="  Tabungan 1234567890  ", institution="Bank Contoh 0987654321")
+    assert created["name"] == "Tabungan 1234567890"
+    assert created["institution"] == "Bank Contoh 0987654321"
+    listed = client.get(f"/api/accounts/{created['id']}").json()
+    assert (listed["name"], listed["institution"]) == (created["name"], created["institution"])
 
 
 def test_optional_fields_default_to_null(client: TestClient) -> None:

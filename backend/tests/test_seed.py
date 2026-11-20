@@ -107,6 +107,43 @@ def test_seeded_expense_categories_map_to_a_fund_of_the_strategy(session: Sessio
     assert used == fund_keys
 
 
+# PRD F2, 3 Warna Uang: Merah is daily living, Biru is growth (investment, education),
+# Hijau is protection (emergency fund, insurance), Emas is giving.
+FUND_PURPOSES = {
+    "Makanan & Minuman": "merah",
+    "Transportasi": "merah",
+    "Tagihan": "merah",
+    "Cicilan & Utang": "merah",
+    "Belanja": "merah",
+    "Kesehatan": "merah",
+    "Hiburan": "merah",
+    "Keluarga": "merah",
+    "Lainnya": "merah",
+    "Investasi & Tabungan": "biru",
+    "Pendidikan": "biru",
+    "Dana Darurat": "hijau",
+    "Asuransi": "hijau",
+    "Zakat, Infaq, Sedekah": "emas",
+}
+
+
+def test_seeded_categories_follow_the_fund_purposes_of_the_prd(session: Session) -> None:
+    seed_database(session)
+    categories = session.scalars(select(Category)).all()
+    top_level = {
+        category.name: category.fund_key
+        for category in categories
+        if category.kind == CategoryKind.EXPENSE and category.parent_id is None
+    }
+    assert top_level == FUND_PURPOSES
+    by_id = {category.id: category for category in categories}
+    for name, fund_key in (("Zakat", "emas"), ("Infaq", "emas"), ("Asuransi Jiwa", "hijau")):
+        child = next(category for category in categories if category.name == name)
+        assert child.fund_key == fund_key, name
+        assert child.parent_id is not None
+        assert by_id[child.parent_id].fund_key == fund_key
+
+
 def test_seeded_categories_have_two_levels_only(session: Session) -> None:
     seed_database(session)
     categories = {category.id: category for category in session.scalars(select(Category)).all()}

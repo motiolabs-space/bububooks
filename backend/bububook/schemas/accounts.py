@@ -16,9 +16,15 @@ VISIBLE_DIGITS = 4
 
 
 def mask_account_number(value: str) -> str:
-    """Hide every digit except the last four: `1234-5678-9012` -> `****-****-9012`."""
+    """Hide every digit except the last four: `1234-5678-9012` -> `****-****-9012`.
+
+    A number of four digits or fewer would be stored whole that way, so its first digit
+    is hidden too (`1234` -> `*234`). A value that already holds a `*` was masked
+    before (the stored value sent back by a form) and loses no further digit.
+    """
     total_digits = sum(char.isdigit() for char in value)
-    to_hide = max(total_digits - VISIBLE_DIGITS, 0)
+    at_least = 0 if "*" in value else min(total_digits, 1)
+    to_hide = max(total_digits - VISIBLE_DIGITS, at_least)
     masked: list[str] = []
     for char in value:
         if char.isdigit() and to_hide > 0:
