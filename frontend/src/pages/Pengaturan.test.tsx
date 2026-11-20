@@ -214,4 +214,89 @@ describe("Pengaturan", () => {
     );
     expect(await screen.findByText(id.pengaturan.accountAdded)).toBeInTheDocument();
   });
+
+  const DOMPET = {
+    id: 5,
+    name: "Dompet",
+    type: "cash",
+    institution: null,
+    masked_number: null,
+    currency: "IDR",
+  };
+
+  it("renames an account in its row", async () => {
+    const user = userEvent.setup();
+    let list = [DOMPET];
+    const api = renderPage({
+      "GET /api/accounts": () => list,
+      "PATCH /api/accounts/5": (body: unknown) => {
+        list = [{ ...DOMPET, ...(body as { name: string }) }];
+        return list[0];
+      },
+    });
+    const row = await screen.findByTestId("account-5");
+    await user.click(
+      within(row).getByRole("button", { name: id.pengaturan.accountRenameAria("Dompet") }),
+    );
+    const input = within(row).getByLabelText(id.pengaturan.accountRenameLabel("Dompet"));
+    expect(input).toHaveValue("Dompet");
+    await user.clear(input);
+    await user.type(input, "Dompet harian{Enter}");
+
+    expect(await screen.findByText(id.pengaturan.accountRenamed)).toBeInTheDocument();
+    expect(api.calls.find((call) => call.method === "PATCH")?.body).toEqual({
+      name: "Dompet harian",
+    });
+    expect(
+      await within(screen.getByTestId("account-5")).findByText("Dompet harian"),
+    ).toBeInTheDocument();
+  });
+
+  it("deletes an account only after asking once more", async () => {
+    const user = userEvent.setup();
+    let list = [DOMPET];
+    const api = renderPage({
+      "GET /api/accounts": () => list,
+      "DELETE /api/accounts/5": () => {
+        list = [];
+        return undefined;
+      },
+    });
+    const row = await screen.findByTestId("account-5");
+    await user.click(
+      within(row).getByRole("button", { name: id.pengaturan.accountDeleteAria("Dompet") }),
+    );
+    expect(within(row).getByText(id.pengaturan.accountDeleteAsk("Dompet"))).toBeInTheDocument();
+    expect(api.calls.some((call) => call.method === "DELETE")).toBe(false);
+
+    // Cancel leaves everything as it was.
+    await user.click(within(row).getByRole("button", { name: id.common.cancel }));
+    expect(
+      within(row).queryByText(id.pengaturan.accountDeleteAsk("Dompet")),
+    ).not.toBeInTheDocument();
+
+    await user.click(
+      within(row).getByRole("button", { name: id.pengaturan.accountDeleteAria("Dompet") }),
+    );
+    await user.click(within(row).getByRole("button", { name: id.pengaturan.accountDeleteYes }));
+    expect(await screen.findByText(id.pengaturan.accountDeleted("Dompet"))).toBeInTheDocument();
+    expect(await screen.findByText(id.pengaturan.accountsEmpty)).toBeInTheDocument();
+  });
+
+  it("shows the backend's own message when an account cannot be deleted", async () => {
+    const user = userEvent.setup();
+    const refusal = "Akun ini masih punya transaksi, jadi belum bisa dihapus.";
+    renderPage({
+      "GET /api/accounts": [DOMPET],
+      "DELETE /api/accounts/5": () =>
+        new Response(JSON.stringify({ detail: refusal }), { status: 409 }),
+    });
+    const row = await screen.findByTestId("account-5");
+    await user.click(
+      within(row).getByRole("button", { name: id.pengaturan.accountDeleteAria("Dompet") }),
+    );
+    await user.click(within(row).getByRole("button", { name: id.pengaturan.accountDeleteYes }));
+    expect(await within(row).findByRole("alert")).toHaveTextContent(refusal);
+    expect(within(row).getByText("Dompet")).toBeInTheDocument();
+  });
 });

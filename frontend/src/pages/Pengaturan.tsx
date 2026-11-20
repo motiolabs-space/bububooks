@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 
 import { errorText } from "../api/client";
 import { BACKUP_URL, allocationExportUrl, api } from "../api/endpoints";
-import type { AccountCreate, MoodThresholds, Settings, Transaction } from "../api/types";
+import type { Account, AccountCreate, MoodThresholds, Settings, Transaction } from "../api/types";
 import { useLoad } from "../api/useLoad";
 import { AccountForm } from "../components/AccountForm";
 import { useToast } from "../components/Toast";
@@ -327,6 +327,134 @@ function DataCard({ settings }: { settings: Settings }) {
   );
 }
 
+/** One account: its name and type, with rename and delete (asked once more) in the row. */
+function AccountRow({ account, onChanged }: { account: Account; onChanged: () => void }) {
+  const { toast } = useToast();
+  const [mode, setMode] = useState<"view" | "rename" | "delete">("view");
+  const [name, setName] = useState(account.name);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function run(work: () => Promise<unknown>, done: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      await work();
+      toast(done);
+      setMode("view");
+      onChanged();
+    } catch (reason) {
+      // As the backend wrote it, for example that an account with transactions stays.
+      setError(errorText(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function rename(event: FormEvent) {
+    event.preventDefault();
+    const next = name.trim();
+    if (!next) return;
+    void run(() => api.updateAccount(account.id, { name: next }), id.pengaturan.accountRenamed);
+  }
+
+  function back() {
+    setMode("view");
+    setName(account.name);
+    setError(null);
+  }
+
+  return (
+    <div
+      className="settings-row flex-wrap"
+      style={{ padding: "10px 0" }}
+      data-testid={`account-${account.id}`}
+    >
+      {mode === "rename" ? (
+        <form className="flex min-w-0 flex-1 flex-wrap items-center gap-2" onSubmit={rename}>
+          <input
+            className="input compact min-w-0 flex-1"
+            aria-label={id.pengaturan.accountRenameLabel(account.name)}
+            maxLength={120}
+            autoFocus
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+          />
+          <Button type="submit" size="sm" disabled={busy || !name.trim()}>
+            {id.common.save}
+          </Button>
+          <Button variant="ghost" size="sm" onClick={back}>
+            {id.common.cancel}
+          </Button>
+        </form>
+      ) : (
+        <>
+          <div className="min-w-0">
+            <strong className="break-words">{account.name}</strong>
+            {account.institution ? <div className="muted small">{account.institution}</div> : null}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Pill tone="gray">{id.accountType[account.type]}</Pill>
+            {mode === "view" ? (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  aria-label={id.pengaturan.accountRenameAria(account.name)}
+                  onClick={() => {
+                    setName(account.name);
+                    setError(null);
+                    setMode("rename");
+                  }}
+                >
+                  {id.pengaturan.accountRename}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  aria-label={id.pengaturan.accountDeleteAria(account.name)}
+                  onClick={() => {
+                    setError(null);
+                    setMode("delete");
+                  }}
+                >
+                  {id.common.delete}
+                </Button>
+              </>
+            ) : null}
+          </div>
+        </>
+      )}
+      {mode === "delete" ? (
+        <div className="flex w-full flex-wrap items-center gap-2" role="group">
+          <span className="small">{id.pengaturan.accountDeleteAsk(account.name)}</span>
+          <Button
+            variant="danger"
+            size="sm"
+            disabled={busy}
+            onClick={() =>
+              void run(
+                () => api.deleteAccount(account.id),
+                id.pengaturan.accountDeleted(account.name),
+              )
+            }
+          >
+            {id.pengaturan.accountDeleteYes}
+          </Button>
+          <Button variant="ghost" size="sm" onClick={back}>
+            {id.common.cancel}
+          </Button>
+        </div>
+      ) : null}
+      {error ? (
+        <Callout tone="rose" className="small w-full" role="alert">
+          {error}
+        </Callout>
+      ) : null}
+    </div>
+  );
+}
+
 function AccountsCard() {
   const { toast } = useToast();
   const accounts = useLoad(() => api.accounts());
@@ -358,15 +486,7 @@ function AccountsCard() {
           ) : (
             <div className="mb-3">
               {list.map((account) => (
-                <div key={account.id} className="settings-row" style={{ padding: "10px 0" }}>
-                  <div>
-                    <strong>{account.name}</strong>
-                    {account.institution ? (
-                      <div className="muted small">{account.institution}</div>
-                    ) : null}
-                  </div>
-                  <Pill tone="gray">{id.accountType[account.type]}</Pill>
-                </div>
+                <AccountRow key={account.id} account={account} onChanged={accounts.reload} />
               ))}
             </div>
           )

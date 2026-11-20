@@ -10,6 +10,7 @@ export const id = {
   errors: {
     invalid: "Ada isian yang belum pas. Coba periksa lagi, ya.",
     invalidField: (field: string) => `Isian "${field}" belum pas. Coba periksa lagi, ya.`,
+    notFound: "Yang dicari tidak ketemu. Mungkin sudah dihapus atau alamatnya berubah.",
     // Field names of the API, as the forms call them.
     fields: {
       amount: "Jumlah",
@@ -156,6 +157,10 @@ export const id = {
     notFoundTitle: "Halaman ini belum ada",
     notFoundBody: "Bubu sudah mencari ke kolong sofa, tapi halamannya tidak ketemu.",
     notFoundCta: "Ke Beranda",
+    loadFailedTitle: "Halaman ini belum bisa dibuka",
+    loadFailedBody:
+      "Sepertinya BubuBook baru saja diperbarui. Muat ulang halamannya supaya Bubu mengambil versi terbaru.",
+    loadFailedCta: "Muat ulang",
   },
   health: {
     label: "Status server",
@@ -282,6 +287,8 @@ export const id = {
     submit: "💚 Simpan & beri makan Bubu",
     splitTitle: "Pembagian ke Pos Dana",
     splitAuto: (strategy: string) => `Otomatis mengikuti ${strategy}.`,
+    splitOtherMonth:
+      "Tanggalnya di bulan lain, sedangkan pratinjau ini memakai strategi yang berlaku hari ini. Pembagian yang tersimpan mengikuti strategi di bulan itu, jadi bisa sedikit berbeda.",
     splitCustomToggle: "Atur pembagian sendiri untuk pemasukan ini",
     splitTotal: (total: string, amount: string) => `Total ${total} dari ${amount}`,
     splitMismatch: (diff: string) => `Selisih ${diff}. Jumlah pembagian harus sama dengan nominal.`,
@@ -382,6 +389,8 @@ export const id = {
       "Mutasi bank, kartu kredit, atau ekspor dompet digital dan marketplace. Transaksi yang sama tidak akan tercatat dua kali.",
     dropTitle: "Tarik berkas ke sini, atau pilih dari laptop",
     dropHint: "CSV, XLSX, atau PDF, maksimal 25 MB",
+    formatsLabel: "Format berkas yang bisa dibaca",
+    formats: ["📄 CSV", "📊 XLSX", "📑 PDF"],
     choose: "Pilih berkas",
     fileInput: "Berkas laporan",
     uploading: "Bubu sedang membaca berkasmu…",
@@ -510,6 +519,11 @@ export const id = {
     title: "Ke mana setiap pemasukan dibagi",
     subtitle: "Setiap pemasukan dengan pembagiannya, dan saldo berjalan tiap Pos Dana.",
     export: "⬇ Ekspor CSV",
+    kpiIncome: "Pemasukan",
+    kpiAllocated: "Dialokasikan",
+    kpiAllocatedDesc: "Jatah yang masuk ke Pos Dana",
+    kpiUsed: "Terpakai",
+    kpiUsedDesc: "Diambil dari Pos Dana bulan ini",
     incomesTitle: "Pemasukan bulan ini",
     incomesEmpty: "Belum ada pemasukan di bulan ini. Begitu ada, pembagiannya muncul di sini.",
     recordIncome: "Catat pemasukan",
@@ -611,6 +625,12 @@ export const id = {
     planned: "Rencana",
     actual: "Realisasi",
     milestonesTitle: "Milestone",
+    milestoneName: {
+      25: "Mulai terasa nyata",
+      50: "Setengah jalan",
+      75: "Selangkah lagi",
+      100: "Sampai di tujuan",
+    },
     reached: "Tercapai",
     notYet: "Belum",
     checklistTitle: "Setoran per bulan",
@@ -712,7 +732,7 @@ export const id = {
     strategyActive: "Strategi yang sedang dipakai",
     backupDownload: "Unduh cadangan",
     backupHint:
-      "Cadangan berisi seluruh catatanmu dalam satu berkas .db. Simpan di tempat yang aman. Untuk memulihkan: tutup BubuBook, lalu taruh berkas itu di folder data dengan nama bububook.db.",
+      "Cadangan berisi seluruh catatanmu dalam satu berkas .db. Simpan di tempat yang aman. Untuk memulihkan: tutup BubuBook, ganti bububook.db di folder data dengan berkas cadangan itu, lalu hapus bububook.db-journal, bububook.db-wal, dan bububook.db-shm di folder yang sama kalau ada. Setelah itu baru jalankan BubuBook lagi.",
     csvHeader: [
       "Tanggal",
       "Jenis",
@@ -732,6 +752,14 @@ export const id = {
     accountInstitution: "Bank atau penyedia (opsional)",
     accountAdd: "Tambah akun",
     accountAdded: "Akun ditambahkan.",
+    accountRename: "Ubah nama",
+    accountRenameAria: (name: string) => `Ubah nama akun ${name}`,
+    accountRenameLabel: (name: string) => `Nama baru untuk akun ${name}`,
+    accountRenamed: "Nama akun diperbarui.",
+    accountDeleteAria: (name: string) => `Hapus akun ${name}`,
+    accountDeleteAsk: (name: string) => `Hapus akun ${name}?`,
+    accountDeleteYes: "Ya, hapus",
+    accountDeleted: (name: string) => `Akun ${name} dihapus.`,
     version: (version: string) => `BubuBook versi ${version}`,
   },
   kategori: {
@@ -852,7 +880,6 @@ export const id = {
     accountTitle: "Tambah akun pertamamu",
     accountBubble: "Rekening, dompet digital, atau uang tunai. Boleh juga dilewati dulu.",
     skip: "Lewati dulu",
-    finish: "Masuk ke Beranda →",
     saveAndFinish: "Simpan akun & masuk ke Beranda →",
     previous: "← Kembali",
     next: "Lanjut →",
@@ -874,7 +901,6 @@ export const id = {
     },
     privacy: "Membuka halaman ini tidak mengirim data apa pun. Tautan dibuka di tab baru.",
   },
-  // @@sections
 } as const;
 
 export type Strings = typeof id;

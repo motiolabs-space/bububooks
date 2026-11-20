@@ -60,6 +60,9 @@ export const api = {
 
   accounts: () => apiGet<Account[]>("/accounts"),
   createAccount: (data: AccountCreate) => apiPost<Account>("/accounts", data),
+  updateAccount: (id: number, data: Partial<AccountCreate>) =>
+    apiPatch<Account>(`/accounts/${id}`, data),
+  deleteAccount: (id: number) => apiDelete(`/accounts/${id}`),
   categories: (kind?: CategoryKind) => apiGet<Category[]>(`/categories${query({ kind })}`),
   createCategory: (data: CategoryCreate) => apiPost<Category>("/categories", data),
   updateCategory: (id: number, data: CategoryUpdate) =>
