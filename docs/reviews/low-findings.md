@@ -92,37 +92,37 @@ Files under `frontend/src/` only.
 | Id | Finding | Files | Status | Note |
 |---|---|---|---|---|
 | P0-L12 | Header logo is a 118 kB image shown at 38 px | `frontend/src/assets/bububook-logo.webp` | done | Since Phase 6 M4 the brand mark is the mascot pack's avatar. The logo file is no longer imported anywhere and can be deleted. |
-| P6-L1 | `1,5` is accepted and rounded to Rp2 | `frontend/src/lib/money.ts`, `frontend/src/lib/money.test.ts` | open | Without a suffix accept only `,0` or `,00` as decimals; refuse the rest. |
-| P6-L2 | `amount * percent` passes 2^53 above about Rp900 miliar | `frontend/src/lib/money.ts` | open | Split as `Math.floor(amount / 10000) * percent + Math.floor(((amount % 10000) * percent) / 10000)`. |
-| P6-L3 | Split preview uses the active strategy, not the one of the transaction date | `frontend/src/pages/CatatTransaksi.tsx`, `frontend/src/i18n/id.ts` | open | Say that the preview follows today's strategy when the date lies in another month (the saved panel already shows the real split). |
-| P6-L4 | Template percentages print `33.33` with a dot | `frontend/src/components/StrategyEditor.tsx` | open | Line 166: `formatPercentInput(fund.percent)` instead of `fund.percent / 100`. |
+| P6-L1 | `1,5` is accepted and rounded to Rp2 | `frontend/src/lib/money.ts`, `frontend/src/lib/money.test.ts` | fixed | Only `,0` or `,00` may follow the comma of a plain amount; `1,5` is refused. Tests in `money.test.ts`. |
+| P6-L2 | `amount * percent` passes 2^53 above about Rp900 miliar | `frontend/src/lib/money.ts` | fixed | The product is split (`whole * percent + floor(rest * percent / 10000)`); checked against BigInt in a test. |
+| P6-L3 | Split preview uses the active strategy, not the one of the transaction date | `frontend/src/pages/CatatTransaksi.tsx`, `frontend/src/i18n/id.ts` | fixed | A line under the preview says it follows today's strategy when the date is in another month. |
+| P6-L4 | Template percentages print `33.33` with a dot | `frontend/src/components/StrategyEditor.tsx` | fixed | `formatPercentInput`; test with a 33,33 template. |
 | P6-L5 | Import history listed the UTC day | `frontend/src/pages/Impor.tsx` | done | Fixed with E2E B4 (`formatTimestamp`). |
-| P6-L6 | Header-row select offers rows 1 to 10 only | `frontend/src/pages/Impor.tsx` | open | Add the guessed row to the options when it is above 10. |
-| P6-L7 | Pengaturan can add an account but not rename or delete one | `frontend/src/pages/Pengaturan.tsx`, `frontend/src/api/endpoints.ts`, `frontend/src/i18n/id.ts` | open | Add `updateAccount` and `deleteAccount` calls and rename and delete actions in the account list; show the backend's 409 message. |
-| P6-L8 | With a Darurat expense the bubble and the support line say the same sentence | `frontend/src/mascot/MoodCard.tsx` | open | Hide `support` when `message` already contains it. |
-| P6-L9 | An English `"Not Found"` detail would be shown as is | `frontend/src/api/client.ts`, `frontend/src/i18n/id.ts` | open | Map a 404 whose detail is `Not Found` to an `id.ts` line. |
-| P6-L10 | Leftover `// @@sections` marker | `frontend/src/i18n/id.ts` | open | Delete line 877. |
-| P6-L11 | Missing frontend tests | `frontend/src/pages/` (new `Pendapatan.test.tsx`), `frontend/src/lib/money.test.ts` | open | `1.500rb`, `AmountInput`, the 422 path, the `rel` attribute, dark theme, and widths are covered now. Left: Pendapatan edit, delete, and `Sudah diterima`; plain `1,5` (with P6-L1). |
-| P6-L12 | A stale tab fails on a missing lazy chunk | `frontend/src/App.tsx` | open | The backend half is done (Phase 0 M3: 404 for missing assets). Left: an error boundary around the lazy `DetailRencana` route that offers a reload. |
-| P6-L13 | Estimate and milestone amounts are computed in the browser | `frontend/src/pages/DetailRencana.tsx` | open | The form estimate is labelled "perkiraan". Left: integer division for the milestone amounts instead of `Math.round`. |
-| P6-D1 | Double focus ring on inputs (gold outline plus green ring) | `frontend/src/index.css` | open | `.input:focus-visible { outline: none }`. |
-| P6-D2 | Dark theme gives the round sidebar avatar a 16px radius | `frontend/src/index.css` | open | Split the selector at line 488 so only `.empty-state img` gets the radius. |
-| P6-D3 | `.milestone .num` is 38px / 10px, design has 34px | `frontend/src/index.css` | open | 34px and inherit the font size. |
-| P6-D4 | Chart box 230px flat, design 210px with a gradient | `frontend/src/index.css` | open | 210px and `linear-gradient(#fff, #fafdfa)` in the light theme. |
+| P6-L6 | Header-row select offers rows 1 to 10 only | `frontend/src/pages/Impor.tsx` | fixed | The guessed row is added as an option when it is above 10; test with row 15. |
+| P6-L7 | Pengaturan can add an account but not rename or delete one | `frontend/src/pages/Pengaturan.tsx`, `frontend/src/api/endpoints.ts`, `frontend/src/i18n/id.ts` | fixed | Rename and delete (asked once more) in each account row; the backend's 409 message is shown in the row. `updateAccount`, `deleteAccount` added. |
+| P6-L8 | With a Darurat expense the bubble and the support line say the same sentence | `frontend/src/mascot/MoodCard.tsx` | fixed | The support line drops the sentences the bubble already says (the backend's two texts share one sentence, not the whole line). |
+| P6-L9 | An English `"Not Found"` detail would be shown as is | `frontend/src/api/client.ts`, `frontend/src/i18n/id.ts` | fixed | A 404 with the detail `Not Found` shows `id.errors.notFound`; a 404 message of the backend itself is kept. |
+| P6-L10 | Leftover `// @@sections` marker | `frontend/src/i18n/id.ts` | fixed | Marker deleted. |
+| P6-L11 | Missing frontend tests | `frontend/src/pages/` (new `Pendapatan.test.tsx`), `frontend/src/lib/money.test.ts` | fixed | New `Pendapatan.test.tsx` (edit, cancel, refused edit, delete, `Sudah diterima`); plain `1,5` in `money.test.ts`. |
+| P6-L12 | A stale tab fails on a missing lazy chunk | `frontend/src/App.tsx` | fixed | `components/LoadBoundary.tsx` around the lazy `DetailRencana` route offers a reload; tested with a lazy import that fails. |
+| P6-L13 | Estimate and milestone amounts are computed in the browser | `frontend/src/pages/DetailRencana.tsx` | fixed | Integer math, rounded up to the first rupiah that reaches the step (matches the backend's `progress_bp`); logged in ASSUMPTIONS. |
+| P6-D1 | Double focus ring on inputs (gold outline plus green ring) | `frontend/src/index.css` | fixed | `.input:focus-visible { outline: none }`; the green ring stays. |
+| P6-D2 | Dark theme gives the round sidebar avatar a 16px radius | `frontend/src/index.css` | fixed | Selector split; the dark sidebar avatar stays round. |
+| P6-D3 | `.milestone .num` is 38px / 10px, design has 34px | `frontend/src/index.css` | fixed | 34px, font size inherited. |
+| P6-D4 | Chart box 230px flat, design 210px with a gradient | `frontend/src/index.css` | fixed | 210px and the gradient in the light theme; `--color-paper` in the dark theme. |
 | P6-D5 | `.grid-3.keep-3` hides `.kpi-icon` and uses an 8px gap | `frontend/src/index.css` | wontfix | Settled with H3: the compact row now exists only from 441px to 520px, a choice recorded in ASSUMPTIONS (Phase 6 review fixes). |
-| P6-D6 | `.callout.rose` gained a border and a text color | `frontend/src/index.css` | open | Background only, as in the design. |
-| P6-D7 | Theme tabs pushed off-centre by `.tabs { margin-bottom: 16px }` | `frontend/src/pages/Pengaturan.tsx`, `frontend/src/index.css` | open | No bottom margin for tabs inside a `.settings-row`. |
-| P6-D8 | The `santai` image on Tips Keuangan shows as a cream box | `frontend/src/pages/TipsKeuangan.tsx` | open | `mix-blend-multiply` in the light theme, normal blend plus radius in the dark theme. |
-| P6-D9 | `Beri makan Bubu` appears twice on Beranda | `frontend/src/pages/Beranda.tsx` | open | Keep the hero button; remove the one in the page heading. |
-| P6-D10 | Empty `<label>` above the Darurat check | `frontend/src/pages/CatatTransaksi.tsx` | open | Put `.check` straight in a `.field` div instead of `<Field label="">`. |
-| P6-D11 | Row of grey source pills under the drop zone was dropped | `frontend/src/pages/Impor.tsx`, `frontend/src/i18n/id.ts` | open | Neutral format pills (CSV, XLSX, PDF); no bank names, since no samples exist. |
+| P6-D6 | `.callout.rose` gained a border and a text color | `frontend/src/index.css` | fixed | Background only; the text is the callout's own dark green. |
+| P6-D7 | Theme tabs pushed off-centre by `.tabs { margin-bottom: 16px }` | `frontend/src/pages/Pengaturan.tsx`, `frontend/src/index.css` | fixed | `.settings-row .tabs { margin-bottom: 0 }`. |
+| P6-D8 | The `santai` image on Tips Keuangan shows as a cream box | `frontend/src/pages/TipsKeuangan.tsx` | fixed | New `.bubu-note` class: multiply on a light card, normal blend and 16px radius in the dark theme. |
+| P6-D9 | `Beri makan Bubu` appears twice on Beranda | `frontend/src/pages/Beranda.tsx` | fixed | The heading button is gone; the hero keeps it. |
+| P6-D10 | Empty `<label>` above the Darurat check | `frontend/src/pages/CatatTransaksi.tsx` | fixed | `.check` sits in a plain `.field` div. |
+| P6-D11 | Row of grey source pills under the drop zone was dropped | `frontend/src/pages/Impor.tsx`, `frontend/src/i18n/id.ts` | fixed | Gray pills CSV, XLSX, PDF under the drop zone; no bank names (ASSUMPTIONS). |
 | P6-D12 | Strategi Alokasi shows bar rows plus a table, not one card per Pos Dana | `frontend/src/pages/StrategiAlokasi.tsx` | wontfix | The review calls it optional and the screen has no design of its own; the layout was just stabilised at 360px (E2E B2). |
-| P6-D13 | Pencatatan Alokasi has no KPI trio on top | `frontend/src/pages/PencatatanAlokasi.tsx`, `frontend/src/i18n/id.ts` | open | Income, allocated, and used of the month as three `Kpi` cards in a `grid-3 keep-3`. |
+| P6-D13 | Pencatatan Alokasi has no KPI trio on top | `frontend/src/pages/PencatatanAlokasi.tsx`, `frontend/src/i18n/id.ts` | fixed | Pemasukan, Dialokasikan, Terpakai as three `Kpi` cards on top. |
 | P6-D14 | Plan icon is fixed to two emoji | `frontend/src/pages/RencanaKeuangan.tsx` | wontfix | An icon per plan needs a new column, a migration, and a picker; guessing it from the name is not worth it. |
-| P6-D15 | Milestone rows have no title, only the amount | `frontend/src/pages/DetailRencana.tsx`, `frontend/src/i18n/id.ts` | open | `<strong>` title per step plus the amount in muted text. |
-| P6-D16 | Pengaturan: `<code>` is unstyled; storage KPI row dropped | `frontend/src/index.css` | open | Style `code` (small monospace on a soft background). The KPI row stays out: the backend reports no storage figures. |
-| P6-D17 | Two "finish" buttons on the last onboarding step | `frontend/src/pages/Onboarding.tsx` | open | Keep the skip button of the account form; drop the outline `finish` in the stepper row on the last step. |
-| P6-D18 | Default Recharts tooltip in the dark theme | `frontend/src/components/PlanCharts.tsx` | open | Set `contentStyle` and `labelStyle` from the theme tokens. |
+| P6-D15 | Milestone rows have no title, only the amount | `frontend/src/pages/DetailRencana.tsx`, `frontend/src/i18n/id.ts` | fixed | A title per step (design wording for 25, 50, 75; `Sampai di tujuan` for 100) with the amount in muted text. |
+| P6-D16 | Pengaturan: `<code>` is unstyled; storage KPI row dropped | `frontend/src/index.css` | fixed | `code` is small monospace on a soft background, in both themes. The KPI row stays out. |
+| P6-D17 | Two "finish" buttons on the last onboarding step | `frontend/src/pages/Onboarding.tsx` | fixed | The stepper row no longer has a second finish button; save or skip in the account form. |
+| P6-D18 | Default Recharts tooltip in the dark theme | `frontend/src/components/PlanCharts.tsx` | fixed | `contentStyle`, `labelStyle`, `itemStyle` from the theme tokens. |
 | P6-D19 | 13px is set on `html`, so `rem` and Tailwind spacing shrink | `frontend/src/index.css` | wontfix | Moving it to `body` rescales every rem-based size on all screens, which were tuned and checked at this base. |
 
 ## docs-packaging
