@@ -1,12 +1,12 @@
 # BubuBook Run Summary
 
-**Status: all 8 phases (0 to 7) completed, followed by two rounds of fixes.**
-Latest branch: `review-fixes` (stacked on `e2e-fixes`, which is stacked on
-`phase-7`). Nothing was pushed or merged. Each phase has its own branch
+**Status: all 8 phases (0 to 7) completed, followed by three rounds of fixes.**
+Latest branch: `low-fixes` (stacked on `review-fixes`, `e2e-fixes`, and
+`phase-7`, in that order). Nothing was pushed or merged. Each phase has its own branch
 `phase-N` and a tag `phase-N-done`.
 
-Last verify on `review-fixes`: `bash scripts/verify.sh` exits 0 (976 backend
-tests, 135 frontend tests, ruff, mypy, eslint, prettier, typecheck, frontend build).
+Last verify on `low-fixes`: `bash scripts/verify.sh` exits 0 (1107 backend
+tests, 166 frontend tests, ruff, mypy, eslint, prettier, typecheck, frontend build).
 
 After the phases:
 
@@ -15,6 +15,8 @@ After the phases:
   re-tested on a running instance.
 - `review-fixes`: the open MEDIUM review findings were closed
   (`docs/reviews/open-findings-fixes.md`), and a "Kategori & Aturan" screen was added.
+- `low-fixes`: the 93 LOW review findings were triaged and the 72 that were still
+  open and fixable were fixed (`docs/reviews/low-findings.md`, one row per finding).
 
 **Not verified: the Docker image has never been built or run.** The Docker
 daemon was not running on this machine, so the Phase 7 acceptance check
@@ -85,9 +87,38 @@ Behavior changes from these fixes that the owner should know:
 - A strategy can be scheduled for a coming month and cancelled before it starts.
 - The database gets migration `0005` on the next start.
 
-LOW findings were left alone by rule. They are listed in each review file:
-phase 0 (about 12 open), phase 1 (8), phase 2 (11), phase 3 (5), phase 4 (6),
-phase 5 (7), phase 6 (13), phase 7 (10).
+LOW findings: 93 in the phase reviews, triaged in `docs/reviews/low-findings.md`.
+72 were fixed on `low-fixes`, 10 had already been fixed by earlier rounds, and
+11 are left:
+
+- Owner decision or missing service: P4-L1 (a plan deposit whose type is changed
+  loses its plan), P4-L2 (`saved_amount` never goes below zero), P4-L6 and P5-L6
+  (PostgreSQL only), P7-L9 ("sumber terbuka" wording while no license is chosen).
+- Not fixed on purpose: P1-L2, P1-L6, and the design items P6-D5, D12, D14, D19
+  (reasons in the triage file).
+
+Three fixes are narrower than the finding asked for: migrations are all or
+nothing on the migration connection only (P1-L3), a match-all regex is refused
+for new rules only (P3-L3), and only the parsed mascot manifest is cached (P5-L2).
+
+Behavior changes from the LOW fixes:
+
+- The access log no longer shows query strings, so typed search text stays out of it.
+- Migration `0006` adds range checks on fund percentages and the mood meters.
+- `Lainnya` and `Pemasukan Lainnya` cannot be deleted.
+- Accounts can be renamed and deleted in Pengaturan.
+- An amount typed as `1,5` is refused instead of saved as Rp2 (`1,5jt` still works).
+- A CSV whose dates mix day-first and month-first waits for confirmation; a PDF
+  above 200 pages is refused; a two-digit year such as `99` reads as 1999.
+- The allocation CSV has a second section with the balance of each Pos Dana.
+- The README and the Pengaturan hint give safe restore steps (remove left-over
+  `-journal`, `-wal`, `-shm` files). The plain-run steps were tried on a scratch
+  folder; the Docker variant was not run.
+
+Checked by the orchestrator after the round: full verify, the API scenarios in
+`scripts/e2e/` on a clean instance (88 of 89; the one failure is the known-wrong
+test D5), and the owner's database migrating to `0006` on start. No phone-width
+check of the frontend changes was done.
 
 Known gaps that are not review findings:
 
@@ -101,7 +132,7 @@ Known gaps that are not review findings:
 Every design mismatch rated MEDIUM or HIGH in the Phase 6 review was fixed.
 Still open:
 
-- 19 LOW design mismatches, D1 to D19 in `docs/reviews/phase-6.md`.
+- 4 LOW design mismatches (D5, D12, D14, D19 in `docs/reviews/phase-6.md`); the other 15 were fixed on `low-fixes`.
 - Pengaturan is one page of cards; the design has three pages (profile, AI, storage).
 - Onboarding has four steps; the design has three.
 - Detail Rencana uses a Recharts line chart instead of the design's hand-drawn SVG chart.
