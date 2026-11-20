@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import insert, select
+from sqlalchemy import event, insert, select
 
 from bububook.core.settings import REPO_ROOT, Settings
 from bububook.models import Category, Transaction
@@ -19,6 +19,10 @@ from bububook.services.reminders import add_months, next_occurrence
 from tests.ledger_fixtures import TODAY, expense, income, pin_today, record
 
 D = dt.date
+# One dashboard read is 30 SQL statements today, whatever the number of rows. The room
+# is for a new card on the page, not for a loop over rows or months.
+MAX_DASHBOARD_STATEMENTS = 60
+WRITES = ("INSERT", "UPDATE", "DELETE")
 
 
 @pytest.fixture(autouse=True)
@@ -160,6 +164,25 @@ def test_dashboard_stays_fast_with_50000_transactions(client: TestClient) -> Non
         assert result.incomes_allocated == total // 25
         assert result.expenses_stamped == total - total // 25
 
+    # How much work one read is, counted and not timed (P4-L4, P5-L4): the number of
+    # SQL statements does not depend on how busy the machine is. A loop over rows or
+    # over months would show up here as hundreds of statements.
+    statements: list[str] = []
+
+    def count(conn: Any, cursor: Any, statement: str, *args: Any) -> None:
+        statements.append(statement)
+
+    engine = client.app.state.engine  # type: ignore[attr-defined]
+    client.get("/api/dashboard", params={"month": "2026-10"})  # the first read saves the snapshot
+    event.listen(engine, "before_cursor_execute", count)
+    try:
+        assert client.get("/api/dashboard", params={"month": "2026-10"}).status_code == 200
+    finally:
+        event.remove(engine, "before_cursor_execute", count)
+    assert 0 < len(statements) <= MAX_DASHBOARD_STATEMENTS, len(statements)
+    # A read of a month that was already looked at changes nothing.
+    assert not [text for text in statements if text.lstrip().upper().startswith(WRITES)]
+
     timings: list[float] = []
     body: dict[str, Any] = {}
     for _ in range(3):
@@ -169,7 +192,8 @@ def test_dashboard_stays_fast_with_50000_transactions(client: TestClient) -> Non
         assert response.status_code == 200
         body = response.json()
     # The best of three runs must meet the PRD target; a normal run takes a small
-    # fraction of it, so this only fails when the aggregation stops scaling.
+    # fraction of it, so this only fails when the aggregation stops scaling. It is the
+    # loose bound: the statement count above is the check that cannot flake.
     assert min(timings) < 1.0, timings
 
     # The figures are the real sums, not an estimate.

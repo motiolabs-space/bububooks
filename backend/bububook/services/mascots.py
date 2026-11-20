@@ -125,21 +125,67 @@ def _text(raw: Any, limit: int) -> str:
     return raw.strip()[:limit] if isinstance(raw, str) else ""
 
 
+# A manifest as it was last read: (modification time, size) and what it held, or
+# `_UNREADABLE`. Every mood read, dashboard read, and picture request asks for the
+# pack, and the manifest changes only when someone edits it. The files a manifest
+# names are still checked on every call: whether a file may be served is never cached.
+_Signature = tuple[int, int]
+_UNREADABLE: Any = object()
+_MANIFESTS: dict[Path, tuple[_Signature, Any]] = {}
+# What was last written to the log about a pack, so that a broken pack in the folder
+# is reported once per change and not on every request.
+_REPORTED: dict[Path, tuple[_Signature, str]] = {}
+MAX_REMEMBERED_MANIFESTS = 64
+
+
+def _report(manifest: Path, signature: _Signature, pack_id: str, problem: str) -> None:
+    if _REPORTED.get(manifest) == (signature, problem):
+        return
+    if len(_REPORTED) >= MAX_REMEMBERED_MANIFESTS:
+        _REPORTED.clear()
+    _REPORTED[manifest] = (signature, problem)
+    logger.warning("mascot pack %s: %s", pack_id, problem)
+
+
+def _manifest_data(manifest: Path, signature: _Signature) -> Any:
+    """The parsed manifest, read again only when the file has changed."""
+    remembered = _MANIFESTS.get(manifest)
+    if remembered is not None and remembered[0] == signature:
+        return remembered[1]
+    try:
+        # `utf-8-sig`: some Windows editors save "UTF-8 with BOM", which is still UTF-8.
+        data = json.loads(manifest.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError, RecursionError, MemoryError):
+        data = _UNREADABLE
+    if len(_MANIFESTS) >= MAX_REMEMBERED_MANIFESTS:
+        _MANIFESTS.clear()
+    _MANIFESTS[manifest] = (signature, data)
+    return data
+
+
 def load_pack(mascots_dir: Path, pack_id: str) -> MascotPack | None:
     """Read one pack. None when the folder or its manifest cannot be used."""
     if not PACK_ID.fullmatch(pack_id):
         return None
     folder = mascots_dir / pack_id
     manifest = folder / MANIFEST_NAME
+    signature: _Signature = (0, 0)
     # One guard for reading and checking: a pack is a file from someone else, and
     # nothing in it may take the app down. `json.loads` raises RecursionError on deep
     # nesting, and resolving a path can fail on its own.
     try:
-        if not manifest.is_file() or manifest.stat().st_size > MAX_MANIFEST_BYTES:
+        if not manifest.is_file():
             return None
-        data = json.loads(manifest.read_text(encoding="utf-8"))
+        stat = manifest.stat()
+        if stat.st_size > MAX_MANIFEST_BYTES:
+            return None
+        signature = (stat.st_mtime_ns, stat.st_size)
+        data = _manifest_data(manifest, signature)
+        if data is _UNREADABLE:
+            _report(manifest, signature, pack_id, "manifest cannot be read")
+            return None
         if not isinstance(data, dict) or not isinstance(data.get("assets"), dict):
-            logger.warning("mascot pack %s: manifest has no assets", pack_id)
+            _report(manifest, signature, pack_id, "manifest has no assets")
             return None
         assets: dict[str, str] = {}
         for key, value in data["assets"].items():
@@ -150,12 +196,13 @@ def load_pack(mascots_dir: Path, pack_id: str) -> MascotPack | None:
                 assets[key] = file_name
         texts = _messages(data.get("messages"))
     except (OSError, ValueError, RecursionError, MemoryError):
-        logger.warning("mascot pack %s: manifest cannot be read", pack_id)
+        _report(manifest, signature, pack_id, "manifest cannot be read")
         return None
     missing = [key for key in REQUIRED_ASSETS if key not in assets]
     if missing:
-        logger.warning("mascot pack %s: mood assets missing: %s", pack_id, ", ".join(missing))
+        _report(manifest, signature, pack_id, f"mood assets missing: {', '.join(missing)}")
         return None
+    _REPORTED.pop(manifest, None)
     return MascotPack(
         id=pack_id,
         name=_text(data.get("name"), 60) or pack_id,

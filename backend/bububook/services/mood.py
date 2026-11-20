@@ -15,6 +15,7 @@ Bubu never dies and nothing is lost: one record refills Kenyang.
 Everything takes `today` as an argument; nothing here reads the clock.
 """
 
+import logging
 import threading
 from collections import defaultdict
 from collections.abc import Sequence
@@ -23,7 +24,7 @@ from datetime import date
 from pathlib import Path
 
 from sqlalchemy import Select, case, func, select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from bububook.core.db import local_date
@@ -58,6 +59,8 @@ KEY_STARTED_ON = "mood.started_on"
 KEY_MILESTONE = "mood.milestone."
 
 _SNAPSHOT_LOCK = threading.Lock()
+
+logger = logging.getLogger(__name__)
 
 MOOD_ORDER = {Mood.SENANG: 0, Mood.SEDIH: 1, Mood.MARAH: 2}
 
@@ -477,7 +480,9 @@ def _started_on(session: Session, today: date) -> date:
     try:
         with session.begin_nested():
             session.add(Setting(key=KEY_STARTED_ON, value=today.isoformat()))
-    except IntegrityError:
+    except DBAPIError:
+        # Another request wrote it just now, or the database cannot be written at all
+        # (opened read-only). Reading the mood must work either way.
         pass
     return today
 
@@ -539,7 +544,19 @@ def remember(session: Session, state: MoodState, reasons: list[dict[str, str]]) 
     While the mood stays the same the newest row of the day follows the meters.
     The dashboard and the mood endpoint may ask at the same moment, so the check and
     the write happen under one lock (the app is a single process).
+
+    Reading the mood writes this row, but it must not depend on it: when the database
+    cannot be written (a read-only folder, a backup opened to look at) the write is
+    given up and the mood is still answered.
     """
+    try:
+        _write_snapshot(session, state, reasons)
+    except DBAPIError as exc:
+        session.rollback()
+        logger.warning("mood: snapshot not saved (%s)", type(exc).__name__)
+
+
+def _write_snapshot(session: Session, state: MoodState, reasons: list[dict[str, str]]) -> None:
     with _SNAPSHOT_LOCK:
         latest = session.scalars(
             select(MoodSnapshot)

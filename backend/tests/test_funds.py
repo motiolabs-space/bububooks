@@ -226,6 +226,9 @@ def test_the_ledger_can_be_exported_as_csv(client: TestClient) -> None:
         "alokasi",
         "diubah_manual",
     ]
+    # Two parts with an empty line between them: the splits, then the balances.
+    gap = rows.index([])
+    rows, balances = rows[:gap], rows[gap + 1 :]
     assert len(rows) == 1 + 2 * 4
     assert rows[1] == [
         "2026-11-01",
@@ -243,6 +246,49 @@ def test_the_ledger_can_be_exported_as_csv(client: TestClient) -> None:
     everything = client.get("/api/allocations/export")
     assert 'filename="bububook-alokasi.csv"' in everything.headers["content-disposition"]
     all_rows = list(csv.reader(io.StringIO(everything.content.decode("utf-8-sig"))))
+    all_balances = all_rows[all_rows.index([]) + 1 :]
+    all_rows = all_rows[: all_rows.index([])]
     assert len(all_rows) == 1 + 3 * 4
     assert all_rows[1][0] == "2026-10-28"
+
+    # P4-L3: the running balance of each Pos Dana (PRD F3), as on the ledger page.
+    assert balances[0] == [
+        "bulan",
+        "kode_pos_dana",
+        "pos_dana",
+        "saldo_awal",
+        "alokasi",
+        "terpakai",
+        "saldo_akhir",
+    ]
+    page = client.get("/api/funds/summary", params={"month": "2026-11"}).json()["funds"]
+    assert [row[1] for row in balances[1:]] == [shown["key"] for shown in page]
+    for row, shown in zip(balances[1:], page, strict=True):
+        assert row == [
+            "2026-11",
+            shown["key"],
+            shown["name"],
+            str(shown["carry_in"]),
+            str(shown["allocated"]),
+            str(shown["used"]),
+            str(shown["remaining"]),
+        ]
+        assert int(row[3]) + int(row[4]) - int(row[5]) == int(row[6])
+    merah = next(row for row in balances[1:] if row[1] == "merah")
+    assert merah[3:] == ["600000", "6000300", "600000", "6000300"]
+    # Every month: October and November, oldest first, each with its own opening balance.
+    assert [row[0] for row in all_balances[1:]] == ["2026-10"] * 4 + ["2026-11"] * 4
+    october = next(row for row in all_balances[1:] if row[:2] == ["2026-10", "merah"])
+    assert october[3:] == ["0", "600000", "0", "600000"]
+    assert all_balances[5:] == balances[1:]
+
+
+def test_the_export_of_an_empty_ledger_has_both_headers_and_no_rows(client: TestClient) -> None:
+    rows = list(
+        csv.reader(io.StringIO(client.get("/api/allocations/export").content.decode("utf-8-sig")))
+    )
+    assert [row[0] for row in rows if row] == ["tanggal", "bulan"]
+    one_month = client.get("/api/allocations/export", params={"month": "2026-11"})
+    month_rows = list(csv.reader(io.StringIO(one_month.content.decode("utf-8-sig"))))
+    assert [row[0] for row in month_rows if row] == ["tanggal", "bulan"] + ["2026-11"] * 4
     assert client.get("/api/allocations/export", params={"month": "bukan"}).status_code == 422

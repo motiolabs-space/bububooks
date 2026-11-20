@@ -297,12 +297,50 @@ def _csv_text(value: str) -> str:
     return f"'{value}" if value[:1] in ("=", "+", "-", "@", "\t", "\r") else value
 
 
+# The second part of the export: where each Pos Dana stood (PRD F3).
+BALANCE_CSV_HEADER = (
+    "bulan",
+    "kode_pos_dana",
+    "pos_dana",
+    "saldo_awal",
+    "alokasi",
+    "terpakai",
+    "saldo_akhir",
+)
+# "Every month" is the months that hold money in or out; a stray date far away must
+# not turn the export into centuries of empty months.
+MAX_EXPORT_MONTHS = 600
+
+
+def _months_with_money(session: Session) -> list[str]:
+    """Every month from the first income or expense to the last, oldest first."""
+    first, last = session.execute(
+        select(func.min(Transaction.date), func.max(Transaction.date)).where(
+            Transaction.type.in_((TransactionType.PEMASUKAN, TransactionType.PENGELUARAN))
+        )
+    ).one()
+    if first is None or last is None:
+        return []
+    months: list[str] = []
+    year, month = last.year, last.month
+    while (year, month) >= (first.year, first.month) and len(months) < MAX_EXPORT_MONTHS:
+        months.append(f"{year:04d}-{month:02d}")
+        year, month = (year, month - 1) if month > 1 else (year - 1, 12)
+    return months[::-1]
+
+
 def ledger_csv(session: Session, month: str | None) -> str:
-    """The allocation ledger as CSV: one line per income per Pos Dana."""
+    """The allocation ledger as CSV, in two parts with an empty line between them.
+
+    First one line per income per Pos Dana. Then one line per Pos Dana per month with
+    its opening balance, what was allocated to it, what was used, and its closing
+    balance. `month` None means every month that holds an income or an expense.
+    """
     buffer = io.StringIO()
     writer = csv.writer(buffer, lineterminator="\n")
+    timeline = load_timeline(session)
     writer.writerow(CSV_HEADER)
-    for income in ledger_incomes(session, month):
+    for income in ledger_incomes(session, month, timeline=timeline):
         for share in income.allocations:
             writer.writerow(
                 (
@@ -313,6 +351,21 @@ def ledger_csv(session: Session, month: str | None) -> str:
                     _csv_text(share.fund_name),
                     share.amount,
                     "ya" if income.is_override else "tidak",
+                )
+            )
+    writer.writerow(())
+    writer.writerow(BALANCE_CSV_HEADER)
+    for one_month in [month] if month is not None else _months_with_money(session):
+        for fund in fund_summary(session, one_month, timeline=timeline).funds:
+            writer.writerow(
+                (
+                    one_month,
+                    fund.key,
+                    _csv_text(fund.name),
+                    fund.carry_in,
+                    fund.allocated,
+                    fund.used,
+                    fund.remaining,
                 )
             )
     return buffer.getvalue()
