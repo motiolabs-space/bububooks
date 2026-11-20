@@ -266,8 +266,8 @@ opsional; tanpa berkas `.env` pun BubuBook jalan dengan nilai bawaan.
 Perubahan `.env` berlaku setelah BubuBook dimulai ulang. Jangan pernah mengunggah
 berkas `.env` ke repositori: isinya bisa memuat kunci API.
 
-Batas marah dan sedih Bubu serta paket maskot diatur dari menu **Pengaturan**,
-bukan dari `.env`.
+Batas marah dan sedih Bubu diatur dari menu **Pengaturan** dan paket maskot dari
+menu **Paket Karakter**, bukan dari `.env`.
 
 ## AI itu opsional
 
@@ -542,9 +542,13 @@ Deduplikasi, kategori, dan pembagian ke Pos Dana dikerjakan oleh BubuBook setela
 
 ## Membuat paket maskot
 
-Bubu bisa diganti. Satu paket maskot adalah satu folder di `mascots/` berisi
-`manifest.json` dan gambar-gambarnya. Nama folder menjadi id paket: huruf kecil,
-angka, `-`, atau `_`, paling panjang 40 karakter.
+Bubu bisa diganti. Satu paket maskot (paket karakter) adalah satu folder di
+`mascots/` berisi `manifest.json` dan gambar-gambarnya. Nama folder menjadi id
+paket: huruf kecil, angka, `-`, atau `_`, paling panjang 40 karakter.
+
+Bagian ini ringkasannya. Panduan lengkap untuk pembuat aset (enam belas slot
+karakter, ukuran, animasi, latar transparan, dan aturan cadangan) ada di
+[`mascots/README.md`](mascots/README.md).
 
 Contohnya paket bawaan, `mascots/bubu/`:
 
@@ -590,16 +594,19 @@ mascots/bubu/
 | Kolom | Wajib | Isi |
 |---|---|---|
 | `name` | disarankan | Nama maskot. Kalau kosong, id paket yang dipakai. |
-| `author`, `version`, `description` | tidak | Ditampilkan di Pengaturan. |
+| `author`, `version`, `description` | tidak | Ditampilkan di menu Paket Karakter. |
 | `assets.senang`, `assets.sedih`, `assets.marah` | **ya** | Gambar untuk tiga suasana hati. Paket tanpa ketiganya dilewati. |
 | `assets.peduli`, `waspada`, `santai`, `hero`, `avatar` | tidak | Gambar tambahan. Kalau tidak ada, gambar suasana hati dipakai (`waspada` memakai `sedih`, lainnya `senang`). |
+| `assets.makan`, `catat`, `rencana`, `impor`, `tips`, `kosong`, `galat`, `tidur` | tidak | Gambar untuk tempat lain karakter muncul. Kalau tidak ada, slot cadangannya dipakai (lihat `mascots/README.md`). |
+| `animations.<slot>` | tidak | Animasi pendek tanpa suara untuk sebuah slot: berkas `webm` atau `mp4`, paling besar 20 MB. `avatar` tidak memakai animasi. |
+| `transparent` | tidak | `true` kalau gambarnya berlatar transparan. Bawaannya `false`: gambar dibaurkan ke kartu. |
 | `messages` | tidak | Kalimat maskot per kunci (`senang`, `sedih`, `marah`, `peduli`, `waspada`): satu kalimat atau daftar kalimat. `{nama}` diganti nama maskot. |
 
 Ketentuannya:
 
 - Berkas gambar harus berada langsung di folder paket (tanpa subfolder), bertipe
-  `svg`, `png`, `webp`, `jpg`, `jpeg`, atau `gif`. Hanya berkas yang disebut di
-  manifest yang dilayani aplikasi.
+  `svg`, `png`, `webp`, `jpg`, `jpeg`, atau `gif`; berkas animasi bertipe `webm`
+  atau `mp4`. Hanya berkas yang disebut di manifest yang dilayani aplikasi.
 - `manifest.json` paling besar 256 KB; paling banyak 20 kalimat per kunci, tiap
   kalimat paling panjang 300 karakter.
 - Kolom yang tidak dikenal diabaikan, dan paket yang rusak dilewati tanpa
@@ -607,8 +614,10 @@ Ketentuannya:
 - Jaga nada maskot: hangat, lucu, dan tidak pernah mempermalukan pengguna.
 
 Memasang: salin folder paket ke `mascots/` (dengan Docker: pasang sebagai volume,
-lihat [Menyesuaikan kontainer](#menyesuaikan-kontainer)), lalu pilih di
-**Pengaturan → Paket maskot**. Tidak perlu memulai ulang aplikasi.
+lihat [Menyesuaikan kontainer](#menyesuaikan-kontainer)), lalu buka menu
+**Paket Karakter**. Di sana terlihat slot mana yang sudah punya gambar atau animasi
+sendiri, dan tombol **Pakai** menjadikan paket itu aktif. Tidak perlu memulai ulang
+aplikasi.
 
 ## Untuk kontributor
 
