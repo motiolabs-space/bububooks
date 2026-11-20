@@ -125,3 +125,58 @@ describe("transaction table on a phone", () => {
     expect(declared(".table-wrap td select.input", "min-width")).toBe("104px");
   });
 });
+
+describe("design details of the stylesheet", () => {
+  it("gives an input one focus mark: the green ring, not the gold outline too (D1)", () => {
+    expect(declared(".input:focus-visible", "outline")).toBe("none");
+    expect(declared(".input:focus", "box-shadow")).toBe("0 0 0 3px #e9f5ed");
+    // Everything else keeps the gold ring of the design.
+    expect(declared(":focus-visible", "outline")).toBe("3px solid var(--color-gold)");
+  });
+
+  it("keeps the sidebar avatar round in the dark theme (D2)", () => {
+    expect(declared(".side-footer img", "border-radius")).toBe("50%");
+    expect(declared("html.dark .side-footer img", "border-radius")).toBeUndefined();
+    expect(declared("html.dark .side-footer img", "mix-blend-mode")).toBe("normal");
+    expect(declared("html.dark .empty-state img", "border-radius")).toBe("16px");
+  });
+
+  it("sizes the milestone number like the design (D3)", () => {
+    expect(declared(".milestone .num", "width")).toBe("34px");
+    expect(declared(".milestone .num", "height")).toBe("34px");
+    expect(declared(".milestone .num", "font-size")).toBeUndefined();
+  });
+
+  it("draws the chart box 210px high on the design's gradient (D4)", () => {
+    expect(declared(".chart-box", "height")).toBe("210px");
+    expect(declared(".chart-box", "background")).toBe("linear-gradient(#ffffff, #fafdfa)");
+    expect(declared("html.dark .chart-box", "background")).toBe("var(--color-paper)");
+  });
+
+  it("tints the rose callout with a background only (D6)", () => {
+    expect(declared(".callout.rose", "background")).toBe("#fff0ec");
+    expect(declared(".callout.rose", "border")).toBeUndefined();
+    expect(declared(".callout.rose", "color")).toBeUndefined();
+    // Its text is the callout's own dark green, readable on the tint.
+    expect(contrast(declared(".callout", "color") ?? "", "#fff0ec")).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("centres tabs that sit in a settings row (D7)", () => {
+    expect(declared(".tabs", "margin-bottom")).toBe("16px");
+    expect(declared(".settings-row .tabs", "margin-bottom")).toBe("0");
+  });
+
+  it("blends the note picture on a light card and rounds it on a dark one (D8)", () => {
+    expect(declared(".bubu-note", "mix-blend-mode")).toBe("multiply");
+    expect(declared("html.dark .bubu-note", "mix-blend-mode")).toBe("normal");
+    expect(declared("html.dark .bubu-note", "border-radius")).toBe("16px");
+  });
+
+  it("styles literal values as small monospace on a soft background (D16)", () => {
+    expect(declared("code", "font-family")).toMatch(/monospace$/);
+    expect(declared("code", "font-size")).toBe("11px");
+    const light = declared("code", "background") ?? "";
+    expect(contrast(declared("code", "color") ?? "", light)).toBeGreaterThanOrEqual(4.5);
+    expect(declared("html.dark code", "background")).toMatch(/^#[0-9a-f]{6}$/);
+  });
+});

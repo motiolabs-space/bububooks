@@ -63,4 +63,13 @@ describe("Tips Keuangan", () => {
     expect(await screen.findByText(id.tips.noteError)).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(id.tips.title);
   });
+
+  it("blends Bubu's picture into the note card instead of showing a cream box", async () => {
+    mockApi({ "GET /api/tips/links": [] });
+    render(<TipsKeuangan />);
+    const note = await screen.findByTestId("tips-note");
+    // The `.bubu-note` rule itself (multiply, or a rounded picture in the dark theme)
+    // is checked in theme.test.ts; here only that the picture carries the class.
+    expect(note.querySelector(".bubu-note")).not.toBeNull();
+  });
 });

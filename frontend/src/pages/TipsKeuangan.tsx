@@ -75,7 +75,10 @@ export default function TipsKeuangan() {
 
       <Card className="mb-[17px]">
         <div className="flex items-center gap-4" role="note" data-testid="tips-note">
-          <MascotImage asset="santai" className="h-[92px] w-[92px] shrink-0 object-contain" />
+          <MascotImage
+            asset="santai"
+            className="bubu-note h-[92px] w-[92px] shrink-0 object-contain"
+          />
           <div>
             <p className="bubble m-0">{note}</p>
             <p className="muted small mt-2 mb-0">{id.tips.privacy}</p>

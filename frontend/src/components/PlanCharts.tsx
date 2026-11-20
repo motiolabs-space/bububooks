@@ -20,6 +20,18 @@ import { formatCompactRupiah, formatPercent, formatRupiah } from "../lib/money";
 
 const RING_SIZE = 112;
 
+// The tooltip follows the theme tokens, so it is a dark card in the dark theme.
+const TOOLTIP_BOX = {
+  border: "1px solid var(--color-line)",
+  borderRadius: 12,
+  background: "var(--color-surface)",
+  boxShadow: "var(--shadow-card)",
+  padding: "8px 11px",
+  fontSize: 11,
+} as const;
+const TOOLTIP_LABEL = { color: "var(--color-ink)", fontWeight: 800 } as const;
+const TOOLTIP_ITEM = { padding: 0, fontWeight: 700 } as const;
+
 /** Progress ring (the design's `.donut`): saved as a share of the target. */
 export function ProgressRing({ basisPoints }: { basisPoints: number }) {
   const percent = Math.max(0, Math.min(100, basisPoints / 100));
@@ -69,7 +81,13 @@ export function PlannedActualChart({ months }: { months: PlanMonth[] }) {
             width={56}
             tickFormatter={(value: number) => formatCompactRupiah(value)}
           />
-          <Tooltip formatter={(value) => formatRupiah(Number(value))} />
+          <Tooltip
+            formatter={(value) => formatRupiah(Number(value))}
+            contentStyle={TOOLTIP_BOX}
+            labelStyle={TOOLTIP_LABEL}
+            itemStyle={TOOLTIP_ITEM}
+            cursor={{ stroke: "var(--color-line)" }}
+          />
           <Legend wrapperStyle={{ fontSize: 10 }} />
           <Line
             type="monotone"
