@@ -11,6 +11,7 @@ from sqlalchemy import (
     JSON,
     BigInteger,
     Boolean,
+    CheckConstraint,
     Date,
     Float,
     ForeignKey,
@@ -113,7 +114,11 @@ class Fund(Base):
     """Pos Dana. `key` is stable across strategy versions."""
 
     __tablename__ = "funds"
-    __table_args__ = (UniqueConstraint("strategy_id", "key"),)
+    __table_args__ = (
+        UniqueConstraint("strategy_id", "key"),
+        # Basis points of one Pos Dana. The 100% total of a strategy is a service rule.
+        CheckConstraint("percent >= 0 AND percent <= 10000", name="percent_range"),
+    )
 
     strategy_id: Mapped[int] = mapped_column(
         ForeignKey("allocation_strategies.id", ondelete="CASCADE"), index=True
@@ -219,6 +224,10 @@ class IncomeReminder(Base):
 
 class MoodSnapshot(Base):
     __tablename__ = "mood_snapshots"
+    __table_args__ = (
+        CheckConstraint("kenyang >= 0 AND kenyang <= 100", name="kenyang_range"),
+        CheckConstraint("disiplin >= 0 AND disiplin <= 100", name="disiplin_range"),
+    )
 
     date: Mapped[date] = mapped_column(Date, index=True)
     mood: Mapped[Mood] = mapped_column(enum_column(Mood))

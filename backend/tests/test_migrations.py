@@ -7,7 +7,8 @@ import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.config import main as alembic_main
 from alembic.migration import MigrationContext
-from sqlalchemy import Engine, inspect, text
+from sqlalchemy import CheckConstraint, Engine, inspect, text
+from sqlalchemy.exc import IntegrityError
 
 from bububook.core.db import make_engine, sqlite_url
 from bububook.core.migrations import downgrade_database, upgrade_database
@@ -210,3 +211,108 @@ def test_0003_adds_the_scope_lock_unset_and_can_be_undone(tmp_path: Path) -> Non
         } == old_columns
     finally:
         engine.dispose()
+
+
+# --- 0006: range checks (review finding P1-L5) ------------------------------------------------
+
+
+def _insert_fund(engine: Engine, percent: int, key: str) -> None:
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO funds (strategy_id, key, name, percent, sort_order, carry_over, "
+                "created_at, updated_at) VALUES (1, :key, 'Pos', :percent, 0, 1, "
+                "'2026-01-01 00:00:00', '2026-01-01 00:00:00')"
+            ),
+            {"key": key, "percent": percent},
+        )
+
+
+def _insert_snapshot(engine: Engine, kenyang: int, disiplin: int) -> None:
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO mood_snapshots (date, mood, kenyang, disiplin, streak, reasons, "
+                "created_at, updated_at) VALUES ('2026-01-01', 'senang', :kenyang, :disiplin, "
+                "0, '[]', '2026-01-01 00:00:00', '2026-01-01 00:00:00')"
+            ),
+            {"kenyang": kenyang, "disiplin": disiplin},
+        )
+
+
+def _insert_strategy(engine: Engine) -> None:
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO allocation_strategies (id, name, effective_from, is_active, "
+                "is_modified, created_at, updated_at) VALUES (1, 'Uji', '2026-01-01', 1, 0, "
+                "'2026-01-01 00:00:00', '2026-01-01 00:00:00')"
+            )
+        )
+
+
+def test_the_database_refuses_a_percent_or_a_meter_out_of_range(engine: Engine) -> None:
+    _insert_strategy(engine)
+    _insert_fund(engine, 0, "nol")
+    _insert_fund(engine, 10000, "penuh")
+    for percent, key in ((-1, "kurang"), (10001, "lebih")):
+        with pytest.raises(IntegrityError, match="CHECK constraint"):
+            _insert_fund(engine, percent, key)
+    _insert_snapshot(engine, 0, 100)
+    for kenyang, disiplin in ((-1, 50), (101, 50), (50, -1), (50, 101)):
+        with pytest.raises(IntegrityError, match="CHECK constraint"):
+            _insert_snapshot(engine, kenyang, disiplin)
+
+
+def test_0006_clamps_old_rows_keeps_the_rest_and_can_be_undone(tmp_path: Path) -> None:
+    engine = make_engine(sqlite_url(tmp_path / "old.db"))
+    try:
+        upgrade_database(engine, "0005")
+        _insert_strategy(engine)
+        for percent, key in ((-5, "kurang"), (2500, "biasa"), (12000, "lebih")):
+            _insert_fund(engine, percent, key)
+        _insert_snapshot(engine, 130, -4)
+        before = {column["name"] for column in inspect(engine).get_columns("funds")}
+
+        upgrade_database(engine)
+        with engine.connect() as connection:
+            funds = connection.execute(text("SELECT key, percent FROM funds ORDER BY key")).all()
+            meters = connection.execute(text("SELECT kenyang, disiplin FROM mood_snapshots")).one()
+        assert [tuple(row) for row in funds] == [("biasa", 2500), ("kurang", 0), ("lebih", 10000)]
+        assert tuple(meters) == (100, 0)
+        assert {column["name"] for column in inspect(engine).get_columns("funds")} == before
+        names = {check["name"] for check in inspect(engine).get_check_constraints("funds")}
+        assert names == {"ck_funds_percent_range"}
+        snapshot_checks = inspect(engine).get_check_constraints("mood_snapshots")
+        assert {check["name"] for check in snapshot_checks} == {
+            "ck_mood_snapshots_kenyang_range",
+            "ck_mood_snapshots_disiplin_range",
+        }
+        # The unique pair and the index of the rebuilt table are still there.
+        uniques = inspect(engine).get_unique_constraints("funds")
+        assert [tuple(item["column_names"]) for item in uniques] == [("strategy_id", "key")]
+        assert [index["name"] for index in inspect(engine).get_indexes("funds")] == [
+            "ix_funds_strategy_id"
+        ]
+
+        downgrade_database(engine, "0005")
+        assert inspect(engine).get_check_constraints("funds") == []
+        assert inspect(engine).get_check_constraints("mood_snapshots") == []
+        _insert_fund(engine, 10001, "boleh lagi")
+    finally:
+        engine.dispose()
+
+
+def test_the_models_name_the_same_checks_as_the_migration(engine: Engine) -> None:
+    """Autogenerate does not compare CHECK constraints, so this test does."""
+    inspector = inspect(engine)
+    for table in ("funds", "mood_snapshots"):
+        in_models = {
+            str(constraint.name): str(constraint.sqltext)
+            for constraint in Base.metadata.tables[table].constraints
+            if isinstance(constraint, CheckConstraint)
+        }
+        in_database = {
+            str(check["name"]): check["sqltext"] for check in inspector.get_check_constraints(table)
+        }
+        assert in_models == in_database, table

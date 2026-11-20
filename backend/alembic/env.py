@@ -12,6 +12,7 @@ from alembic.autogenerate.api import AutogenContext
 from sqlalchemy import Connection
 
 from bububook.core.db import UTCDateTime, make_engine
+from bububook.core.migrations import migration_connection
 from bububook.core.settings import get_settings
 from bububook.models import Base
 
@@ -60,9 +61,9 @@ def run_migrations_online() -> None:
     settings.ensure_data_dirs()
     engine = make_engine(settings.database_url)
     try:
-        with engine.connect() as new_connection:
+        # All or nothing, like a start of the app: see `core/migrations.py`.
+        with migration_connection(engine) as new_connection:
             _run(new_connection)
-            new_connection.commit()
     finally:
         engine.dispose()
 
