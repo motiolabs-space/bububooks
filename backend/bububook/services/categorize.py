@@ -28,7 +28,15 @@ from typing import Any
 from sqlalchemy import ColumnElement, or_, select, update
 from sqlalchemy.orm import Session
 
-from bububook.ai.base import MAX_BATCH, AICategory, AIError, AIItem, AIProvider, kind_fits
+from bububook.ai.base import (
+    MAX_BATCH,
+    AICategory,
+    AIError,
+    AIItem,
+    AIProvider,
+    categories_for,
+    kind_fits,
+)
 from bububook.core.db import utcnow
 from bububook.models import Category, Rule, Setting, Transaction
 from bububook.models.enums import CategorizedBy, CategoryKind, Scope, TransactionType
@@ -53,6 +61,10 @@ MAX_MATCH_CHARS = 200
 # (`.*`, `\w+`) and a few short ones. Beyond it a match can take seconds per row.
 MAX_REGEX_COST = 5 * MAX_MATCH_CHARS * MAX_MATCH_CHARS
 MSG_REGEX_INVALID = "Pola regex ini tidak valid."
+MSG_REGEX_MATCHES_ALL = (
+    "Pola regex ini cocok dengan teks kosong, jadi akan cocok dengan semua transaksi. "
+    "Tulis pola yang mengharuskan setidaknya satu kata atau angka, misalnya ^parkir."
+)
 MSG_REGEX_TOO_LONG = f"Pola regex paling panjang {MAX_REGEX_CHARS} karakter."
 MSG_REGEX_SLOW = (
     "Pola regex ini bisa membuat pencocokan sangat lambat. Jangan menaruh pengulangan "
@@ -185,13 +197,20 @@ def _regex_cost(node: Any, *, repeated: bool) -> int:
     return cost
 
 
-def compile_rule_pattern(pattern: str, *, is_regex: bool) -> re.Pattern[str] | None:
+def compile_rule_pattern(
+    pattern: str, *, is_regex: bool, refuse_match_all: bool = False
+) -> re.Pattern[str] | None:
     """The compiled regular expression of a regex rule, or None for a plain-text rule.
 
     Raises RulePatternError when the pattern is broken, too long, or of a shape that can
     take very long to match (catastrophic backtracking). Python's `re` has no timeout and
     a running match cannot be stopped, so such a pattern is refused before it ever runs,
     both when a rule is created and when stored rules are loaded.
+
+    `refuse_match_all` is for a new rule: a pattern that matches the empty text (`.*`,
+    `x|`, `kopi?` is fine, `(kopi)?` is not) matches every description there is, and a
+    new rule is applied to all existing transactions at once. A rule stored before this
+    check keeps working as its owner made it.
     """
     if not is_regex:
         return None
@@ -203,6 +222,8 @@ def compile_rule_pattern(pattern: str, *, is_regex: bool) -> re.Pattern[str] | N
         _regex_cost(tree, repeated=False)
     except (re.error, OverflowError, RecursionError, MemoryError) as exc:
         raise RulePatternError(MSG_REGEX_INVALID) from exc
+    if refuse_match_all and compiled.search("") is not None:
+        raise RulePatternError(MSG_REGEX_MATCHES_ALL)
     return compiled
 
 
@@ -316,8 +337,10 @@ def _ask_ai(
             AIItem(id=index, date=row.date, amount=row.amount, description=row.description)
             for index, row in enumerate(batch, start=1)
         ]
+        # Only the categories this batch can use leave the machine (see `categories_for`).
+        usable = categories_for(catalog.ai_categories, (row.amount for row in batch))
         try:
-            suggestions = ai.categorize(items, catalog.ai_categories)
+            suggestions = ai.categorize(items, usable)
         except AIError as exc:
             summary.ai_error = exc.message
             logger.warning("categorize: AI step stopped (%s)", type(exc).__name__)

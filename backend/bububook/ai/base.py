@@ -11,7 +11,7 @@ before it leaves the app: date, amount, and masked description, nothing else.
 """
 
 import json
-from collections.abc import Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import date
 from typing import Literal, Protocol, runtime_checkable
@@ -86,6 +86,20 @@ def kind_fits(kind: CategoryKind, amount: int) -> bool:
     return kind == (CategoryKind.EXPENSE if amount < 0 else CategoryKind.INCOME)
 
 
+def categories_for(categories: Sequence[AICategory], amounts: Iterable[int]) -> list[AICategory]:
+    """The categories a batch can use: the ones whose kind fits one of its amounts.
+
+    Category names are the user's own words and leave the machine with every call, so
+    a batch of money out is sent without the income categories, and the other way round.
+    """
+    directions = {amount < 0 for amount in amounts}
+    return [
+        category
+        for category in categories
+        if any(kind_fits(category.kind, -1 if money_out else 1) for money_out in directions)
+    ]
+
+
 # ---------------------------------------------------------------------------
 # Categorization
 # ---------------------------------------------------------------------------
@@ -143,23 +157,56 @@ def build_categorize_message(items: Sequence[AIItem], categories: Sequence[AICat
     return json.dumps(payload, ensure_ascii=False)
 
 
-def extract_json_object(raw: str) -> str:
-    """The JSON object inside an answer: models like to wrap it in a code fence or a sentence."""
-    start = raw.find("{")
-    end = raw.rfind("}")
-    if start == -1 or end <= start:
-        return raw.strip()
-    return raw[start : end + 1]
+def json_objects(raw: str) -> Iterator[str]:
+    """Every JSON object that stands in an answer, in order, as its own text.
+
+    Models like to wrap the object in a code fence or a sentence, and some add a second
+    object or a brace in the prose. Each `{` is tried; an object that reads is passed
+    over as a whole, so what is nested inside it is never offered on its own.
+    """
+    decoder = json.JSONDecoder()
+    position = raw.find("{")
+    while position != -1:
+        try:
+            value, end = decoder.raw_decode(raw, position)
+        except (ValueError, RecursionError):
+            position = raw.find("{", position + 1)
+            continue
+        if isinstance(value, dict):
+            yield raw[position:end]
+        position = raw.find("{", end)
+
+
+def extract_json_object(raw: str, required_key: str | None = None) -> str:
+    """The JSON object inside an answer: the first one that holds `required_key`.
+
+    Without such an object the first one is returned, and without any object the text
+    itself, so that the caller's own check refuses it.
+    """
+    first: str | None = None
+    for candidate in json_objects(raw):
+        if required_key is None or required_key in json.loads(candidate):
+            return candidate
+        if first is None:
+            first = candidate
+    return first if first is not None else raw.strip()
+
+
+def _first_valid_results(raw: str) -> "_Results":
+    """The first object of the answer that is the agreed JSON. Raises AIError without one."""
+    for candidate in json_objects(raw):
+        try:
+            return _Results.model_validate_json(candidate)
+        except (ValidationError, ValueError):
+            continue
+    raise AIError("AI mengembalikan jawaban yang tidak bisa dipakai.")
 
 
 def parse_categorize_answer(
     raw: str, items: Sequence[AIItem], categories: Sequence[AICategory]
 ) -> list[AISuggestion]:
     """Check an answer. A broken answer is an error; a wrong row is dropped on its own."""
-    try:
-        answer = _Results.model_validate_json(extract_json_object(raw))
-    except (ValidationError, ValueError) as exc:
-        raise AIError("AI mengembalikan jawaban yang tidak bisa dipakai.") from exc
+    answer = _first_valid_results(raw)
     amounts = {item.id: item.amount for item in items}
     kinds = {category.id: category.kind for category in categories}
     suggestions: dict[int, AISuggestion] = {}
@@ -235,4 +282,4 @@ class JsonChatProvider:
         if not lines:
             return '{"transactions": []}'
         raw = self.complete(EXTRACT_SYSTEM, build_extract_message(lines, year_hint))
-        return extract_json_object(raw)
+        return extract_json_object(raw, required_key="transactions")

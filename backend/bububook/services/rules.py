@@ -47,7 +47,7 @@ def create_rule(session: Session, data: RuleCreate) -> tuple[Rule, int]:
         raise InvalidInputError("Kategori tidak ditemukan.")
     if data.is_regex:
         try:
-            compile_rule_pattern(data.pattern, is_regex=True)
+            compile_rule_pattern(data.pattern, is_regex=True, refuse_match_all=True)
         except RulePatternError as exc:
             raise InvalidInputError(exc.message) from exc
     if find_rule(session, data.pattern, is_regex=data.is_regex) is not None:

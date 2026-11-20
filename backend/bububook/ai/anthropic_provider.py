@@ -10,6 +10,9 @@ import anthropic
 from bububook.ai.base import AIConfigError, AIError, JsonChatProvider
 
 REQUEST_TIMEOUT_SECONDS = 120.0
+# Set here and not left to the SDK's default: an import waits for this call (and
+# holds the import lock), so the longest wait is known: two tries of 120 seconds.
+MAX_RETRIES = 1
 # Room for 50 result rows plus the thinking some models do before they answer.
 MAX_OUTPUT_TOKENS = 16000
 
@@ -36,7 +39,9 @@ class AnthropicProvider(JsonChatProvider):
             )
         self._model = model.strip()
         self._client = client or anthropic.Anthropic(
-            api_key=api_key.strip(), timeout=REQUEST_TIMEOUT_SECONDS
+            api_key=api_key.strip(),
+            timeout=REQUEST_TIMEOUT_SECONDS,
+            max_retries=MAX_RETRIES,
         )
 
     def complete(self, system: str, user: str) -> str:
