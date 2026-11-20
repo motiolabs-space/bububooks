@@ -13,7 +13,8 @@ model, phases), `docs/DECISIONS.md`, `docs/KICKOFF.md`, `docs/ASSUMPTIONS.md`, a
 - `backend/alembic/`: migrations (from Phase 1)
 - `frontend/src/`: `pages/`, `components/`, `mascot/`, `api/`, `i18n/id.ts`
 - `content/links.json`: Tips Keuangan channel shortcuts (`BUBU_CONTENT_DIR` moves the folder)
-- `mascots/bubu/`: the default mascot pack (`manifest.json` + artwork)
+- `mascots/bubu/`: the default mascot pack (`manifest.json` + artwork);
+  `mascots/README.md`: the asset guide for pack makers
 - `data/`, `samples/`: gitignored user data. Never read, print, or commit them.
   `data/` holds `bububook.db`, `inbox/` (watched), `pending/` (uploads being read and
   files waiting for a column mapping), `processed/`, `failed/`.
@@ -151,10 +152,21 @@ bash scripts/docker-check.sh           # container acceptance check (needs the d
   the snapshot). It never reads the clock, and its texts are the mascot's own voice with
   `{nama}` for the pack name: warm, funny, never shaming. Darurat transactions must stay
   out of every Disiplin penalty (`test_mood.py` checks it).
-- Mascot packs live in `mascots/<id>/` (`BUBU_MASCOTS_DIR` moves the folder) and are read
-  by `services/mascots.py`; the manifest format is in that module's docstring. Only image
-  files named in a manifest are served. Keep the format open: three mood assets are all
-  a pack needs.
+- Mascot packs (character packs) live in `mascots/<id>/` (`BUBU_MASCOTS_DIR` moves the
+  folder) and are read by `services/mascots.py`; the manifest format and the resolution
+  rule are in that module's docstring, the guide for asset makers is `mascots/README.md`
+  (Bahasa Indonesia; keep its slot table in step with the code). Every place the
+  character appears is a slot of `mascots.SLOTS`, the one catalog: a new place needs a
+  slot there with a fallback, its texts in `id.karakter.slots`, and a row in that guide.
+  Fallbacks chain and end in a mood. A slot plays an animation (`animations` in the
+  manifest, `.webm`/`.mp4`, at most `MAX_ANIMATION_BYTES`) only from the key that won,
+  never from a key further along the chain; `avatar` plays none. Only files named in a
+  manifest are served. Keep the format open: three mood pictures are all a pack needs.
+- The frontend draws the character only through `MascotImage` (`mascot/MascotContext.tsx`)
+  with a `slot`: it plays the clip unless the user asks for reduced motion, and marks
+  the art of a `"transparent": true` pack with `mascot-clear` so that the multiply blend
+  and the round crops of `index.css` do not apply. The packs and their slots are shown on
+  `pages/Karakter.tsx` (`/karakter`).
 - Never invent channel URLs or handles, and never write content under Coach Ferra
   Trisiana's name.
 - No LICENSE file until `docs/DECISIONS.md` names one.

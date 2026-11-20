@@ -74,6 +74,7 @@ visual source of truth only; behavior comes from the PRD.
 | 11 Onboarding | `05-welcome`, `04-setup` | Add the three 3 Warna Uang cards and the split step. |
 | 12 Tips Keuangan | none | **No design.** Three large cards in the same language. |
 | Kategori & Aturan (part of 10 Pengaturan, own route `/kategori`) | none | **No design.** Added for review finding Phase 6 M3: a rules table (`.table-wrap`) with an add form, and the categories as indented rows with a Pos Dana select. Same cards, tabs, pills, and callouts as Pengaturan. |
+| Paket Karakter (part of 10 Pengaturan, own route `/karakter`) | `31-addons` (pack picker only) | **No real design.** Added at the owner's request: the installed packs as settings rows, and the sixteen character slots of one pack as framed previews with status pills. Same cards, pills, and callouts as Pengaturan. |
 
 ### Design screens not in the PRD (do not build)
 
