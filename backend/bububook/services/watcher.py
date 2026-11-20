@@ -25,6 +25,9 @@ logger = logging.getLogger(__name__)
 
 SETTLE_SECONDS = 0.5
 SETTLE_TIMEOUT_SECONDS = 30.0
+# A file that is still being written after that goes back to the end of the queue,
+# this many times at most (ten minutes of waiting in all with the values here).
+MAX_SETTLE_TRIES = 20
 STOP_TIMEOUT_SECONDS = 5.0
 
 
@@ -57,11 +60,17 @@ class InboxWatcher:
         *,
         ai: AIProvider | None = None,
         settle_seconds: float = SETTLE_SECONDS,
+        settle_timeout: float = SETTLE_TIMEOUT_SECONDS,
+        max_settle_tries: int = MAX_SETTLE_TRIES,
     ) -> None:
         self._settings = settings
         self._session_factory = session_factory
         self._ai = ai
         self._settle_seconds = settle_seconds
+        self._settle_timeout = settle_timeout
+        self._max_settle_tries = max_settle_tries
+        # How often each file was put back because it was not ready in time.
+        self._tries: dict[Path, int] = {}
         self._queue: queue.Queue[Path | None] = queue.Queue()
         self._waiting: set[Path] = set()
         self._guard = threading.Lock()
@@ -114,9 +123,13 @@ class InboxWatcher:
             path = self._queue.get()
             if path is None:
                 break
+            again = False
             try:
                 if self._wait_until_settled(path):
+                    self._tries.pop(path, None)
                     self.process(path)
+                else:
+                    again = self._may_try_again(path)
             except NotFoundError:
                 pass  # the file was taken away between the check and the import
             except Exception as exc:
@@ -125,10 +138,32 @@ class InboxWatcher:
             finally:
                 with self._guard:
                     self._waiting.discard(path)
+            if again:
+                # Behind the files that came in meanwhile, so one slow download never
+                # holds the others up for longer than one wait.
+                self.enqueue(path)
+
+    def _may_try_again(self, path: Path) -> bool:
+        """True when a file that was not ready in time should be waited for once more.
+
+        It used to be dropped from the queue and then sat in the inbox until the app
+        was started again. Only a file that is still there is put back, and only a
+        bounded number of times: one that never stops growing is given up.
+        """
+        if self._stop.is_set() or not path.is_file():
+            self._tries.pop(path, None)
+            return False
+        tries = self._tries.get(path, 0) + 1
+        if tries >= self._max_settle_tries:
+            self._tries.pop(path, None)
+            logger.warning("inbox: a file was not ready after %d waits, left in the inbox", tries)
+            return False
+        self._tries[path] = tries
+        return True
 
     def _wait_until_settled(self, path: Path) -> bool:
         """True once the file has kept its size for a moment and can be opened."""
-        deadline = time.monotonic() + SETTLE_TIMEOUT_SECONDS
+        deadline = time.monotonic() + self._settle_timeout
         last_size = -1
         while not self._stop.is_set() and time.monotonic() < deadline:
             try:

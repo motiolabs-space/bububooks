@@ -4,6 +4,7 @@ Every file is synthetic and written to tmp_path. Nothing touches data/ or sample
 """
 
 import logging
+import time
 from datetime import date
 from pathlib import Path
 
@@ -224,7 +225,8 @@ def test_clean_staging_removes_leftovers_only(settings: Settings) -> None:
     leftover = service.staging_path(settings, "x.csv")
     leftover.write_text("x", encoding="utf-8")
     kept = write_text(settings.pending_dir / "abc_menunggu.csv", "x")
-    service.clean_staging(settings)
+    # A leftover is a copy older than a minute; a younger one may be in use (P2-L5).
+    service.clean_staging(settings, now=time.time() + 120)
     assert not leftover.exists()
     assert kept.exists()
 

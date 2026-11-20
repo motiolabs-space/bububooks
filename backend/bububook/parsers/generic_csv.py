@@ -59,6 +59,8 @@ MSG_TOO_MANY_COLUMNS = (
 
 # A guess at or above this is imported without asking.
 CONFIDENT = 0.8
+# A date column that proves both orders (day first and month first) is never trusted.
+MIXED_DATE_ORDER_CONFIDENCE = 0.5
 MAX_DESCRIPTION_LENGTH = 500
 MAX_COLUMN_INDEX = 199
 HEADER_SEARCH_ROWS = 30
@@ -394,10 +396,24 @@ def find_header_row(grid: Grid) -> int | None:
     for index, row in enumerate(grid[:HEADER_SEARCH_ROWS]):
         roles = {_role_of(_words(cell)) for cell in row if isinstance(cell, str)}
         roles.discard(None)
+        # A header holds names only. A row with a date or an amount in it is data, even
+        # when two of its cells read like column names (a description "debit", a `CR`).
+        if len(roles) > best_count and any(_is_value(cell) for cell in row):
+            continue
         # A header names at least two different things (for example a date and an amount).
         if len(roles) > best_count:
             best_row, best_count = index, len(roles)
     return best_row
+
+
+def _is_value(cell: Cell) -> bool:
+    if is_blank(cell):
+        return False
+    return (
+        parse_date(cell) is not None
+        or parse_date(cell, day_first=False) is not None
+        or parse_amount(cell) is not None
+    )
 
 
 def data_rows(grid: Grid, header_row: int | None) -> Grid:
@@ -503,6 +519,10 @@ def detect_columns(grid: Grid) -> Detection:
     confidence = min(confidence, date_stat.dates / max(date_stat.filled - FOOTER_CELLS, 1))
     if header_row is not None and roles[date_column] != "date":
         confidence *= 0.9
+    if date_stat.day_first_proof > 0 and date_stat.month_first_proof > 0:
+        # Some rows can only be day first and others only month first. Whichever order
+        # is taken, the other rows would be left out: the user must look at this file.
+        confidence = min(confidence, MIXED_DATE_ORDER_CONFIDENCE)
 
     def numeric(column: int) -> bool:
         stat = stats[column]
@@ -627,13 +647,18 @@ def parse_grid(grid: Grid, mapping: ColumnMapping) -> ParsedTable:
         if amount is None:
             result.skipped_rows += 1
             continue
+        sign_from_direction = False
         if mapping.direction_column is not None:
             direction = cell_text(_cell(row, mapping.direction_column)).casefold()
             if direction in DIRECTION_OUT:
                 amount = -abs(amount)
+                sign_from_direction = True
             elif direction in DIRECTION_IN:
                 amount = abs(amount)
-        if mapping.negate_amount:
+                sign_from_direction = True
+        # The direction column already says which way the money went; turning the sign
+        # once more would make every expense an income.
+        if mapping.negate_amount and not sign_from_direction:
             amount = -amount
         if amount == 0:
             result.skipped_rows += 1

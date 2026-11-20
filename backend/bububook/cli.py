@@ -151,6 +151,16 @@ def import_files(
                     typer.echo(f"[!!] {source.name}: {exc.message}")
                     failed += 1
                     continue
+                except OSError as exc:
+                    # The running app can take an inbox file first, or hold it open: the
+                    # two processes do not share the import lock. One line, no traceback.
+                    session.rollback()
+                    typer.echo(
+                        f"[!!] {source.name}: berkas tidak bisa dibaca saat ini "
+                        f"({type(exc).__name__}). Coba lagi sebentar lagi."
+                    )
+                    failed += 1
+                    continue
                 finally:
                     if copy_first:
                         target.unlink(missing_ok=True)

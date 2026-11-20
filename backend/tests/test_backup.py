@@ -1,6 +1,8 @@
 """Backup download and the request size limit."""
 
+import os
 import sqlite3
+import time
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -274,6 +276,9 @@ def test_a_copy_left_by_a_stopped_run_is_removed_at_the_next_start(
 ) -> None:
     left_over = staging_path(app_settings, "backup.db")
     left_over.write_bytes(b"old copy")
+    # Older than a minute: a younger copy may belong to a command that is still running.
+    long_ago = time.time() - 300
+    os.utime(left_over, (long_ago, long_ago))
     waiting = app_settings.pending_dir / "menunggu-pemetaan.csv"
     waiting.write_text("Tanggal,Jumlah\n", encoding="utf-8")
     with local_client(create_app(app_settings)):

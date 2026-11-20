@@ -16,6 +16,7 @@ import os
 import re
 import shutil
 import threading
+import time
 import uuid
 from collections import Counter
 from collections.abc import Sequence
@@ -70,6 +71,9 @@ logger = logging.getLogger(__name__)
 SOURCE_UNKNOWN = "unknown"
 MAPPING_SETTING_PREFIX = "import.mapping."
 STAGING_PREFIX = "staging-"
+STAGING_MIN_AGE_SECONDS = 60.0
+DEFAULT_HISTORY_PAGE = 200
+MAX_HISTORY_PAGE = 500
 HASH_CHUNK = 1024 * 1024
 # The same limit for every way in: upload, inbox, and the CLI.
 MAX_IMPORT_BYTES = 25 * 1024 * 1024
@@ -100,12 +104,18 @@ MSG_ALL_FAR_FUTURE = (
     "Coba periksa lagi tanggal di berkasnya."
 )
 MSG_UNEXPECTED = "Terjadi kesalahan tak terduga saat membaca berkas ({kind})."
+MSG_NOT_KEPT = (
+    "Berkas ini perlu konfirmasi kolom, tetapi tidak bisa disimpan ke folder data. "
+    "Periksa izin dan ruang kosong folder data, lalu impor lagi."
+)
 
 # One import at a time: the inbox watcher, uploads, and the CLI share the folders and the
 # database, and two workers must never pick up the same file.
 _IMPORT_LOCK = threading.RLock()
 
 _UNSAFE_NAME = re.compile(r"[^A-Za-z0-9._ -]+")
+# For a name that is only shown: `\w` is every letter and digit, not just ASCII.
+_UNSAFE_DISPLAY_NAME = re.compile(r"[^\w. -]+")
 
 
 @dataclass(frozen=True, slots=True)
@@ -206,13 +216,23 @@ def sha256_of(path: Path) -> str:
     return digest.hexdigest()
 
 
-def safe_filename(name: str) -> str:
-    """A file name that is safe to store and show: no folders, no odd characters."""
-    base = Path(name.replace("\\", "/")).name.strip() or "berkas"
+def _clean_name(name: str, unsafe: re.Pattern[str]) -> str:
+    # Windows drops dots and spaces at the end of a file name: so does this.
+    base = Path(name.replace("\\", "/")).name.strip().rstrip(". ") or "berkas"
     suffix = Path(base).suffix[:10]
     stem = base[: len(base) - len(suffix)] if suffix else base
-    cleaned = _UNSAFE_NAME.sub("_", stem).strip(" .")[:100] or "berkas"
-    return cleaned + _UNSAFE_NAME.sub("", suffix)
+    cleaned = unsafe.sub("_", stem).strip(" .")[:100] or "berkas"
+    return (cleaned + unsafe.sub("", suffix)).rstrip(". ")
+
+
+def safe_filename(name: str) -> str:
+    """A file name that is safe to store on any disk: no folders, plain ASCII only."""
+    return _clean_name(name, _UNSAFE_NAME)
+
+
+def display_filename(name: str) -> str:
+    """The name shown in the import history: no folders, letters of any alphabet kept."""
+    return _clean_name(name, _UNSAFE_DISPLAY_NAME)
 
 
 def staging_path(settings: Settings, name: str) -> Path:
@@ -229,11 +249,22 @@ def stage_copy(settings: Settings, source: Path) -> Path:
     return target
 
 
-def clean_staging(settings: Settings) -> None:
-    """Remove copies left behind by a run that was stopped half way."""
-    if settings.pending_dir.is_dir():
-        for leftover in settings.pending_dir.glob(f"{STAGING_PREFIX}*"):
+def clean_staging(settings: Settings, *, now: float | None = None) -> None:
+    """Remove copies left behind by a run that was stopped half way.
+
+    A copy younger than a minute is left alone: `bububook import` in another process
+    may be reading it right now (the import lock holds inside one process only).
+    """
+    if not settings.pending_dir.is_dir():
+        return
+    newest_to_remove = (time.time() if now is None else now) - STAGING_MIN_AGE_SECONDS
+    for leftover in settings.pending_dir.glob(f"{STAGING_PREFIX}*"):
+        try:
+            if leftover.stat().st_mtime > newest_to_remove:
+                continue
             leftover.unlink(missing_ok=True)
+        except OSError:
+            continue  # gone, or held by the process that is using it
 
 
 def _folder_for(settings: Settings, status: ImportStatus) -> Path:
@@ -262,15 +293,20 @@ def _move(source: Path, target: Path) -> None:
         source.unlink()
 
 
-def _file_away(settings: Settings, record: ImportFile, path: Path) -> None:
-    """Move the file to the folder that matches the record's status. Never raises."""
+def _file_away(settings: Settings, record: ImportFile, path: Path) -> bool:
+    """Move the file to the folder that matches the record's status. Never raises.
+
+    False when the file could not be moved and is still where it was.
+    """
     target = stored_path(settings, record)
     if target is None:
-        return
+        return True
     try:
         _move(path, target)
     except OSError as exc:
         logger.warning("import %s: could not move the file (%s)", record.id, type(exc).__name__)
+        return False
+    return True
 
 
 # ---------------------------------------------------------------------------
@@ -309,6 +345,25 @@ def _remember(
         session.add(Setting(key=key, value=value))
     else:
         row.value = value
+
+
+def forget_account(session: Session, account_id: int) -> None:
+    """Take a deleted account out of the remembered mappings. The caller commits.
+
+    The mappings keep the account by id, and SQLite hands a freed id to the next
+    account: without this, a new account would inherit the files of the deleted one.
+    """
+    remembered = select(Setting).where(
+        Setting.key.startswith(MAPPING_SETTING_PREFIX, autoescape=True)
+    )
+    for row in session.scalars(remembered):
+        try:
+            data = json.loads(row.value)
+        except ValueError:
+            continue
+        if isinstance(data, dict) and data.get("account_id") == account_id:
+            data["account_id"] = None
+            row.value = json.dumps(data)
 
 
 # ---------------------------------------------------------------------------
@@ -511,7 +566,15 @@ def _process_table(
     record.account_id = account_id
     record.status = ImportStatus.PENDING
     session.commit()
-    _file_away(settings, record, path)
+    if not _file_away(settings, record, path):
+        # A waiting import is read again from `pending/` when the user confirms the
+        # columns. Without its file there it could never be previewed, so it fails now,
+        # with a message, and the same file can simply be imported again.
+        record.status = ImportStatus.FAILED
+        record.error = MSG_NOT_KEPT
+        session.commit()
+        logger.info("import %s: failed, the file could not be kept", record.id)
+        return
     logger.info("import %s: waiting for column mapping", record.id)
 
 
@@ -595,14 +658,15 @@ def import_path(
         _check_account(session, account_id)
         settings.ensure_data_dirs()
         digest = sha256_of(path)
-        filename = safe_filename(original_name or path.name)
+        filename = display_filename(original_name or path.name)
+        stored_name = f"{digest[:12]}_{safe_filename(original_name or path.name)}"
         record = session.scalar(select(ImportFile).where(ImportFile.sha256 == digest))
         if record is not None:
             waiting_for_user = record.status == ImportStatus.PENDING and record.mapping is not None
             if record.status == ImportStatus.PROCESSED or waiting_for_user:
                 # Same bytes as a file we already have: put it where that one lives.
                 if record.stored_name is None:
-                    record.stored_name = f"{digest[:12]}_{filename}"
+                    record.stored_name = stored_name
                     session.commit()
                 _file_away(settings, record, path)
                 logger.info("import %s: same file again, skipped", record.id)
@@ -620,7 +684,7 @@ def import_path(
         record.error = None
         record.mapping = None
         record.needs_review = False
-        record.stored_name = f"{digest[:12]}_{filename}"
+        record.stored_name = stored_name
         session.commit()
         record_id = record.id
 
@@ -706,8 +770,13 @@ def inbox_files(settings: Settings) -> list[Path]:
 # ---------------------------------------------------------------------------
 
 
-def list_imports(session: Session, *, limit: int = 200) -> Sequence[ImportFile]:
-    return session.scalars(select(ImportFile).order_by(ImportFile.id.desc()).limit(limit)).all()
+def list_imports(
+    session: Session, *, limit: int = DEFAULT_HISTORY_PAGE, offset: int = 0
+) -> Sequence[ImportFile]:
+    """The import history, newest first. `offset` reaches what lies behind the first page."""
+    return session.scalars(
+        select(ImportFile).order_by(ImportFile.id.desc()).limit(limit).offset(offset)
+    ).all()
 
 
 def get_import(session: Session, import_id: int) -> ImportFile:

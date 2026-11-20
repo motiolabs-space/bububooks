@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from bububook.models import Account, ImportFile, Transaction
 from bububook.schemas.accounts import AccountCreate, AccountUpdate
 from bububook.services.errors import ConflictError, NotFoundError
+from bububook.services.imports import forget_account
 
 
 def list_accounts(session: Session) -> Sequence[Account]:
@@ -48,5 +49,8 @@ def delete_account(session: Session, account_id: int) -> None:
     session.execute(
         update(ImportFile).where(ImportFile.account_id == account_id).values(account_id=None)
     )
+    # A remembered column mapping must not hand its files to whichever account gets
+    # this id next.
+    forget_account(session, account_id)
     session.delete(account)
     session.commit()

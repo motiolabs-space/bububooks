@@ -3,7 +3,17 @@
 from collections.abc import Sequence
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    Query,
+    Request,
+    Response,
+    UploadFile,
+    status,
+)
 from sqlalchemy.orm import Session
 
 from bububook.api.deps import PathId, TodayDep
@@ -42,8 +52,13 @@ SettingsDep = Annotated[Settings, Depends(_settings)]
 
 
 @router.get("", response_model=list[ImportRead])
-def list_imports(session: SessionDep) -> Sequence[ImportFile]:
-    return service.list_imports(session)
+def list_imports(
+    session: SessionDep,
+    limit: Annotated[int, Query(ge=1, le=service.MAX_HISTORY_PAGE)] = service.DEFAULT_HISTORY_PAGE,
+    offset: Annotated[int, Query(ge=0, le=10_000_000)] = 0,
+) -> Sequence[ImportFile]:
+    """The import history, newest first. Without parameters: the latest 200."""
+    return service.list_imports(session, limit=limit, offset=offset)
 
 
 @router.post("", response_model=ImportUploadResult, status_code=status.HTTP_201_CREATED)

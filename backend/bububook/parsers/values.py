@@ -84,9 +84,21 @@ def cell_text(cell: Cell) -> str:
     return " ".join(str(cell).split())
 
 
+def _this_year() -> int:
+    return date.today().year
+
+
 def _year(text: str) -> int:
+    """A year as written. Two digits mean this century, unless that lies in the future.
+
+    `05-Jan-99` is 1999, not 2099: a two-digit year more than one year ahead of today
+    belongs to the century before. One year ahead stays, for a due date after New Year.
+    """
     value = int(text)
-    return value + 2000 if len(text) == 2 else value
+    if len(text) != 2:
+        return value
+    year = 2000 + value
+    return year - 100 if year > _this_year() + 1 else year
 
 
 def _make_date(year: int, month: int, day: int) -> date | None:

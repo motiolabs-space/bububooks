@@ -27,6 +27,10 @@ from bububook.parsers.values import MONTHS, parse_amount
 SOURCE_PDF = "pdf_text"
 PDF_SUFFIXES = {".pdf"}
 MAX_PAGES = 200
+MSG_TOO_MANY_PAGES = (
+    "PDF ini lebih dari {pages} halaman. Pisahkan menjadi beberapa berkas, "
+    "atau unduh mutasi dalam bentuk CSV atau XLSX, lalu impor lagi."
+)
 # A statement with more transaction lines than this is not sent to an AI provider.
 MAX_CANDIDATE_LINES = 4000
 
@@ -103,10 +107,13 @@ def year_hint(text: str) -> int | None:
     return int(years.most_common(1)[0][0]) if years else None
 
 
-def extract_pdf_text(path: Path, *, max_pages: int = MAX_PAGES) -> str:
+def extract_pdf_text(path: Path, *, max_pages: int | None = None) -> str:
     """The text of the PDF, page by page, with each table row on one line.
 
-    Raises ParseError when the file cannot be opened. Returns "" for a scanned PDF.
+    Raises ParseError when the file cannot be opened, or when it has more than
+    `MAX_PAGES` pages: reading only the first pages would leave transactions out
+    without a word. `max_pages` asks for the first pages only (a look at the start of
+    the file) and never raises for the length. Returns "" for a scanned PDF.
     """
     # Imported here: pdfplumber is slow to load and only this function needs it.
     import pdfplumber
@@ -114,6 +121,10 @@ def extract_pdf_text(path: Path, *, max_pages: int = MAX_PAGES) -> str:
     parts: list[str] = []
     try:
         with pdfplumber.open(path) as pdf:
+            if max_pages is None:
+                if len(pdf.pages) > MAX_PAGES:
+                    raise ParseError(MSG_TOO_MANY_PAGES.format(pages=MAX_PAGES))
+                max_pages = MAX_PAGES
             for page in pdf.pages[:max_pages]:
                 text = page.extract_text() or ""
                 if text.strip():
@@ -123,6 +134,8 @@ def extract_pdf_text(path: Path, *, max_pages: int = MAX_PAGES) -> str:
                         cells = [" ".join((cell or "").split()) for cell in row]
                         if any(cells):
                             parts.append(" | ".join(cells))
+    except ParseError:
+        raise
     except Exception as exc:
         # The library's own message may quote the file, so it is not passed on.
         raise ParseError(
