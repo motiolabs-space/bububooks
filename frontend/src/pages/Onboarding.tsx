@@ -226,13 +226,8 @@ export default function Onboarding() {
           <Button variant="outline" disabled={step === 0} onClick={() => setStep(step - 1)}>
             {id.onboarding.previous}
           </Button>
-          {last ? (
-            <Button variant="outline" onClick={finish} disabled={saving}>
-              {id.onboarding.finish}
-            </Button>
-          ) : (
-            <Button onClick={() => setStep(step + 1)}>{id.onboarding.next}</Button>
-          )}
+          {/* The last step ends in the account form above: save, or skip. */}
+          {last ? null : <Button onClick={() => setStep(step + 1)}>{id.onboarding.next}</Button>}
         </div>
       </Card>
     </div>

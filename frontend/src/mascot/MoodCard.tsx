@@ -28,6 +28,18 @@ function Meter({ label, value }: { label: string; value: number }) {
   );
 }
 
+/**
+ * The support line without the sentences the bubble already says: with a Darurat
+ * expense both carry the same comforting sentence, and saying it twice reads oddly.
+ */
+function withoutRepeats(support: string, message: string): string {
+  return support
+    .split(/(?<=[.!?])\s+/)
+    .filter((sentence) => !message.includes(sentence.trim()))
+    .join(" ")
+    .trim();
+}
+
 interface MoodCardProps {
   mood: MoodState;
   /** Buttons under the meters (`Beri makan Bubu`, the check-in). */
@@ -44,6 +56,7 @@ interface MoodCardProps {
 export function MoodCard({ mood, actions, eating, compact }: MoodCardProps) {
   const name = mood.mascot?.name ?? id.app.brandFirst;
   const moodLabel = id.moodName[mood.mood];
+  const support = mood.support ? withoutRepeats(mood.support, mood.message) : "";
   return (
     <div data-testid="mood-card" data-mood={mood.mood}>
       <Hero
@@ -61,9 +74,7 @@ export function MoodCard({ mood, actions, eating, compact }: MoodCardProps) {
         <div className="eyebrow">{id.mood.eyebrow}</div>
         <h2>{id.mood.headline[mood.mood](name)}</h2>
         <p className="bubble">{mood.message}</p>
-        {mood.support ? (
-          <p className="small mt-2 font-bold text-[#477f9c]">{mood.support}</p>
-        ) : null}
+        {support ? <p className="small mt-2 font-bold text-[#477f9c]">{support}</p> : null}
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <Pill tone={mood.mood === "senang" ? "green" : mood.mood === "sedih" ? "blue" : "rose"}>
             {id.mood.moodPill(moodLabel)}

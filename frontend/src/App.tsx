@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from "react-router";
 
 import { api } from "./api/endpoints";
 import { AppShell } from "./components/AppShell";
+import { LoadBoundary } from "./components/LoadBoundary";
 import { ToastProvider } from "./components/Toast";
 import { ButtonLink, EmptyState } from "./components/ui";
 import { id } from "./i18n/id";
@@ -99,15 +100,17 @@ export default function App() {
             <Route
               path="rencana/:planId"
               element={
-                <Suspense
-                  fallback={
-                    <p className="muted small" role="status">
-                      {id.common.loading}
-                    </p>
-                  }
-                >
-                  <DetailRencana />
-                </Suspense>
+                <LoadBoundary>
+                  <Suspense
+                    fallback={
+                      <p className="muted small" role="status">
+                        {id.common.loading}
+                      </p>
+                    }
+                  >
+                    <DetailRencana />
+                  </Suspense>
+                </LoadBoundary>
               }
             />
             <Route path="pendapatan" element={<Pendapatan />} />

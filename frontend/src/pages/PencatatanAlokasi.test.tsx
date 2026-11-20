@@ -112,4 +112,18 @@ describe("Pencatatan Alokasi", () => {
       ],
     });
   });
+
+  it("opens with the month's income, allocated, and used amounts as three KPI cards", async () => {
+    setup();
+    const kpis = await screen.findByTestId("ledger-kpis");
+    expect(kpis).toHaveClass("grid-3", "keep-3");
+    const cards = kpis.querySelectorAll(".kpi");
+    expect(cards).toHaveLength(3);
+    expect(cards[0]).toHaveTextContent(id.alokasi.kpiIncome);
+    expect(cards[0]?.querySelector(".metric")).toHaveTextContent("Rp10.000.000");
+    expect(cards[1]).toHaveTextContent(id.alokasi.kpiAllocated);
+    expect(cards[1]?.querySelector(".metric")).toHaveTextContent("Rp10.000.000");
+    expect(cards[2]).toHaveTextContent(id.alokasi.kpiUsed);
+    expect(cards[2]?.querySelector(".metric")).toHaveTextContent("Rp3.000.000");
+  });
 });

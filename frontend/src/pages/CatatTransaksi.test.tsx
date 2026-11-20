@@ -271,4 +271,25 @@ describe("Catat Transaksi", () => {
     });
     expect(screen.getByText(id.catat.savedOverride)).toBeInTheDocument();
   });
+
+  it("says the preview follows today's strategy when the date is in another month", async () => {
+    const user = userEvent.setup();
+    setup("/catat?jenis=pemasukan");
+    await user.type(screen.getByLabelText(id.catat.amount), "1.000.000");
+    await screen.findByRole("list", { name: id.split.label });
+    // Today: preview and saved split use the same strategy, nothing to say.
+    expect(screen.queryByTestId("split-other-month")).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(id.catat.date), { target: { value: "2020-01-15" } });
+    expect(screen.getByTestId("split-other-month")).toHaveTextContent(id.catat.splitOtherMonth);
+  });
+
+  it("puts the Darurat check in the form without an empty label above it", async () => {
+    setup();
+    const check = screen.getByRole("checkbox", { name: id.catat.emergency });
+    const field = check.closest(".field") as HTMLElement;
+    expect(field).not.toBeNull();
+    expect(field.querySelector(".label")).toBeNull();
+    expect(field.querySelectorAll("label")).toHaveLength(1);
+  });
 });

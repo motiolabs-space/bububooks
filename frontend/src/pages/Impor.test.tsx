@@ -141,4 +141,59 @@ describe("Impor", () => {
       remember: true,
     });
   });
+
+  it("lists the file formats under the drop zone, without naming a bank or a wallet", () => {
+    setup({});
+    const pills = within(screen.getByTestId("import-formats")).getAllByRole("listitem");
+    expect(pills.map((pill) => pill.textContent)).toEqual([...id.impor.formats]);
+    expect(pills.map((pill) => pill.textContent).join(" ")).toMatch(/CSV.*XLSX.*PDF/);
+    for (const pill of pills) expect(pill.querySelector(".pill")).toHaveClass("gray");
+  });
+
+  it("offers the guessed header row even when it lies below row 10", async () => {
+    const user = userEvent.setup();
+    const waiting = makeImport({
+      id: 6,
+      filename: "panjang.csv",
+      status: "pending",
+      needs_mapping: true,
+    });
+    const mapping = {
+      header_row: 14,
+      date_column: 0,
+      description_column: 1,
+      amount_column: 2,
+      debit_column: null,
+      credit_column: null,
+      direction_column: null,
+      day_first: true,
+      negate_amount: false,
+    };
+    const api = setup({
+      "GET /api/imports": [waiting],
+      "GET /api/imports/6/preview": {
+        import_id: 6,
+        columns: ["Tgl", "Uraian", "Jumlah"],
+        rows: [["01/11/2026", "Kopi", "25.000"]],
+        mapping,
+        confidence: 0.6,
+      },
+      "POST /api/imports/6/mapping": makeImport({ id: 6, filename: "panjang.csv", row_count: 1 }),
+    });
+    await user.click(await screen.findByRole("button", { name: id.impor.mapColumns }));
+
+    const header = await screen.findByLabelText(id.impor.mapping.headerRow);
+    // The select shows what will be sent: row 15, not "no header".
+    expect(header).toHaveValue("14");
+    expect(
+      within(header).getByRole("option", { name: id.impor.mapping.row(15) }),
+    ).toBeInTheDocument();
+    expect(within(header).getAllByRole("option")).toHaveLength(12);
+
+    await user.click(screen.getByRole("button", { name: id.impor.mapping.confirm }));
+    expect(await screen.findByText(id.impor.mapping.done(1))).toBeInTheDocument();
+    expect(api.calls.find((call) => call.method === "POST")?.body).toMatchObject({
+      mapping: { header_row: 14 },
+    });
+  });
 });

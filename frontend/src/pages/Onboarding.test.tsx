@@ -72,6 +72,12 @@ describe("Onboarding", () => {
 
     // First account, then into the app.
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(id.onboarding.accountTitle);
+    // D17: one way to save and one way to skip, no second "finish" button.
+    expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual([
+      id.onboarding.skip,
+      id.onboarding.saveAndFinish,
+      id.onboarding.previous,
+    ]);
     await user.type(screen.getByLabelText(id.pengaturan.accountName), "Rekening gaji");
     await user.click(screen.getByRole("button", { name: id.onboarding.saveAndFinish }));
     expect(await screen.findByTestId("home")).toBeInTheDocument();

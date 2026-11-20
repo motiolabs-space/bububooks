@@ -70,4 +70,16 @@ describe("API errors", () => {
     answer(500, { detail: [] });
     expect((await failure()).message).toBe(id.common.requestFailed);
   });
+
+  it("translates the framework's own English 404", async () => {
+    answer(404, { detail: "Not Found" });
+    const error = await failure();
+    expect(error.status).toBe(404);
+    expect(error.message).toBe(id.errors.notFound);
+  });
+
+  it("keeps a 404 message the backend wrote itself", async () => {
+    answer(404, { detail: "Rencana ini tidak ditemukan." });
+    expect((await failure()).message).toBe("Rencana ini tidak ditemukan.");
+  });
 });

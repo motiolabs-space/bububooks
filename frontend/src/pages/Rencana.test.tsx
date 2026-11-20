@@ -159,6 +159,13 @@ describe("Detail Rencana", () => {
     expect(
       within(screen.getByTestId("milestone-50")).getByText(id.detail.notYet),
     ).toBeInTheDocument();
+    // Design 19: each step has a title, with its amount in muted text below.
+    const quarter = screen.getByTestId("milestone-25");
+    expect(within(quarter).getByText(id.detail.milestoneName[25]).tagName).toBe("STRONG");
+    expect(within(quarter).getByText("Rp37.500.000")).toHaveClass("muted");
+    expect(
+      within(screen.getByTestId("milestone-100")).getByText(id.detail.milestoneName[100]),
+    ).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Setor ke rencana ini" }));
     const amount = screen.getByLabelText(id.detail.contributeAmount);
@@ -342,5 +349,20 @@ describe("Pendapatan", () => {
       cadence: "daily",
       expected_amount: 150_000,
     });
+  });
+});
+
+describe("Detail Rencana milestone amounts", () => {
+  it("rounds an amount up to the rupiah that really reaches the step", async () => {
+    renderPage("/rencana/1", {
+      "GET /api/life-plans/1": { ...DETAIL, target_amount: 1_001, saved_amount: 0, progress_bp: 0 },
+      "GET /api/mood": makeMood(),
+    });
+    // 25% of Rp1.001 is 250,25: Rp250 is still 24,97%, Rp251 is the first amount there.
+    expect(
+      within(await screen.findByTestId("milestone-25")).getByText("Rp251"),
+    ).toBeInTheDocument();
+    expect(within(screen.getByTestId("milestone-50")).getByText("Rp501")).toBeInTheDocument();
+    expect(within(screen.getByTestId("milestone-100")).getByText("Rp1.001")).toBeInTheDocument();
   });
 });

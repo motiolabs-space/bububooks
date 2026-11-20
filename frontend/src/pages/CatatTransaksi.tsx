@@ -106,6 +106,10 @@ export default function CatatTransaksi() {
     }));
   }, [type, amount, funds]);
 
+  // The preview splits with the strategy in force today; the backend splits with the one
+  // that covers the date. They can differ only when the date lies in another month.
+  const otherMonth = date.slice(0, 7) !== todayIso().slice(0, 7);
+
   const splitValid = !customSplit || (amount !== null && sumShares(shares) === amount);
   const canSubmit =
     amount !== null && amount > 0 && !saving && (type !== "pemasukan" || splitValid);
@@ -334,7 +338,7 @@ export default function CatatTransaksi() {
             </Field>
 
             {type === "pengeluaran" || type === "setoran" ? (
-              <Field label="" className="-mt-1">
+              <div className="field -mt-1">
                 <label className="check">
                   <input
                     type="checkbox"
@@ -346,7 +350,7 @@ export default function CatatTransaksi() {
                 {emergency ? (
                   <span className="muted text-[10px]">{id.catat.emergencyHint}</span>
                 ) : null}
-              </Field>
+              </div>
             ) : null}
 
             {type === "pemasukan" && amount ? (
@@ -373,6 +377,11 @@ export default function CatatTransaksi() {
                     <p className="muted small m-0">
                       {id.catat.splitAuto(strategy.data?.name ?? "")}
                     </p>
+                    {otherMonth ? (
+                      <p className="small m-0 mt-1 font-bold" data-testid="split-other-month">
+                        {id.catat.splitOtherMonth}
+                      </p>
+                    ) : null}
                     <SplitAnimation shares={preview} total={amount} animate={false} />
                   </>
                 )}

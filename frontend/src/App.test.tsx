@@ -96,10 +96,10 @@ describe("App", () => {
     renderAt("/");
 
     expect(await screen.findByTestId("mood-card")).toHaveAttribute("data-mood", "senang");
-    expect(screen.getAllByRole("link", { name: id.mood.feed })[0]).toHaveAttribute(
-      "href",
-      "/catat",
-    );
+    // D9: the feed button lives in the hero only, not in the page heading as well.
+    const feed = screen.getAllByRole("link", { name: id.mood.feed });
+    expect(feed).toHaveLength(1);
+    expect(feed[0]).toHaveAttribute("href", "/catat");
     expect(screen.getByText("Rp10.000.000")).toBeInTheDocument();
     expect(screen.getByText("Rp3.250.000")).toBeInTheDocument();
     expect(screen.getByText("Rp6.250.000")).toBeInTheDocument();

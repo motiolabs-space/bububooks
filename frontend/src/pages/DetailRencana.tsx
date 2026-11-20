@@ -26,6 +26,15 @@ import { formatRupiah } from "../lib/money";
 
 const MILESTONES = [25, 50, 75, 100] as const;
 
+/**
+ * The smallest saved amount that reaches a step, in whole rupiah. Integer math, rounded
+ * up like the backend's progress: 25% of Rp1.001 is reached at Rp251, not at Rp250.
+ */
+function milestoneAmount(target: number, percent: number): number {
+  const whole = Math.floor(target / 100);
+  return whole * percent + Math.ceil(((target % 100) * percent) / 100);
+}
+
 const STATE_ICON: Record<string, string> = {
   done: "✅",
   missed: "◌",
@@ -357,8 +366,11 @@ export default function DetailRencana() {
             return (
               <div key={percent} className="milestone" data-testid={`milestone-${percent}`}>
                 <span className="num">{percent}%</span>
-                <div className="flex-1">
-                  <strong>{formatRupiah(Math.round((data.target_amount * percent) / 100))}</strong>
+                <div className="min-w-0 flex-1">
+                  <strong>{id.detail.milestoneName[percent]}</strong>
+                  <p className="muted small">
+                    {formatRupiah(milestoneAmount(data.target_amount, percent))}
+                  </p>
                 </div>
                 <Pill tone={reached ? "green" : "gray"}>
                   {reached ? id.detail.reached : id.detail.notYet}

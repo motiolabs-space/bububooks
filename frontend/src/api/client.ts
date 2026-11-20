@@ -39,6 +39,8 @@ async function errorMessage(response: Response): Promise<string> {
     const body: unknown = await response.json();
     if (body && typeof body === "object" && "detail" in body) {
       const detail = (body as { detail: unknown }).detail;
+      // The framework's own 404 (an address the backend does not have) is English.
+      if (response.status === 404 && detail === "Not Found") return id.errors.notFound;
       if (typeof detail === "string" && detail.trim()) return detail;
       if (Array.isArray(detail) && detail.length > 0) return validationMessage(detail);
     }

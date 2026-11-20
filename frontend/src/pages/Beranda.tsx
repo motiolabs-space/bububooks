@@ -122,7 +122,6 @@ export default function Beranda() {
               eyebrow={id.beranda.eyebrow(formatMonth(data.month))}
               title={id.beranda.title}
               subtitle={id.beranda.subtitle}
-              action={<ButtonLink to="/catat">{id.mood.feed}</ButtonLink>}
             />
 
             {data.mood.celebrations.map((celebration) => (

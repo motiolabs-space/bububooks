@@ -28,6 +28,8 @@ import { formatTimestamp } from "../lib/dates";
 import { MascotImage } from "../mascot/MascotContext";
 
 const ACCEPT = ".csv,.xlsx,.xls,.pdf";
+/** How many rows from the top the header-row select always offers. */
+const HEADER_ROW_CHOICES = 10;
 
 const STATUS_TONE = { processed: "green", pending: "gold", failed: "rose" } as const;
 
@@ -84,6 +86,14 @@ function MappingForm({
   const [accountId, setAccountId] = useState(file.account_id ? String(file.account_id) : "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Rows 1 to 10, plus the guessed row when it lies further down: without its own
+  // option the select would show "no header" while the guess is still sent.
+  const headerRows = Array.from({ length: HEADER_ROW_CHOICES }, (_, index) => index);
+  const guessedRow = guess?.header_row;
+  if (typeof guessedRow === "number" && guessedRow >= HEADER_ROW_CHOICES) {
+    headerRows.push(guessedRow);
+  }
 
   const columns = preview.columns.map((name, index) => ({
     value: String(index),
@@ -170,7 +180,7 @@ function MappingForm({
               onChange={(event) => setHeaderRow(event.target.value)}
             >
               <option value="">{id.impor.mapping.noHeader}</option>
-              {Array.from({ length: 10 }, (_, index) => (
+              {headerRows.map((index) => (
                 <option key={index} value={index}>
                   {id.impor.mapping.row(index + 1)}
                 </option>
@@ -427,6 +437,20 @@ export default function Impor() {
             />
           </div>
         </div>
+
+        {/* File formats only (design 11 lists sources here): no source has a parser of
+            its own yet, so no bank or wallet is named. */}
+        <ul
+          className="m-0 mt-4 flex list-none flex-wrap gap-2 p-0"
+          aria-label={id.impor.formatsLabel}
+          data-testid="import-formats"
+        >
+          {id.impor.formats.map((format) => (
+            <li key={format}>
+              <Pill tone="gray">{format}</Pill>
+            </li>
+          ))}
+        </ul>
 
         <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
           <Field label={id.impor.account} htmlFor="import-account" className="mb-0 min-w-[220px]">

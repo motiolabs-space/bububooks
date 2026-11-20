@@ -11,6 +11,7 @@ import {
   ButtonLink,
   Card,
   EmptyState,
+  Kpi,
   LoadState,
   MonthPicker,
   PageHeading,
@@ -130,8 +131,30 @@ export default function PencatatanAlokasi() {
         {(data) => {
           const funds = emasFirst(data.funds);
           const editing = data.incomes.find((income) => income.transaction_id === editingId);
+          const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
           return (
             <>
+              <div className="grid-3 keep-3 mb-[17px]" data-testid="ledger-kpis">
+                <Kpi
+                  label={id.alokasi.kpiIncome}
+                  value={formatRupiah(sum(data.incomes.map((income) => income.amount)))}
+                  icon="↗"
+                  description={formatMonth(data.month)}
+                />
+                <Kpi
+                  label={id.alokasi.kpiAllocated}
+                  value={formatRupiah(sum(funds.map((fund) => fund.allocated)))}
+                  icon="◎"
+                  description={id.alokasi.kpiAllocatedDesc}
+                />
+                <Kpi
+                  label={id.alokasi.kpiUsed}
+                  value={formatRupiah(sum(funds.map((fund) => fund.used)))}
+                  icon="↘"
+                  description={id.alokasi.kpiUsedDesc}
+                />
+              </div>
+
               {editing ? (
                 <OverrideEditor
                   key={editing.transaction_id}

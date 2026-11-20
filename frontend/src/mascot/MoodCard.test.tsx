@@ -111,4 +111,31 @@ describe("MoodCard", () => {
     expect(screen.getByText(id.mood.checkedIn)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: id.mood.feed })).toBeInTheDocument();
   });
+
+  it("does not repeat a sentence the bubble already says", () => {
+    const line = "Yang penting kamu sehat dan aman dulu.";
+    const { unmount } = render(
+      <MoodCard mood={makeMood({ message: `Semoga cepat pulih. ${line}`, support: line })} />,
+    );
+    expect(screen.getAllByText(new RegExp(line))).toHaveLength(1);
+    unmount();
+
+    // The texts of the backend: the shared sentence stays in the bubble only, the rest
+    // of the support line is still shown.
+    render(
+      <MoodCard
+        compact
+        mood={makeMood({
+          message: `${line} Rencana bisa kita atur ulang bareng nanti.`,
+          support: `Ada pengeluaran darurat bulan ini. ${line} Pengeluaran itu tidak mengurangi Disiplin sedikit pun, Bubu janji.`,
+        })}
+      />,
+    );
+    expect(screen.getAllByText(new RegExp(line))).toHaveLength(1);
+    expect(
+      screen.getByText(
+        "Ada pengeluaran darurat bulan ini. Pengeluaran itu tidak mengurangi Disiplin sedikit pun, Bubu janji.",
+      ),
+    ).toBeInTheDocument();
+  });
 });
