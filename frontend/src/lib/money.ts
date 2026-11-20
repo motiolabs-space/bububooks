@@ -28,6 +28,8 @@ const MAX_RUPIAH = 10 ** 13;
  * `25rb`, `1,5jt`, `1.500rb`. Returns whole rupiah, or null when the text is not an amount.
  * A dot is a thousands separator and a comma is the decimal mark (Indonesian style),
  * with or without a suffix: `1.500rb` is 1.500 ribu, and `1.5jt` is refused, not guessed.
+ * Rupiah has no cents here: without a suffix only `,0` or `,00` may follow the comma,
+ * so `1,5` is refused instead of rounded to Rp2.
  */
 export function parseRupiah(text: string): number | null {
   let value = text.trim().toLowerCase().replace(/\s+/g, "");
@@ -49,11 +51,9 @@ export function parseRupiah(text: string): number | null {
 
   let normalized: string;
   if (multiplier === 1) {
-    // Plain amount: dots group thousands, an optional comma starts the decimals.
-    if (!/^\d{1,3}(\.\d{3})*(,\d{1,2})?$/.test(value) && !/^\d+(,\d{1,2})?$/.test(value)) {
-      return null;
-    }
-    normalized = value.replace(/\./g, "").replace(",", ".");
+    // Plain amount: dots group thousands; after the comma only zeros are whole rupiah.
+    if (!/^(\d+|\d{1,3}(\.\d{3})+)(,0{1,2})?$/.test(value)) return null;
+    normalized = value.replace(/,0+$/, "").replace(/\./g, "");
   } else {
     // Short form: `1,5jt`, `25rb`, `1.500rb`. A dot still only groups thousands.
     if (!/^(\d+|\d{1,3}(\.\d{3})+)(,\d{1,3})?$/.test(value)) return null;
@@ -92,7 +92,11 @@ export function parsePercent(text: string): number | null {
  * remainder (same rule as the backend, used only for the preview before saving).
  */
 export function splitAmount(amount: number, percents: number[]): number[] {
-  const shares = percents.map((percent) => Math.floor((amount * percent) / 10_000));
+  // `amount * percent` would pass 2^53 above about Rp900 miliar: split the product so
+  // every step stays an exact integer (amount = 10.000 * whole + rest).
+  const whole = Math.floor(amount / 10_000);
+  const rest = amount % 10_000;
+  const shares = percents.map((percent) => whole * percent + Math.floor((rest * percent) / 10_000));
   const used = shares.reduce((sum, share) => sum + share, 0);
   if (shares.length > 0) shares[0] = (shares[0] ?? 0) + (amount - used);
   return shares;

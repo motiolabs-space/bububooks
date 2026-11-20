@@ -144,3 +144,31 @@ describe("StrategyEditor: the 100% rule", () => {
     expect(onSave.mock.calls[0]?.[0].template_key).toBeNull();
   });
 });
+
+describe("StrategyEditor: templates", () => {
+  it("prints a template's percentages with a decimal comma", () => {
+    const thirds = {
+      key: "tiga_rata",
+      name: "Tiga Rata",
+      is_default: false,
+      funds: [
+        { key: "a", name: "Satu", percent: 3334, color: "#da7b70", icon: "1" },
+        { key: "b", name: "Dua", percent: 3333, color: "#79afc4", icon: "2" },
+        { key: "c", name: "Tiga", percent: 3333, color: "#4b9f70", icon: "3" },
+      ],
+    };
+    render(
+      <StrategyEditor
+        strategy={makeStrategy()}
+        templates={[...TEMPLATES, thirds]}
+        onSave={vi.fn()}
+      />,
+    );
+    const chip = screen.getByRole("button", { name: /Tiga Rata/ });
+    expect(chip).toHaveTextContent("33,34 / 33,33 / 33,33");
+    expect(chip).not.toHaveTextContent("33.33");
+    expect(screen.getByRole("button", { name: /^3 Warna Uang/ })).toHaveTextContent(
+      "10 / 60 / 20 / 10",
+    );
+  });
+});

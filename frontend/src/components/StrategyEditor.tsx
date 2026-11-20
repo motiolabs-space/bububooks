@@ -163,7 +163,7 @@ export function StrategyEditor({
             >
               {template.name}{" "}
               <span className="font-normal">
-                {template.funds.map((fund) => fund.percent / 100).join(" / ")}
+                {template.funds.map((fund) => formatPercentInput(fund.percent)).join(" / ")}
               </span>
             </Chip>
           ))}

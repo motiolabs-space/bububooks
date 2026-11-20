@@ -68,6 +68,21 @@ describe("parseRupiah", () => {
     expect(parseRupiah("99999999999999999")).toBeNull();
   });
 
+  it("refuses decimals of a plain amount instead of rounding them", () => {
+    // L1: `1,5` used to become Rp2.
+    expect(parseRupiah("1,5")).toBeNull();
+    expect(parseRupiah("1,50")).toBeNull();
+    expect(parseRupiah("25.000,5")).toBeNull();
+    expect(parseRupiah("Rp1.250.000,01")).toBeNull();
+    expect(parseRupiah("12,")).toBeNull();
+    // Zeros after the comma are still whole rupiah.
+    expect(parseRupiah("25.000,0")).toBe(25_000);
+    expect(parseRupiah("25000,00")).toBe(25_000);
+    expect(parseRupiah("1.250.000,00")).toBe(1_250_000);
+    // With a suffix the comma keeps its meaning.
+    expect(parseRupiah("1,5rb")).toBe(1_500);
+  });
+
   it("refuses dots that do not group the digits in threes", () => {
     // B1: `750.000` with `3.000.000` typed behind it must never become a number.
     expect(parseRupiah("750.0003.000.000")).toBeNull();
@@ -124,5 +139,16 @@ describe("splitAmount", () => {
     const shares = splitAmount(1001, [1000, 6000, 2000, 1000]);
     expect(shares).toEqual([101, 600, 200, 100]);
     expect(shares.reduce((a, b) => a + b, 0)).toBe(1001);
+  });
+
+  it("stays exact when the amount times the percent passes 2^53", () => {
+    // L2: 9.999.999.999.999 * 3333 is not a safe integer; BigInt gives the true shares.
+    const amount = 9_999_999_999_999;
+    const percents = [3334, 3333, 3333];
+    const exact = percents.map((percent) => Number((BigInt(amount) * BigInt(percent)) / 10_000n));
+    exact[0] = (exact[0] ?? 0) + (amount - exact.reduce((a, b) => a + b, 0));
+    const shares = splitAmount(amount, percents);
+    expect(shares).toEqual(exact);
+    expect(shares.reduce((a, b) => a + b, 0)).toBe(amount);
   });
 });
