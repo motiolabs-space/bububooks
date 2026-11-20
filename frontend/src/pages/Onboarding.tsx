@@ -179,7 +179,7 @@ export default function Onboarding() {
     <div className="onboard" data-testid="onboarding" data-step={step + 1}>
       <Hero
         tone="gold"
-        image={<MascotImage asset="hero" alt={id.onboarding.heroAlt} className="bubu" />}
+        image={<MascotImage slot="hero" alt={id.onboarding.heroAlt} className="bubu" />}
       >
         <div className="eyebrow">{id.onboarding.eyebrow(step + 1, STEPS)}</div>
         <h2>{hero?.title}</h2>

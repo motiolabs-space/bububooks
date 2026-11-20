@@ -138,6 +138,7 @@ export const id = {
     detailRencana: "Detail Rencana",
     tips: "Tips Keuangan",
     kategori: "Kategori & Aturan",
+    karakter: "Paket Karakter",
     pengaturan: "Pengaturan",
     bottom: {
       beranda: "Beranda",
@@ -712,12 +713,11 @@ export const id = {
     aiOff: "Tidak aktif",
     aiHint:
       "Penyedia AI diatur di berkas .env (BUBU_AI_PROVIDER dan BUBU_AI_MODEL), lalu BubuBook dimulai ulang. Hanya tanggal, nominal, dan deskripsi yang dikirim; nomor rekening disamarkan.",
-    mascotTitle: "Paket maskot",
-    mascotBy: (author: string, version: string) => `oleh ${author} · versi ${version}`,
+    mascotTitle: "Paket karakter",
     mascotActive: "Dipakai",
-    mascotUse: "Pakai",
-    mascotChanged: (name: string) => `${name} sekarang menemanimu.`,
-    mascotHint: "Paket maskot baru cukup ditaruh di folder mascots.",
+    mascotHint:
+      "Ganti karakter, lihat semua tempat ia muncul, dan cek gambar atau animasi mana yang sudah ada.",
+    mascotOpen: "Buka Paket Karakter",
     dataTitle: "Folder data",
     dataHint:
       "Semua datamu ada di satu folder ini. Lokasinya diatur lewat BUBU_DATA_DIR di berkas .env.",
@@ -761,6 +761,132 @@ export const id = {
     accountDeleteYes: "Ya, hapus",
     accountDeleted: (name: string) => `Akun ${name} dihapus.`,
     version: (version: string) => `BubuBook versi ${version}`,
+  },
+  karakter: {
+    eyebrow: "Pengaturan",
+    title: "Paket Karakter",
+    subtitle:
+      "Karakter yang menemanimu mencatat. Di sini terlihat semua tempat ia muncul dan aset mana yang sudah dimiliki tiap paket.",
+    packsTitle: "Paket terpasang",
+    packsEmpty: "Belum ada paket karakter yang terbaca di folder mascots.",
+    by: (author: string, version: string) =>
+      [author ? `oleh ${author}` : "", version ? `versi ${version}` : ""]
+        .filter(Boolean)
+        .join(" · "),
+    active: "Aktif",
+    use: "Pakai",
+    useAria: (name: string) => `Pakai paket ${name}`,
+    view: "Lihat slot",
+    viewAria: (name: string) => `Lihat slot paket ${name}`,
+    viewing: "Sedang dilihat",
+    changed: (name: string) => `${name} sekarang menemanimu.`,
+    slotsTitle: (name: string) => `Slot karakter: ${name}`,
+    slotsHint:
+      "Slot adalah satu tempat karakter muncul. Slot yang belum punya aset sendiri memakai cadangannya, jadi aplikasi tetap utuh.",
+    summary: (images: number, total: number, animations: number, animated: number) =>
+      `${images} dari ${total} slot punya gambar sendiri · ${animations} dari ${animated} slot punya animasi sendiri`,
+    transparentYes: "Latar transparan",
+    transparentNo: "Latar polos (dibaurkan ke kartu)",
+    where: "Muncul di",
+    activity: "Saran gerakan",
+    picture: "Gambar",
+    animation: "Animasi",
+    pictureOwn: "Ada",
+    pictureFallback: (slot: string) => `Cadangan dari ${slot}`,
+    animationOwn: "Ada",
+    animationFallback: "Ikut cadangan",
+    animationNone: "Belum ada",
+    animationUnused: "Tidak dipakai",
+    previewAlt: (pack: string, slot: string) => `${pack}, slot ${slot}`,
+    howTitle: "Cara mengganti karakter",
+    howSteps: [
+      "Satu paket adalah satu folder di mascots/<id>/ yang berisi manifest.json.",
+      "Taruh berkas gambar dan animasi di folder itu, lalu tulis namanya di manifest: gambar di bagian assets, animasi di bagian animations.",
+      "Muat ulang halaman ini. Paket baru langsung muncul di daftar, tanpa memulai ulang BubuBook.",
+    ],
+    howGuide: "Ukuran, format, dan contoh manifest lengkap ada di mascots/README.md.",
+    slots: {
+      senang: {
+        name: "Senang",
+        where: "Kartu mood di Beranda saat semuanya baik",
+        activity: "Ekor bergoyang sambil memeluk buku",
+      },
+      sedih: {
+        name: "Sedih",
+        where: "Kartu mood saat beberapa hari tanpa catatan",
+        activity: "Menatap mangkuk yang kosong",
+      },
+      marah: {
+        name: "Marah",
+        where: "Kartu mood saat lama sekali tanpa catatan",
+        activity: "Ngambek, membuang muka lalu melirik",
+      },
+      peduli: {
+        name: "Peduli",
+        where: "Kartu mood saat ada pengeluaran Darurat",
+        activity: "Memeluk atau menepuk lembut",
+      },
+      waspada: {
+        name: "Waspada",
+        where: "Kartu mood saat ada Pos Dana yang kelewat jatah",
+        activity: "Telinga tegak, melirik ke samping",
+      },
+      santai: {
+        name: "Santai",
+        where: "Cadangan untuk tips, daftar kosong, galat, dan tidur",
+        activity: "Rebahan sambil menguap",
+      },
+      hero: {
+        name: "Sambutan",
+        where: "Halaman perkenalan saat pertama kali membuka BubuBook",
+        activity: "Melambai menyapa",
+      },
+      avatar: {
+        name: "Avatar",
+        where: "Logo di menu samping dan tombol Catat di layar kecil",
+        activity: "Wajah saja, diam",
+      },
+      makan: {
+        name: "Makan",
+        where: "Kartu mood tepat setelah mencatat atau menekan Beri makan",
+        activity: "Makan dari mangkuk lalu menjilat bibir",
+      },
+      catat: {
+        name: "Mencatat",
+        where: "Halaman Catat Transaksi",
+        activity: "Menulis di buku catatan",
+      },
+      rencana: {
+        name: "Rencana",
+        where: "Halaman Rencana Keuangan dan formulir rencana",
+        activity: "Menabung koin ke celengan",
+      },
+      impor: {
+        name: "Impor",
+        where: "Kotak unggah di halaman Impor",
+        activity: "Membawa atau memilah setumpuk kertas",
+      },
+      tips: {
+        name: "Tips",
+        where: "Catatan di halaman Tips Keuangan",
+        activity: "Membaca buku atau menunjuk papan tulis",
+      },
+      kosong: {
+        name: "Kosong",
+        where: "Daftar yang belum ada isinya",
+        activity: "Mengintip dari kotak kosong",
+      },
+      galat: {
+        name: "Galat",
+        where: "Halaman tidak ditemukan atau gagal dimuat",
+        activity: "Bingung dengan benang kusut",
+      },
+      tidur: {
+        name: "Tidur",
+        where: "Pojok bawah menu samping",
+        activity: "Tidur melingkar, napas naik turun",
+      },
+    },
   },
   kategori: {
     eyebrow: "Pengaturan",

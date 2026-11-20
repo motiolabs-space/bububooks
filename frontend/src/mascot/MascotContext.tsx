@@ -1,20 +1,41 @@
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useContext, useMemo, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 
 import { api } from "../api/endpoints";
+import type { MascotSlot } from "../api/types";
 import { useLoad } from "../api/useLoad";
 import { id } from "../i18n/id";
 
 export interface MascotInfo {
   /** Name of the active pack's mascot ("Bubu" by default). */
   name: string;
-  /** Asset key (senang, sedih, marah, peduli, waspada, santai, hero, avatar) -> URL. */
+  /** Slot key (senang, makan, tidur, …) -> picture URL, fallbacks applied by the backend. */
   assets: Record<string, string>;
+  /** Slot key -> clip URL, only for the slots that show an animation. */
+  animations: Record<string, string>;
+  /** The art has a transparent background: it is not blended into the card. */
+  transparent: boolean;
+  /** The catalog of slots with what the active pack has for each. */
+  slots: MascotSlot[];
   /** Read the packs again, after the user picked another one. */
   reload: () => void;
 }
 
-const FALLBACK: MascotInfo = { name: id.app.brandFirst, assets: {}, reload: () => undefined };
+const FALLBACK: MascotInfo = {
+  name: id.app.brandFirst,
+  assets: {},
+  animations: {},
+  transparent: false,
+  slots: [],
+  reload: () => undefined,
+};
 
 const MascotContext = createContext<MascotInfo>(FALLBACK);
 
@@ -23,7 +44,16 @@ export function MascotProvider({ children }: { children: ReactNode }) {
   const { data, reload } = useLoad(() => api.mascots());
   const value = useMemo<MascotInfo>(() => {
     const pack = data?.packs.find((item) => item.active) ?? data?.packs[0];
-    return pack ? { name: pack.name, assets: pack.assets, reload } : { ...FALLBACK, reload };
+    return pack
+      ? {
+          name: pack.name,
+          assets: pack.assets,
+          animations: pack.animations,
+          transparent: pack.transparent,
+          slots: pack.slots,
+          reload,
+        }
+      : { ...FALLBACK, reload };
   }, [data, reload]);
   return <MascotContext.Provider value={value}>{children}</MascotContext.Provider>;
 }
@@ -32,10 +62,44 @@ export function useMascot(): MascotInfo {
   return useContext(MascotContext);
 }
 
+/** True when the active pack brings a picture or a clip of its own for the slot. */
+export function useOwnSlot(key: string): boolean {
+  const { slots } = useMascot();
+  return slots.some((slot) => slot.key === key && (slot.has_image || slot.has_animation));
+}
+
+const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
+
+function watchReducedMotion(onChange: () => void): () => void {
+  if (typeof window.matchMedia !== "function") return () => undefined;
+  const query = window.matchMedia(REDUCED_MOTION);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
+function reducedMotionNow(): boolean {
+  return typeof window.matchMedia === "function" && window.matchMedia(REDUCED_MOTION).matches;
+}
+
+/** Whether the user asked the system for less motion; follows a change of the setting. */
+export function usePrefersReducedMotion(): boolean {
+  return useSyncExternalStore(watchReducedMotion, reducedMotionNow, () => false);
+}
+
+/** Class of a picture or clip whose pack has transparent art (see `index.css`). */
+export const CLEAR_CLASS = "mascot-clear";
+
 interface MascotImageProps {
-  /** Asset key of the active pack, or a full URL from the mood endpoint. */
+  /** Slot of the active pack (see `services/mascots.py`): its picture, or its animation. */
+  slot?: string;
+  /** Older name of `slot`. */
   asset?: string;
+  /** A picture URL from the API (the mood endpoint, a pack that is not active). */
   src?: string;
+  /** The clip that goes with `src`. Ignored without `src`. */
+  animationSrc?: string | null;
+  /** Whether the art of `src` is transparent; the active pack decides when left out. */
+  transparent?: boolean;
   /** Spoken description; leave empty for decoration. */
   alt?: string;
   className?: string;
@@ -43,10 +107,31 @@ interface MascotImageProps {
   height?: number;
 }
 
-/** A picture of the mascot. Shows a small cat face while the pack is not loaded. */
-export function MascotImage({ asset, src, alt = "", className, width, height }: MascotImageProps) {
+/**
+ * The mascot in one place of the app: a silent looping clip when the slot has one and
+ * the user did not ask for reduced motion, else the picture. A clip that cannot be
+ * played gives way to the picture. Shows a small cat face while the pack is not loaded.
+ */
+export function MascotImage({
+  slot,
+  asset,
+  src,
+  animationSrc,
+  transparent,
+  alt = "",
+  className,
+  width,
+  height,
+}: MascotImageProps) {
   const mascot = useMascot();
-  const url = src ?? (asset ? mascot.assets[asset] : undefined);
+  const reducedMotion = usePrefersReducedMotion();
+  const [failedClip, setFailedClip] = useState<string | null>(null);
+  const key = slot ?? asset;
+  const url = src ?? (key ? mascot.assets[key] : undefined);
+  const clip = src ? animationSrc : key ? mascot.animations[key] : undefined;
+  const clear = transparent ?? mascot.transparent;
+  const classes = [className, clear ? CLEAR_CLASS : ""].filter(Boolean).join(" ") || undefined;
+
   if (!url) {
     return (
       <span
@@ -59,5 +144,27 @@ export function MascotImage({ asset, src, alt = "", className, width, height }: 
       </span>
     );
   }
-  return <img src={url} alt={alt} className={className} width={width} height={height} />;
+  if (clip && !reducedMotion && failedClip !== clip) {
+    return (
+      <video
+        key={clip}
+        src={clip}
+        poster={url}
+        className={classes}
+        width={width}
+        height={height}
+        autoPlay
+        loop
+        muted
+        playsInline
+        disablePictureInPicture
+        preload="auto"
+        role={alt ? "img" : undefined}
+        aria-label={alt || undefined}
+        aria-hidden={alt ? undefined : true}
+        onError={() => setFailedClip(clip)}
+      />
+    );
+  }
+  return <img src={url} alt={alt} className={classes} width={width} height={height} />;
 }

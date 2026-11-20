@@ -186,64 +186,29 @@ function AiCard({ settings }: { settings: Settings }) {
   );
 }
 
-function MascotCard({ onChanged }: { onChanged: (next: Settings) => void }) {
-  const { toast } = useToast();
+/** The pack in use. Choosing and inspecting packs is the Paket Karakter page. */
+function MascotCard() {
   const mascot = useMascot();
-  const packs = useLoad(() => api.mascots());
-  const [busy, setBusy] = useState(false);
-
-  async function use(packId: string, name: string) {
-    setBusy(true);
-    try {
-      onChanged(await api.updateSettings({ mascot_pack: packId }));
-      packs.reload();
-      mascot.reload();
-      toast(id.pengaturan.mascotChanged(name));
-    } catch (reason) {
-      toast(errorText(reason), "error");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   return (
     <Card title={id.pengaturan.mascotTitle}>
-      <LoadState state={packs}>
-        {(list) => (
-          <>
-            {list.packs.map((pack) => (
-              <div key={pack.id} className="settings-row" data-testid={`pack-${pack.id}`}>
-                <div className="flex items-center gap-3">
-                  <MascotImage
-                    src={pack.assets.avatar ?? pack.assets.senang}
-                    className="h-[52px] w-[52px] shrink-0 rounded-full object-cover"
-                  />
-                  <div>
-                    <strong>{pack.name}</strong>
-                    <div className="muted small">
-                      {id.pengaturan.mascotBy(pack.author, pack.version)}
-                    </div>
-                    {pack.description ? <div className="small">{pack.description}</div> : null}
-                  </div>
-                </div>
-                {pack.active ? (
-                  <Pill>{id.pengaturan.mascotActive}</Pill>
-                ) : (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={busy}
-                    onClick={() => use(pack.id, pack.name)}
-                  >
-                    {id.pengaturan.mascotUse}
-                  </Button>
-                )}
-              </div>
-            ))}
-            <p className="muted small mb-0">{id.pengaturan.mascotHint}</p>
-          </>
-        )}
-      </LoadState>
+      <div className="settings-row flex-wrap" style={{ borderBottom: 0 }} data-testid="active-pack">
+        <div className="flex items-center gap-3">
+          <MascotImage
+            slot="avatar"
+            className="h-[52px] w-[52px] shrink-0 rounded-full object-cover"
+          />
+          <div>
+            <strong>{mascot.name}</strong>
+            <div>
+              <Pill>{id.pengaturan.mascotActive}</Pill>
+            </div>
+          </div>
+        </div>
+        <ButtonLink to="/karakter" variant="outline">
+          {id.pengaturan.mascotOpen}
+        </ButtonLink>
+      </div>
+      <p className="muted small mb-0">{id.pengaturan.mascotHint}</p>
     </Card>
   );
 }
@@ -519,7 +484,7 @@ export default function Pengaturan() {
               <Card title={id.pengaturan.moodTitle}>
                 <MoodForm settings={data} onSaved={settings.setData} />
               </Card>
-              <MascotCard onChanged={settings.setData} />
+              <MascotCard />
               <AiCard settings={data} />
               <DataCard settings={data} />
             </>

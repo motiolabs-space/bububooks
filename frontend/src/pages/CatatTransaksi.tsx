@@ -466,11 +466,7 @@ export default function CatatTransaksi() {
             </div>
           ) : (
             <>
-              <Hero
-                tone="gold"
-                compact
-                image={<MascotImage asset="senang" className="bubu-mood" />}
-              >
+              <Hero tone="gold" compact image={<MascotImage slot="catat" className="bubu-mood" />}>
                 <h2>{id.catat.readyTitle}</h2>
                 <p className="muted small">{id.catat.readyBody}</p>
               </Hero>

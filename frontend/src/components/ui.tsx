@@ -113,10 +113,17 @@ export function Callout({
   );
 }
 
-export function EmptyState({ message, action }: { message: string; action?: ReactNode }) {
+interface EmptyStateProps {
+  message: string;
+  action?: ReactNode;
+  /** `kosong`: nothing here yet. `galat`: the page is missing or could not be loaded. */
+  slot?: "kosong" | "galat";
+}
+
+export function EmptyState({ message, action, slot = "kosong" }: EmptyStateProps) {
   return (
     <div className="empty-state">
-      <MascotImage asset="santai" className="mx-auto" />
+      <MascotImage slot={slot} className="mx-auto" />
       <p className="mt-2 font-bold">{message}</p>
       {action ? <div className="mt-3">{action}</div> : null}
     </div>

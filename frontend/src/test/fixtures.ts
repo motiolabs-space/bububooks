@@ -6,6 +6,7 @@ import type {
   Dashboard,
   FundMonth,
   LifePlan,
+  MascotPack,
   MoodState,
   Strategy,
   StrategyTemplate,
@@ -51,6 +52,96 @@ export function mockApi(routes: Record<string, Handler>) {
   return { calls, fetchMock };
 }
 
+/** The slot catalog of the backend (`services/mascots.py`): key and fallback. */
+export const SLOT_CATALOG: ReadonlyArray<readonly [string, string | null]> = [
+  ["senang", null],
+  ["sedih", null],
+  ["marah", null],
+  ["peduli", "senang"],
+  ["waspada", "sedih"],
+  ["santai", "senang"],
+  ["hero", "senang"],
+  ["avatar", "senang"],
+  ["makan", "senang"],
+  ["catat", "senang"],
+  ["rencana", "senang"],
+  ["impor", "waspada"],
+  ["tips", "santai"],
+  ["kosong", "santai"],
+  ["galat", "santai"],
+  ["tidur", "santai"],
+];
+
+interface PackOptions {
+  name?: string;
+  active?: boolean;
+  transparent?: boolean;
+  /** Slots the pack brings its own picture for (the three moods are always there). */
+  pictures?: string[];
+  /** Slots the pack brings its own clip for. */
+  clips?: string[];
+}
+
+/** A pack as `GET /api/mascots` answers it, resolved by the rule of the backend. */
+export function makePack(packId: string, options: PackOptions = {}): MascotPack {
+  const pictures = new Set(["senang", "sedih", "marah", ...(options.pictures ?? [])]);
+  const clips = new Set(options.clips ?? []);
+  const fallback = new Map(SLOT_CATALOG);
+  const url = (key: string, extension: string) =>
+    `/api/mascots/${packId}/assets/${key}.${extension}`;
+  const assets: Record<string, string> = {};
+  const animations: Record<string, string> = {};
+  const slots = SLOT_CATALOG.map(([key, next]) => {
+    const animated = key !== "avatar";
+    let winner: string = key;
+    while (!pictures.has(winner) && !(animated && clips.has(winner))) {
+      winner = fallback.get(winner) ?? "senang";
+    }
+    let source = winner;
+    while (!pictures.has(source)) source = fallback.get(source) ?? "senang";
+    assets[key] = url(source, "webp");
+    if (animated && clips.has(winner)) animations[key] = url(winner, "webm");
+    return {
+      key,
+      fallback: next,
+      animated,
+      has_image: pictures.has(key),
+      has_animation: animated && clips.has(key),
+      source,
+    };
+  });
+  return {
+    id: packId,
+    name: options.name ?? packId,
+    author: "BubuBook",
+    description: "",
+    version: "1.0.0",
+    active: options.active ?? false,
+    transparent: options.transparent ?? false,
+    assets,
+    animations,
+    declared: [...pictures].sort(),
+    slots,
+  };
+}
+
+/** The pack that ships: eight pictures of its own, no animation. */
+export const BUBU_PICTURES = ["peduli", "waspada", "santai", "hero", "avatar"];
+
+/** Makes `prefers-reduced-motion` answer as given (jsdom has no `matchMedia`). */
+export function stubReducedMotion(reduced: boolean): void {
+  vi.stubGlobal(
+    "matchMedia",
+    (query: string) =>
+      ({
+        matches: reduced && query.includes("prefers-reduced-motion"),
+        media: query,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      }) as unknown as MediaQueryList,
+  );
+}
+
 export function makeMood(overrides: Partial<MoodState> = {}): MoodState {
   return {
     date: "2026-11-18",
@@ -71,6 +162,8 @@ export function makeMood(overrides: Partial<MoodState> = {}): MoodState {
       asset_url: "/api/mascots/bubu/assets/bubu-senang.webp",
       mood_asset_url: "/api/mascots/bubu/assets/bubu-senang.webp",
       avatar_url: "/api/mascots/bubu/assets/bubu-avatar.webp",
+      animation_url: null,
+      transparent: false,
     },
     celebrations: [],
     ...overrides,

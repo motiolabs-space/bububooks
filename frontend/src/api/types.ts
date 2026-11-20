@@ -441,6 +441,10 @@ export interface MoodMascot {
   asset_url: string;
   mood_asset_url: string;
   avatar_url: string;
+  /** The clip that goes with `asset_url`, when the pack has one. */
+  animation_url: string | null;
+  /** The art has a transparent background. */
+  transparent: boolean;
 }
 
 export interface Celebration {
@@ -472,6 +476,20 @@ export interface CheckinResult {
   mood: MoodState;
 }
 
+/** One place where the character appears (the catalog is `services/mascots.py`). */
+export interface MascotSlot {
+  key: string;
+  /** The slot that stands in when the pack brings nothing for this one. */
+  fallback: string | null;
+  /** Whether the app plays an animation in this place. */
+  animated: boolean;
+  /** The pack declares a picture / an animation for this very key. */
+  has_image: boolean;
+  has_animation: boolean;
+  /** The key whose picture is shown here. */
+  source: string;
+}
+
 export interface MascotPack {
   id: string;
   name: string;
@@ -479,8 +497,13 @@ export interface MascotPack {
   description: string;
   version: string;
   active: boolean;
+  transparent: boolean;
+  /** Slot key -> picture URL, fallbacks applied. */
   assets: Record<string, string>;
+  /** Slot key -> clip URL, only for the slots that show an animation. */
+  animations: Record<string, string>;
   declared: string[];
+  slots: MascotSlot[];
 }
 
 export interface MascotList {

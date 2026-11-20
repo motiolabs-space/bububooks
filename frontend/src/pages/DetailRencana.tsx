@@ -196,7 +196,7 @@ export default function DetailRencana() {
             {id.common.loading}
           </p>
         ) : (
-          <EmptyState message={plan.error ?? id.detail.notFound} />
+          <EmptyState slot="galat" message={plan.error ?? id.detail.notFound} />
         )}
       </>
     );

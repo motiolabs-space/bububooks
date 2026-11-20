@@ -1,13 +1,15 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import App from "./App";
 import { id } from "./i18n/id";
 import {
+  BUBU_PICTURES,
   makeDashboard,
   makeFundMonth,
   makeMood,
+  makePack,
   makeStrategy,
   makeTransaction,
   mockApi,
@@ -15,22 +17,7 @@ import {
 
 const MASCOTS = {
   active: "bubu",
-  packs: [
-    {
-      id: "bubu",
-      name: "Bubu",
-      author: "BubuBook",
-      description: "",
-      version: "1.0.0",
-      active: true,
-      assets: {
-        senang: "/api/mascots/bubu/assets/bubu-senang.webp",
-        santai: "/api/mascots/bubu/assets/bubu-santai.webp",
-        avatar: "/api/mascots/bubu/assets/bubu-avatar.webp",
-      },
-      declared: ["senang", "santai", "avatar"],
-    },
-  ],
+  packs: [makePack("bubu", { name: "Bubu", active: true, pictures: BUBU_PICTURES })],
 };
 
 function renderAt(path: string) {
@@ -210,6 +197,53 @@ describe("App", () => {
     expect(labels.filter((label) => label?.includes(id.nav.kategori))).toHaveLength(1);
     // The top bar names the page.
     expect(document.querySelector(".crumb strong")).toHaveTextContent(id.nav.kategori);
+  });
+
+  it("opens Paket Karakter from the sidebar, next to Pengaturan", async () => {
+    window.localStorage.setItem("bububook.onboarded", "1");
+    mockApi({ "GET /api/mascots": MASCOTS });
+    renderAt("/karakter");
+    expect(await screen.findByRole("heading", { name: id.karakter.title })).toBeInTheDocument();
+    expect(await screen.findByTestId("slot-summary")).toHaveTextContent(
+      id.karakter.summary(8, 16, 0, 15),
+    );
+
+    const sidebar = document.querySelector<HTMLElement>("aside.sidebar") as HTMLElement;
+    const links = within(sidebar).getAllByRole("link");
+    const hrefs = links.map((link) => link.getAttribute("href"));
+    const own = links.find((link) => link.getAttribute("href") === "/karakter");
+    expect(own).toHaveClass("active");
+    expect(own).toHaveTextContent(id.nav.karakter);
+    expect(hrefs.indexOf("/pengaturan") - hrefs.indexOf("/karakter")).toBe(1);
+    expect(document.querySelector(".crumb strong")).toHaveTextContent(id.nav.karakter);
+    // The sidebar footer is the `tidur` slot: `santai` in the pack that ships.
+    expect(sidebar.querySelector(".side-footer img")).toHaveAttribute(
+      "src",
+      "/api/mascots/bubu/assets/santai.webp",
+    );
+  });
+
+  it("uses the `galat` slot on a page that does not exist, and `kosong` in an empty list", async () => {
+    window.localStorage.setItem("bububook.onboarded", "1");
+    const pack = makePack("bubu", {
+      name: "Bubu",
+      active: true,
+      pictures: [...BUBU_PICTURES, "galat", "kosong"],
+    });
+    mockApi({
+      "GET /api/mascots": { active: "bubu", packs: [pack] },
+      "GET /api/reminders": [],
+      "GET /api/income-reminders": [],
+    });
+    renderAt("/halaman-yang-tidak-ada");
+    const message = await screen.findByText(new RegExp(id.nav.notFoundTitle));
+    const state = message.closest(".empty-state") as HTMLElement;
+    await waitFor(() =>
+      expect(state.querySelector("img")).toHaveAttribute(
+        "src",
+        "/api/mascots/bubu/assets/galat.webp",
+      ),
+    );
   });
 
   it("shows a friendly error when the server cannot be reached", async () => {

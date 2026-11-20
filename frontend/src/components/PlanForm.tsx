@@ -167,7 +167,7 @@ export function PlanForm({
           {footer}
         </Card>
         <Card>
-          <Hero compact image={<MascotImage asset="senang" className="bubu-mood" />}>
+          <Hero compact image={<MascotImage slot="rencana" className="bubu-mood" />}>
             <p className="bubble">{id.rencana.form.asideBubble}</p>
           </Hero>
           <div className="muted mt-4">{id.rencana.form.estimate}</div>

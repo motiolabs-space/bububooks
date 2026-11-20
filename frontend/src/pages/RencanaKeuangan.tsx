@@ -125,7 +125,7 @@ export default function RencanaKeuangan() {
         />
       ) : null}
 
-      <Hero compact image={<MascotImage asset="senang" className="bubu-mood" />}>
+      <Hero compact image={<MascotImage slot="rencana" className="bubu-mood" />}>
         <div className="eyebrow">{id.rencana.heroEyebrow}</div>
         <h2>{id.rencana.heroTitle}</h2>
         <p className="bubble">{id.rencana.heroBubble}</p>

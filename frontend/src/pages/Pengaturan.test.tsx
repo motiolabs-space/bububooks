@@ -7,7 +7,7 @@ import type { Settings } from "../api/types";
 import { ToastProvider } from "../components/Toast";
 import { id } from "../i18n/id";
 import { MascotProvider } from "../mascot/MascotContext";
-import { makeStrategy, makeTransaction, mockApi } from "../test/fixtures";
+import { makePack, makeStrategy, makeTransaction, mockApi } from "../test/fixtures";
 import Pengaturan from "./Pengaturan";
 
 const SETTINGS: Settings = {
@@ -17,17 +17,6 @@ const SETTINGS: Settings = {
   data_dir: "/tmp/bububook-test-data",
   port: 8787,
 };
-
-const pack = (packId: string, name: string, active: boolean) => ({
-  id: packId,
-  name,
-  author: "BubuBook",
-  description: "",
-  version: "1.0.0",
-  active,
-  assets: { senang: `/api/mascots/${packId}/assets/senang.webp` },
-  declared: ["senang"],
-});
 
 function renderPage(routes: Record<string, unknown> = {}) {
   const api = mockApi({
@@ -42,7 +31,7 @@ function renderPage(routes: Record<string, unknown> = {}) {
     "GET /api/strategies/active": makeStrategy(),
     "GET /api/mascots": {
       active: "bubu",
-      packs: [pack("bubu", "Bubu", true), pack("mimi", "Mimi", false)],
+      packs: [makePack("bubu", { name: "Bubu" }), makePack("mimi", { name: "Mimi", active: true })],
     },
     "GET /api/accounts": [],
     ...routes,
@@ -141,18 +130,24 @@ describe("Pengaturan", () => {
     });
   });
 
-  it("lets the user pick another mascot pack", async () => {
-    const user = userEvent.setup();
-    const api = renderPage({ "PUT /api/settings": { ...SETTINGS, mascot_pack: "mimi" } });
-    const bubu = await screen.findByTestId("pack-bubu");
-    expect(within(bubu).getByText(id.pengaturan.mascotActive)).toBeInTheDocument();
-    await user.click(
-      within(screen.getByTestId("pack-mimi")).getByRole("button", {
-        name: id.pengaturan.mascotUse,
-      }),
+  it("shows the character pack in use and links to the Paket Karakter page", async () => {
+    renderPage();
+    const card = await screen.findByTestId("active-pack");
+    // The active pack, not the first one of the list.
+    expect(await within(card).findByText("Mimi")).toBeInTheDocument();
+    expect(within(card).getByText(id.pengaturan.mascotActive)).toBeInTheDocument();
+    expect(within(card).getByRole("link", { name: id.pengaturan.mascotOpen })).toHaveAttribute(
+      "href",
+      "/karakter",
     );
-    expect(await screen.findByText(id.pengaturan.mascotChanged("Mimi"))).toBeInTheDocument();
-    expect(api.calls.find((call) => call.method === "PUT")?.body).toEqual({ mascot_pack: "mimi" });
+    await waitFor(() =>
+      expect(card.querySelector("img")).toHaveAttribute(
+        "src",
+        "/api/mascots/mimi/assets/senang.webp",
+      ),
+    );
+    // Choosing a pack happens on that page: no button for it here.
+    expect(screen.queryByTestId("pack-bubu")).toBeNull();
   });
 
   it("exports every transaction to a CSV file built in the browser", async () => {

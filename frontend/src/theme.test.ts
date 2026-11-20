@@ -134,6 +134,23 @@ describe("design details of the stylesheet", () => {
     expect(declared(":focus-visible", "outline")).toBe("3px solid var(--color-gold)");
   });
 
+  it("blends opaque mascot art into its card, and leaves transparent art alone", () => {
+    // The pack that ships is opaque crops on cream: these rules are its look.
+    for (const selector of [".hero .bubu", ".hero .bubu-mood", ".empty-state img", ".bubu-note"]) {
+      expect(declared(selector, "mix-blend-mode")).toBe("multiply");
+    }
+    // A clip takes the place of the picture, so it gets the same box.
+    expect(declared(".empty-state video", "mix-blend-mode")).toBe("multiply");
+    expect(declared(".side-footer video", "border-radius")).toBe("50%");
+    expect(declared(".drop video", "border-radius")).toBe("50%");
+    // `"transparent": true` in a manifest: no blend, no circle, no rounded picture.
+    expect(declared(".mascot-clear.mascot-clear.mascot-clear", "mix-blend-mode")).toBe("normal");
+    expect(declared(".side-footer .mascot-clear", "border-radius")).toBe("0");
+    expect(declared(".drop .mascot-clear", "object-fit")).toBe("contain");
+    expect(declared("html.dark .empty-state .mascot-clear", "border-radius")).toBe("0");
+    expect(declared("html.dark .bubu-note.mascot-clear", "border-radius")).toBe("0");
+  });
+
   it("keeps the sidebar avatar round in the dark theme (D2)", () => {
     expect(declared(".side-footer img", "border-radius")).toBe("50%");
     expect(declared("html.dark .side-footer img", "border-radius")).toBeUndefined();

@@ -206,7 +206,8 @@ html.dark {
     background: #f4f5eb;
     padding: 12px;
   }
-  .side-footer img {
+  .side-footer img,
+  .side-footer video {
     width: 48px;
     height: 48px;
     flex-shrink: 0;
@@ -489,19 +490,22 @@ html.dark {
     padding: 38px 16px;
     text-align: center;
   }
-  .empty-state img {
+  .empty-state img,
+  .empty-state video {
     display: inline-block;
     width: 140px;
     height: 100px;
     object-fit: contain;
     mix-blend-mode: multiply;
   }
-  html.dark .empty-state img {
+  html.dark .empty-state img,
+  html.dark .empty-state video {
     mix-blend-mode: normal;
     border-radius: 16px;
   }
   /* The sidebar avatar keeps its round shape in the dark theme. */
-  html.dark .side-footer img {
+  html.dark .side-footer img,
+  html.dark .side-footer video {
     mix-blend-mode: normal;
   }
   /* Bubu next to a note (Tips Keuangan): blended into a light card like every other
@@ -528,12 +532,64 @@ html.dark {
   .drop.drag {
     background: #e0f2e4;
   }
-  .drop img {
+  .drop img,
+  .drop video {
     display: inline-block;
     width: 112px;
     height: 90px;
     border-radius: 50%;
     object-fit: cover;
+  }
+  /* A pack with transparent art (`"transparent": true` in its manifest) has no cream
+     background to blend away, and nothing to crop into a circle or a rounded picture.
+     The class is repeated to win over the two-class rules above. */
+  .mascot-clear.mascot-clear.mascot-clear {
+    mix-blend-mode: normal;
+  }
+  .side-footer .mascot-clear,
+  .drop .mascot-clear {
+    border-radius: 0;
+    object-fit: contain;
+  }
+  html.dark .empty-state .mascot-clear,
+  html.dark .bubu-note.mascot-clear {
+    border-radius: 0;
+  }
+  /* Paket Karakter: one slot of a pack, in a neutral frame. */
+  .slot-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .slot-item {
+    display: flex;
+    gap: 12px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 12px;
+  }
+  .slot-preview {
+    display: grid;
+    width: 96px;
+    height: 96px;
+    flex-shrink: 0;
+    place-items: center;
+    overflow: hidden;
+    border: 1px solid #e5eae3;
+    border-radius: 12px;
+    background: #fcf7ec;
+  }
+  .slot-preview :is(img, video) {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    mix-blend-mode: multiply;
+  }
+  .slot-item code {
+    font-size: 10px;
   }
   .card-img {
     width: 100%;

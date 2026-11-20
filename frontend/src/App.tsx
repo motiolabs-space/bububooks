@@ -13,6 +13,7 @@ import Beranda from "./pages/Beranda";
 import CatatTransaksi from "./pages/CatatTransaksi";
 import Impor from "./pages/Impor";
 import KategoriAturan from "./pages/KategoriAturan";
+import Karakter from "./pages/Karakter";
 import Onboarding from "./pages/Onboarding";
 import PencatatanAlokasi from "./pages/PencatatanAlokasi";
 import Pendapatan from "./pages/Pendapatan";
@@ -70,6 +71,7 @@ function FirstRunGate({ children }: { children: ReactNode }) {
 function NotFound() {
   return (
     <EmptyState
+      slot="galat"
       message={`${id.nav.notFoundTitle}. ${id.nav.notFoundBody}`}
       action={<ButtonLink to="/">{id.nav.notFoundCta}</ButtonLink>}
     />
@@ -116,6 +118,7 @@ export default function App() {
             <Route path="pendapatan" element={<Pendapatan />} />
             <Route path="pengaturan" element={<Pengaturan />} />
             <Route path="kategori" element={<KategoriAturan />} />
+            <Route path="karakter" element={<Karakter />} />
             <Route path="tips" element={<TipsKeuangan />} />
             <Route path="*" element={<NotFound />} />
           </Route>

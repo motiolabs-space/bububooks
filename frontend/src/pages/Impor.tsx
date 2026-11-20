@@ -414,7 +414,7 @@ export default function Impor() {
           onClick={() => inputRef.current?.click()}
         >
           <div>
-            <MascotImage asset="waspada" />
+            <MascotImage slot="impor" />
             <h2 className="mt-2">{uploading ? id.impor.uploading : id.impor.dropTitle}</h2>
             <p className="muted small">{id.impor.dropHint}</p>
             <Button

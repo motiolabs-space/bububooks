@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from "react-router";
 
 import { id } from "../i18n/id";
 import { getTheme, setTheme, type Theme } from "../lib/prefs";
-import { MascotImage, useMascot } from "../mascot/MascotContext";
+import { CLEAR_CLASS, MascotImage, useMascot } from "../mascot/MascotContext";
 import { Button, ButtonLink, Pill } from "./ui";
 
 interface NavItem {
@@ -37,6 +37,7 @@ const NAV: ReadonlyArray<{ head: string; items: NavItem[] }> = [
     items: [
       { to: "/tips", label: id.nav.tips, icon: "💡" },
       { to: "/kategori", label: id.nav.kategori, icon: "🏷" },
+      { to: "/karakter", label: id.nav.karakter, icon: "🐾" },
       { to: "/pengaturan", label: id.nav.pengaturan, icon: "⚙" },
     ],
   },
@@ -58,7 +59,13 @@ function Brand() {
     <Link className="brand" to="/">
       {/* Design: the mark is the mascot's avatar, not a slice of the wordmark. */}
       {mascot.assets.avatar ? (
-        <img className="mark" src={mascot.assets.avatar} alt="" width={38} height={38} />
+        <img
+          className={`mark ${mascot.transparent ? CLEAR_CLASS : ""}`.trim()}
+          src={mascot.assets.avatar}
+          alt=""
+          width={38}
+          height={38}
+        />
       ) : (
         <span className="mark grid place-items-center text-[20px]" aria-hidden="true">
           {id.common.mascotFallback}
@@ -129,7 +136,7 @@ export function AppShell() {
           <NavList />
         </nav>
         <div className="side-footer">
-          <MascotImage asset="santai" />
+          <MascotImage slot="tidur" />
           <span>
             {id.nav.sideFooter}
             <br />
@@ -190,7 +197,11 @@ export function AppShell() {
         </NavLink>
         <NavLink to="/catat" className={({ isActive }) => `center ${isActive ? "active" : ""}`}>
           {mascot.assets.avatar ? (
-            <img src={mascot.assets.avatar} alt={id.nav.catatAlt} />
+            <img
+              className={mascot.transparent ? CLEAR_CLASS : undefined}
+              src={mascot.assets.avatar}
+              alt={id.nav.catatAlt}
+            />
           ) : (
             <span className="center-fallback" aria-hidden="true">
               {id.common.mascotFallback}

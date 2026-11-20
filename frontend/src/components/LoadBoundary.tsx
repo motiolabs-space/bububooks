@@ -27,6 +27,7 @@ export class LoadBoundary extends Component<Props, { failed: boolean }> {
     return (
       <div role="alert">
         <EmptyState
+          slot="galat"
           message={`${id.nav.loadFailedTitle}. ${id.nav.loadFailedBody}`}
           action={<Button onClick={reload}>{id.nav.loadFailedCta}</Button>}
         />

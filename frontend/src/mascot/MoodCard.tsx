@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import type { Mood, MoodState } from "../api/types";
 import { Hero, Pill, Progress } from "../components/ui";
 import { id } from "../i18n/id";
-import { MascotImage } from "./MascotContext";
+import { MascotImage, useOwnSlot } from "./MascotContext";
 
 const HERO_TONE: Record<Mood, "green" | "blue" | "coral"> = {
   senang: "green",
@@ -44,7 +44,7 @@ interface MoodCardProps {
   mood: MoodState;
   /** Buttons under the meters (`Beri makan Bubu`, the check-in). */
   actions?: ReactNode;
-  /** Plays the eating wiggle once, right after a record. */
+  /** Right after a record: the eating wiggle, and the `makan` slot when the pack has one. */
   eating?: boolean;
   compact?: boolean;
 }
@@ -57,18 +57,30 @@ export function MoodCard({ mood, actions, eating, compact }: MoodCardProps) {
   const name = mood.mascot?.name ?? id.app.brandFirst;
   const moodLabel = id.moodName[mood.mood];
   const support = mood.support ? withoutRepeats(mood.support, mood.message) : "";
+  // A pack without anything for `makan` keeps the picture of the mood while eating:
+  // the fallback of the slot is `senang`, and a sulking cat must not look pleased
+  // for a moment only because it has no eating picture.
+  const ownEating = useOwnSlot("makan");
+  const alt = id.common.mascotAlt(name, moodLabel.toLowerCase());
+  const pictureClass = `bubu-mood ${eating ? "eating" : ""}`;
   return (
     <div data-testid="mood-card" data-mood={mood.mood}>
       <Hero
         tone={HERO_TONE[mood.mood]}
         compact={compact}
         image={
-          <MascotImage
-            src={mood.mascot?.asset_url}
-            asset={mood.expression}
-            alt={id.common.mascotAlt(name, moodLabel.toLowerCase())}
-            className={`bubu-mood ${eating ? "eating" : ""}`}
-          />
+          eating && ownEating ? (
+            <MascotImage slot="makan" alt={alt} className={pictureClass} />
+          ) : (
+            <MascotImage
+              src={mood.mascot?.asset_url}
+              animationSrc={mood.mascot?.animation_url}
+              transparent={mood.mascot?.transparent}
+              slot={mood.expression}
+              alt={alt}
+              className={pictureClass}
+            />
+          )
         }
       >
         <div className="eyebrow">{id.mood.eyebrow}</div>

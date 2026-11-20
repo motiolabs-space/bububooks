@@ -1,8 +1,9 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { id } from "../i18n/id";
-import { makeMood } from "../test/fixtures";
+import { makeMood, makePack, mockApi } from "../test/fixtures";
+import { MascotProvider } from "./MascotContext";
 import { MoodCard } from "./MoodCard";
 
 describe("MoodCard", () => {
@@ -45,6 +46,8 @@ describe("MoodCard", () => {
             asset_url: "/api/mascots/bubu/assets/bubu-lapar.webp",
             mood_asset_url: "/api/mascots/bubu/assets/bubu-lapar.webp",
             avatar_url: "/api/mascots/bubu/assets/bubu-avatar.webp",
+            animation_url: null,
+            transparent: false,
           },
         })}
       />,
@@ -110,6 +113,68 @@ describe("MoodCard", () => {
     expect(screen.getByText("Yang penting kamu sehat dan aman dulu.")).toBeInTheDocument();
     expect(screen.getByText(id.mood.checkedIn)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: id.mood.feed })).toBeInTheDocument();
+  });
+
+  it("plays the animation of the mood when the pack has one", () => {
+    const mood = makeMood();
+    render(
+      <MoodCard
+        mood={{
+          ...mood,
+          mascot: mood.mascot && {
+            ...mood.mascot,
+            animation_url: "/api/mascots/bubu/assets/senang.webm",
+            transparent: true,
+          },
+        }}
+      />,
+    );
+    const clip = screen.getByRole("img", { name: "Bubu sedang senang" });
+    expect(clip.tagName).toBe("VIDEO");
+    expect(clip).toHaveAttribute("src", "/api/mascots/bubu/assets/senang.webm");
+    expect(clip).toHaveAttribute("poster", "/api/mascots/bubu/assets/bubu-senang.webp");
+    expect(clip).toHaveClass("bubu-mood", "mascot-clear");
+  });
+
+  function renderEating(pack: ReturnType<typeof makePack>) {
+    mockApi({ "GET /api/mascots": { active: pack.id, packs: [pack] } });
+    const sulking = makeMood({ mood: "marah", expression: "marah" });
+    render(
+      <MascotProvider>
+        <MoodCard
+          eating
+          mood={{
+            ...sulking,
+            mascot: sulking.mascot && {
+              ...sulking.mascot,
+              asset_url: "/api/mascots/bubu/assets/marah.webp",
+            },
+          }}
+        />
+      </MascotProvider>,
+    );
+  }
+
+  it("shows the `makan` slot while eating when the pack brings one", async () => {
+    renderEating(makePack("bubu", { name: "Bubu", active: true, clips: ["makan"] }));
+    await waitFor(() =>
+      expect(screen.getByRole("img", { name: "Bubu sedang marah" }).tagName).toBe("VIDEO"),
+    );
+    const clip = screen.getByRole("img", { name: "Bubu sedang marah" });
+    expect(clip).toHaveAttribute("src", "/api/mascots/bubu/assets/makan.webm");
+    expect(clip).toHaveClass("bubu-mood", "eating");
+  });
+
+  it("keeps the picture of the mood while eating when the pack has no `makan`", async () => {
+    const pack = makePack("bubu", { name: "Bubu", active: true, clips: ["senang"] });
+    renderEating(pack);
+    // The pack is loaded (its `makan` would fall back to the happy clip) ...
+    await waitFor(() => expect(pack.animations.makan).toBeDefined());
+    const picture = await screen.findByRole("img", { name: "Bubu sedang marah" });
+    // ... yet the sulking cat stays: the wiggle is on the mood picture, as before.
+    expect(picture.tagName).toBe("IMG");
+    expect(picture).toHaveAttribute("src", "/api/mascots/bubu/assets/marah.webp");
+    expect(picture).toHaveClass("bubu-mood", "eating");
   });
 
   it("does not repeat a sentence the bubble already says", () => {
