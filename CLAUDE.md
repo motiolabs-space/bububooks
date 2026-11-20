@@ -70,6 +70,11 @@ bash scripts/docker-check.sh           # container acceptance check (needs the d
 - SQLAlchemy features that work on both SQLite and PostgreSQL only. No raw SQLite SQL.
 - Models live in `backend/bububook/models/tables.py`; every schema change needs an Alembic
   migration (`backend/tests/test_migrations.py` fails on drift). Enums are stored as strings.
+  Migrations run through `core/migrations.migration_connection`: one transaction for the
+  whole run (schema changes included), foreign keys off inside it and checked before the
+  commit, so a batch migration may rebuild a table. CHECK constraints are not compared by
+  autogenerate: name them in the model and in the migration (`test_migrations.py` compares).
+  The database URL comes from `Settings.database_url`, nowhere else.
 - Services raise `services/errors.py` errors with a Bahasa Indonesia message; `main.py` turns
   them into `{"detail": ...}` responses. Routers stay thin.
 - Every numeric id in a URL is `api/deps.PathId` (1 to 2.147.483.647), and an id in a
@@ -79,6 +84,8 @@ bash scripts/docker-check.sh           # container acceptance check (needs the d
   Python, never with SQL `lower()`: SQLite folds ASCII only and PostgreSQL folds by
   locale, so the same two names would clash on one database and not on the other.
 - A relative `BUBU_DATA_DIR` is resolved against the repo root, not the working directory.
+- The access log never holds a query string (`core/logging.protect_access_log`, called by
+  `create_app`); typed text belongs in the query or the body, never in a URL path.
 - Never log raw statement contents. Only date, amount, and description go to an AI
   provider, with account numbers masked. The app must work with `BUBU_AI_PROVIDER=none`.
 - Never invent statement formats: source-specific parsers need a real file in `samples/`.
