@@ -96,11 +96,25 @@ Menghentikan aplikasi: tekan `Ctrl+C` di jendela terminalnya.
 
 ### Memperbarui
 
+macOS dan Linux:
+
 ```bash
 git pull
 .venv/bin/uv sync --locked
 cd frontend && npm ci && npm run build && cd ..
 .venv/bin/bububook start
+```
+
+Windows (PowerShell), satu perintah per baris:
+
+```powershell
+git pull
+.venv\Scripts\uv sync --locked
+cd frontend
+npm ci
+npm run build
+cd ..
+.venv\Scripts\bububook start
 ```
 
 Basis data diperbarui otomatis saat aplikasi dimulai. Buat
@@ -120,9 +134,14 @@ docker compose up -d --build
 Periksa:
 
 ```bash
-docker compose ps                              # status harus "healthy"
+docker compose ps                              # status "healthy" setelah kira-kira setengah menit
 curl http://localhost:8787/api/health
 ```
+
+Tepat setelah `up`, statusnya masih `health: starting`; tunggu kira-kira setengah
+menit. Kalau statusnya `restarting`, BubuBook berhenti saat dimulai dan Docker
+terus mencobanya lagi: baca sebabnya dengan `docker compose logs`. Sebab yang
+paling sering: `BUBU_AI_PROVIDER` diisi tetapi `BUBU_AI_MODEL` kosong.
 
 Yang terjadi:
 
@@ -238,7 +257,7 @@ opsional; tanpa berkas `.env` pun BubuBook jalan dengan nilai bawaan.
 | `BUBU_AI_PROVIDER` | `none` | `none`, `anthropic`, atau `ollama`. |
 | `BUBU_AI_MODEL` | kosong | Nama model. Wajib diisi kalau penyedia AI dipilih; BubuBook tidak menebak nama model. |
 | `ANTHROPIC_API_KEY` | kosong | Kunci API, wajib untuk `anthropic`. |
-| `OLLAMA_BASE_URL` | `http://localhost:11434` | Alamat Ollama. Dengan Docker bawaannya `http://host.docker.internal:11434` (Ollama di mesin host). |
+| `OLLAMA_BASE_URL` | `http://localhost:11434` | Alamat Ollama. Dengan Docker bawaannya `http://host.docker.internal:11434` (Ollama di mesin host; di VPS Linux lihat catatan di [AI itu opsional](#ai-itu-opsional)). |
 | `BUBU_WATCH_INBOX` | `true` | Mengimpor otomatis berkas yang ditaruh di `data/inbox`. |
 | `BUBU_CONTENT_DIR` | `./content` | Folder berisi `links.json`. |
 | `BUBU_MASCOTS_DIR` | `./mascots` | Folder berisi paket maskot. |
@@ -292,8 +311,18 @@ BUBU_AI_PROVIDER=ollama
 BUBU_AI_MODEL=<nama model yang sudah diunduh di Ollama>
 ```
 
-Dengan Ollama, data tidak keluar dari mesinmu sama sekali. Setelah AI aktif,
-jalankan `.venv/bin/bububook categorize` untuk mengkategorikan transaksi lama.
+Dengan Ollama, data tidak keluar dari mesinmu, asalkan `OLLAMA_BASE_URL`
+menunjuk ke Ollama di mesin yang sama (itu bawaannya). Kalau alamat itu menunjuk
+ke mesin lain, data yang disebut di atas dikirim ke mesin itu.
+
+Dengan Docker di VPS Linux: Ollama bawaannya hanya mendengarkan di `127.0.0.1`
+milik host, dan alamat itu tidak terjangkau dari dalam kontainer lewat
+`host.docker.internal`. Atur Ollama supaya juga mendengarkan di alamat yang bisa
+dijangkau kontainer (alamat jaringan Docker di host, bukan alamat publik), dan
+jangan buka port Ollama ke internet.
+
+Setelah AI aktif, jalankan `.venv/bin/bububook categorize` untuk mengkategorikan
+transaksi lama.
 
 ## Mengimpor mutasi
 
@@ -333,6 +362,13 @@ Dengan Docker, cara termudah adalah mengunggah lewat menu **Impor**.
   curl -o bububook-cadangan.db http://localhost:8787/api/backup
   ```
 
+  Di Windows PowerShell tulis `curl.exe` (di sana `curl` saja adalah perintah
+  lain):
+
+  ```powershell
+  curl.exe -o bububook-cadangan.db http://localhost:8787/api/backup
+  ```
+
 Berkas cadangan berisi seluruh basis data: transaksi, Pos Dana, rencana,
 pengaturan, dan riwayat Bubu. Berkas mutasi asli di `processed/` dan `failed/`
 tidak ikut; kalau ingin menyimpannya juga, tutup BubuBook lalu salin seluruh
@@ -347,28 +383,52 @@ dipulihkan ke BubuBook.
 
 ### Memulihkan di laptop
 
-1. Hentikan BubuBook (`Ctrl+C`).
+Kerjakan keempat langkah ini berurutan, dari folder proyek. Kalau `BUBU_DATA_DIR`
+kamu ubah, ganti `data` dengan folder itu.
+
+1. Hentikan BubuBook (`Ctrl+C`). Jangan memulihkan selagi aplikasi berjalan.
 2. Salin berkas cadangan ke folder data dengan nama `bububook.db` (menimpa yang
-   lama):
+   lama).
+3. Hapus berkas sisa di sebelah `bububook.db`, kalau ada: `bububook.db-journal`,
+   `bububook.db-wal`, dan `bububook.db-shm`. Berkas itu tertinggal kalau BubuBook
+   pernah mati mendadak di tengah menyimpan, dan isinya milik basis data yang
+   lama. Kalau dibiarkan, isinya diterapkan ke basis data yang baru dipulihkan
+   saat aplikasi dimulai, dan itu bisa merusaknya.
+4. Jalankan lagi BubuBook.
 
-   ```bash
-   cp bububook-cadangan.db data/bububook.db
-   ```
+macOS dan Linux (langkah 2 sampai 4):
 
-3. Jalankan lagi `.venv/bin/bububook start`.
+```bash
+cp bububook-cadangan.db data/bububook.db
+rm -f data/bububook.db-journal data/bububook.db-wal data/bububook.db-shm
+.venv/bin/bububook start
+```
+
+Windows (PowerShell):
+
+```powershell
+Copy-Item bububook-cadangan.db data\bububook.db
+Remove-Item data\bububook.db-journal, data\bububook.db-wal, data\bububook.db-shm -ErrorAction SilentlyContinue
+.venv\Scripts\bububook start
+```
+
+Biasanya berkas sisa itu tidak ada; perintah hapusnya tetap aman dijalankan.
 
 ### Memulihkan di Docker
 
+Urutannya sama: hentikan, ganti `bububook.db`, hapus berkas sisa, jalankan lagi.
 Jalankan di VPS (shell `bash`), dari folder proyek:
 
 ```bash
 docker compose stop
-docker compose run --rm --no-deps -T bububook sh -c 'cat > /data/bububook.db' < bububook-cadangan.db
+docker compose run --rm --no-deps -T bububook sh -c 'rm -f /data/bububook.db-journal /data/bububook.db-wal /data/bububook.db-shm; cat > /data/bububook.db' < bububook-cadangan.db
 docker compose up -d
 ```
 
-Perintah kedua menulis berkas ke dalam volume sebagai pengguna `bubu`, sehingga
-hak aksesnya benar.
+Perintah kedua bekerja di dalam volume (`/data`) sebagai pengguna `bubu`,
+sehingga hak aksesnya benar: ia menghapus berkas sisa basis data yang lama, lalu
+menulis cadangan sebagai `/data/bububook.db`. Kalau kamu memakai
+`docker-compose.vpn.yml`, tambahkan dua opsi `-f` yang sama ke ketiga perintah.
 
 ## Mengisi Tips Keuangan (`content/links.json`)
 
@@ -533,7 +593,7 @@ mascots/bubu/
 | `author`, `version`, `description` | tidak | Ditampilkan di Pengaturan. |
 | `assets.senang`, `assets.sedih`, `assets.marah` | **ya** | Gambar untuk tiga suasana hati. Paket tanpa ketiganya dilewati. |
 | `assets.peduli`, `waspada`, `santai`, `hero`, `avatar` | tidak | Gambar tambahan. Kalau tidak ada, gambar suasana hati dipakai (`waspada` memakai `sedih`, lainnya `senang`). |
-| `messages` | tidak | Kalimat maskot per kunci (`senang`, `sedih`, `marah`, `peduli`, `waspada`, `santai`): satu kalimat atau daftar kalimat. `{nama}` diganti nama maskot. |
+| `messages` | tidak | Kalimat maskot per kunci (`senang`, `sedih`, `marah`, `peduli`, `waspada`): satu kalimat atau daftar kalimat. `{nama}` diganti nama maskot. |
 
 Ketentuannya:
 
