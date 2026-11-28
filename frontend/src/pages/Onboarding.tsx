@@ -14,7 +14,7 @@ import { id } from "../i18n/id";
 import { formatPercent, formatRupiah, splitAmount } from "../lib/money";
 import { emasFirst } from "../lib/options";
 import { isOnboarded, setOnboarded } from "../lib/prefs";
-import { MascotImage } from "../mascot/MascotContext";
+import { MascotImage, useSay } from "../mascot/MascotContext";
 
 const STEPS = 4;
 // The PRD's own example for the automatic split (F2 rule 1).
@@ -145,6 +145,7 @@ function SplitStep({
  * the split, add the first account. Shown on the first run only (see `FirstRunGate`).
  */
 export default function Onboarding() {
+  const say = useSay();
   const navigate = useNavigate();
   const [alreadyDone] = useState(() => isOnboarded());
   const [step, setStep] = useState(0);
@@ -179,12 +180,12 @@ export default function Onboarding() {
     <div className="onboard" data-testid="onboarding" data-step={step + 1}>
       <Hero
         tone="gold"
-        image={<MascotImage slot="hero" alt={id.onboarding.heroAlt} className="bubu" />}
+        image={<MascotImage slot="hero" alt={say(id.onboarding.heroAlt)} className="bubu" />}
       >
         <div className="eyebrow">{id.onboarding.eyebrow(step + 1, STEPS)}</div>
-        <h2>{hero?.title}</h2>
+        <h2>{say(hero?.title ?? "")}</h2>
         <p className="bubble">{hero?.bubble}</p>
-        {hero?.lead ? <p className="lead">{hero.lead}</p> : null}
+        {hero?.lead ? <p className="lead">{say(hero.lead)}</p> : null}
       </Hero>
 
       {step === 1 ? <MethodStep strategy={strategy.data} /> : null}

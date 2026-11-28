@@ -20,6 +20,7 @@ import {
   Progress,
 } from "../components/ui";
 import { id } from "../i18n/id";
+import { useSay } from "../mascot/MascotContext";
 import { formatDate, formatMonth } from "../lib/dates";
 import { formatPercent, formatRupiah, formatSignedRupiah } from "../lib/money";
 import { MoodCard } from "../mascot/MoodCard";
@@ -92,6 +93,7 @@ function RecentTransactions({ items }: { items: Transaction[] }) {
 }
 
 export default function Beranda() {
+  const say = useSay();
   const state = useLoad(() => api.dashboard());
   const recent = useLoad(() => api.transactions({ limit: RECENT_COUNT }));
   const { toast } = useToast();
@@ -151,7 +153,7 @@ export default function Beranda() {
               mood={data.mood}
               actions={
                 <>
-                  <ButtonLink to="/catat">{id.mood.feed}</ButtonLink>
+                  <ButtonLink to="/catat">{say(id.mood.feed)}</ButtonLink>
                   {data.mood.recorded_today ? null : (
                     <Button
                       variant="outline"

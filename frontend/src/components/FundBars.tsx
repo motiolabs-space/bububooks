@@ -1,5 +1,6 @@
 import type { FundMonth } from "../api/types";
 import { id } from "../i18n/id";
+import { useSay } from "../mascot/MascotContext";
 import { formatPercent, formatRupiah } from "../lib/money";
 import { Progress, Swatch } from "./ui";
 
@@ -8,6 +9,7 @@ import { Progress, Swatch } from "./ui";
  * plus this month's allocation). A negative Pos Dana is coral and gets a Bubu comment.
  */
 export function FundBars({ funds }: { funds: FundMonth[] }) {
+  const say = useSay();
   return (
     <div>
       {funds.map((fund) => {
@@ -44,7 +46,7 @@ export function FundBars({ funds }: { funds: FundMonth[] }) {
             </div>
             {fund.is_negative ? (
               <p className="small negative mb-3">
-                {id.funds.negative(fund.name, formatRupiah(Math.abs(fund.remaining)))}
+                {say(id.funds.negative(fund.name, formatRupiah(Math.abs(fund.remaining))))}
                 {fund.used_emergency > 0 ? (
                   <span className="muted font-normal">
                     {" "}

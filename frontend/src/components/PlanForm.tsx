@@ -4,7 +4,7 @@ import type { Fund, LifePlan, LifePlanCreate } from "../api/types";
 import { id } from "../i18n/id";
 import { todayIso } from "../lib/dates";
 import { formatRupiah } from "../lib/money";
-import { MascotImage } from "../mascot/MascotContext";
+import { MascotImage, useSay } from "../mascot/MascotContext";
 import { AmountInput, Button, Callout, Card, Field, Hero } from "./ui";
 
 /** Months from today to the target date, rounded up; 0 when the date has passed. */
@@ -40,6 +40,7 @@ export function PlanForm({
   onCancel,
   splitTitle,
 }: PlanFormProps) {
+  const say = useSay();
   const [name, setName] = useState(initial?.name ?? "");
   const [target, setTarget] = useState<number | null>(initial?.target_amount ?? null);
   const [saved, setSaved] = useState<number | null>(initial?.saved_amount ?? 0);
@@ -168,7 +169,7 @@ export function PlanForm({
         </Card>
         <Card>
           <Hero compact image={<MascotImage slot="rencana" className="bubu-mood" />}>
-            <p className="bubble">{id.rencana.form.asideBubble}</p>
+            <p className="bubble">{say(id.rencana.form.asideBubble)}</p>
           </Hero>
           <div className="muted mt-4">{id.rencana.form.estimate}</div>
           {hasEstimate ? (

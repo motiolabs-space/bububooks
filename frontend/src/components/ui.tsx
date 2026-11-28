@@ -16,7 +16,7 @@ import type { Loaded } from "../api/useLoad";
 import { id } from "../i18n/id";
 import { formatDate, formatMonth, shiftMonth } from "../lib/dates";
 import { formatAmountInput, parseRupiah } from "../lib/money";
-import { MascotImage } from "../mascot/MascotContext";
+import { MascotImage, useSay } from "../mascot/MascotContext";
 
 function cx(...parts: Array<string | false | null | undefined>): string {
   return parts.filter(Boolean).join(" ");
@@ -138,6 +138,7 @@ export function LoadState<T>({
   state: Loaded<T>;
   children: (data: T) => ReactNode;
 }) {
+  const say = useSay();
   if (state.data !== null) return <>{children(state.data)}</>;
   if (state.error) {
     return (
@@ -151,7 +152,7 @@ export function LoadState<T>({
   }
   return (
     <p className="muted small" role="status">
-      {id.common.loading}
+      {say(id.common.loading)}
     </p>
   );
 }

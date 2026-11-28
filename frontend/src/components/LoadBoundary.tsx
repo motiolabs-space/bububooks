@@ -1,6 +1,7 @@
 import { Component, type ReactNode } from "react";
 
 import { id } from "../i18n/id";
+import { useSay } from "../mascot/MascotContext";
 import { Button, EmptyState } from "./ui";
 
 interface Props {
@@ -23,15 +24,19 @@ export class LoadBoundary extends Component<Props, { failed: boolean }> {
 
   override render(): ReactNode {
     if (!this.state.failed) return this.props.children;
-    const reload = this.props.onReload ?? (() => window.location.reload());
-    return (
-      <div role="alert">
-        <EmptyState
-          slot="galat"
-          message={`${id.nav.loadFailedTitle}. ${id.nav.loadFailedBody}`}
-          action={<Button onClick={reload}>{id.nav.loadFailedCta}</Button>}
-        />
-      </div>
-    );
+    return <LoadFailed onReload={this.props.onReload ?? (() => window.location.reload())} />;
   }
+}
+
+function LoadFailed({ onReload }: { onReload: () => void }) {
+  const say = useSay();
+  return (
+    <div role="alert">
+      <EmptyState
+        slot="galat"
+        message={`${id.nav.loadFailedTitle}. ${say(id.nav.loadFailedBody)}`}
+        action={<Button onClick={onReload}>{id.nav.loadFailedCta}</Button>}
+      />
+    </div>
+  );
 }

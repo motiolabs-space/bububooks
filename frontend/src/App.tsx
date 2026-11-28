@@ -8,7 +8,7 @@ import { ToastProvider } from "./components/Toast";
 import { ButtonLink, EmptyState } from "./components/ui";
 import { id } from "./i18n/id";
 import { isOnboarded, setOnboarded } from "./lib/prefs";
-import { MascotProvider } from "./mascot/MascotContext";
+import { MascotProvider, useSay } from "./mascot/MascotContext";
 import Beranda from "./pages/Beranda";
 import CatatTransaksi from "./pages/CatatTransaksi";
 import Impor from "./pages/Impor";
@@ -58,22 +58,26 @@ function FirstRunGate({ children }: { children: ReactNode }) {
     };
   }, [gate]);
 
-  if (gate === "checking") {
-    return (
-      <p className="muted small p-6" role="status">
-        {id.common.loading}
-      </p>
-    );
-  }
+  if (gate === "checking") return <Loading className="muted small p-6" />;
   if (gate === "onboarding") return <Navigate to="/onboarding" replace />;
   return <>{children}</>;
 }
 
+function Loading({ className }: { className: string }) {
+  const say = useSay();
+  return (
+    <p className={className} role="status">
+      {say(id.common.loading)}
+    </p>
+  );
+}
+
 function NotFound() {
+  const say = useSay();
   return (
     <EmptyState
       slot="galat"
-      message={`${id.nav.notFoundTitle}. ${id.nav.notFoundBody}`}
+      message={`${id.nav.notFoundTitle}. ${say(id.nav.notFoundBody)}`}
       action={<ButtonLink to="/">{id.nav.notFoundCta}</ButtonLink>}
     />
   );
@@ -104,13 +108,7 @@ export default function App() {
               path="rencana/:planId"
               element={
                 <LoadBoundary>
-                  <Suspense
-                    fallback={
-                      <p className="muted small" role="status">
-                        {id.common.loading}
-                      </p>
-                    }
-                  >
+                  <Suspense fallback={<Loading className="muted small" />}>
                     <DetailRencana />
                   </Suspense>
                 </LoadBoundary>

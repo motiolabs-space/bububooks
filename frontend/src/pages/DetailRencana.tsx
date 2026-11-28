@@ -21,6 +21,7 @@ import {
   Pill,
 } from "../components/ui";
 import { id } from "../i18n/id";
+import { useSay } from "../mascot/MascotContext";
 import { currentMonth, formatDate, formatMonth } from "../lib/dates";
 import { formatRupiah } from "../lib/money";
 
@@ -58,6 +59,7 @@ function ContributeForm({
   fundName: string;
   onDone: () => void;
 }) {
+  const say = useSay();
   const { toast } = useToast();
   // Offered as a chip, never put into the field: a pre-filled value that already has
   // the focus gets digits added to its end by whoever clicks into it and types.
@@ -103,7 +105,7 @@ function ContributeForm({
     setError(null);
     try {
       await api.contribute(plan.id, { amount });
-      toast(id.detail.contributeDone);
+      toast(say(id.detail.contributeDone));
       onDone();
     } catch (reason) {
       setError(errorText(reason));
@@ -160,6 +162,7 @@ function ContributeForm({
 }
 
 export default function DetailRencana() {
+  const say = useSay();
   const { planId } = useParams();
   const { toast } = useToast();
   const numericId = Number(planId);
@@ -193,7 +196,7 @@ export default function DetailRencana() {
         />
         {plan.loading ? (
           <p className="muted small" role="status">
-            {id.common.loading}
+            {say(id.common.loading)}
           </p>
         ) : (
           <EmptyState slot="galat" message={plan.error ?? id.detail.notFound} />

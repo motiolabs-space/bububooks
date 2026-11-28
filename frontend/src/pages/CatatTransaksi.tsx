@@ -36,7 +36,7 @@ import { todayIso } from "../lib/dates";
 import { formatRupiah, splitAmount } from "../lib/money";
 import { categoryOptions, kindForType, sumShares, type ShareDraft } from "../lib/options";
 import { getLastScope, setLastScope } from "../lib/prefs";
-import { MascotImage } from "../mascot/MascotContext";
+import { MascotImage, useSay } from "../mascot/MascotContext";
 import { MoodCard } from "../mascot/MoodCard";
 
 const TYPES: TransactionType[] = ["pengeluaran", "pemasukan", "setoran", "transfer"];
@@ -54,6 +54,7 @@ interface Saved {
 }
 
 export default function CatatTransaksi() {
+  const say = useSay();
   const [params] = useSearchParams();
   const { toast } = useToast();
   const amountRef = useRef<HTMLInputElement>(null);
@@ -192,7 +193,11 @@ export default function CatatTransaksi() {
 
   return (
     <>
-      <PageHeading eyebrow={id.catat.eyebrow} title={id.catat.title} subtitle={id.catat.subtitle} />
+      <PageHeading
+        eyebrow={id.catat.eyebrow}
+        title={say(id.catat.title)}
+        subtitle={say(id.catat.subtitle)}
+      />
       <div className="grid-2">
         <Card>
           <form onSubmit={submit} noValidate>
@@ -223,7 +228,7 @@ export default function CatatTransaksi() {
                   value={categoryId}
                   onChange={(event) => setCategoryId(event.target.value)}
                 >
-                  <option value="">{id.catat.categoryAuto}</option>
+                  <option value="">{say(id.catat.categoryAuto)}</option>
                   {options.map((option) => (
                     <option key={option.id} value={option.id}>
                       {option.label}
@@ -407,7 +412,7 @@ export default function CatatTransaksi() {
             ) : null}
 
             <Button type="submit" full disabled={!canSubmit || askDate}>
-              {saving ? id.common.saving : id.catat.submit}
+              {saving ? id.common.saving : say(id.catat.submit)}
             </Button>
           </form>
         </Card>
@@ -415,7 +420,7 @@ export default function CatatTransaksi() {
         <Card>
           {saved ? (
             <div data-testid="saved-panel">
-              <h3>{id.catat.savedTitle}</h3>
+              <h3>{say(id.catat.savedTitle)}</h3>
               <p className="small">
                 {id.catat.savedLine(
                   id.txType[saved.transaction.type],
@@ -467,8 +472,8 @@ export default function CatatTransaksi() {
           ) : (
             <>
               <Hero tone="gold" compact image={<MascotImage slot="catat" className="bubu-mood" />}>
-                <h2>{id.catat.readyTitle}</h2>
-                <p className="muted small">{id.catat.readyBody}</p>
+                <h2>{say(id.catat.readyTitle)}</h2>
+                <p className="muted small">{say(id.catat.readyBody)}</p>
               </Hero>
               <div className="divider" />
               <h3>{id.catat.altTitle}</h3>

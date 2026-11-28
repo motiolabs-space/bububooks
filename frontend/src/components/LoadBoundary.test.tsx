@@ -21,7 +21,11 @@ describe("LoadBoundary", () => {
 
   it("offers a reload when a lazy screen cannot be fetched (a stale tab after an update)", async () => {
     // A pack with its own `galat` picture: the error state uses that slot.
-    const pack = makePack("bubu", { active: true, pictures: [...BUBU_PICTURES, "galat"] });
+    const pack = makePack("bubu", {
+      name: "Bubu",
+      active: true,
+      pictures: [...BUBU_PICTURES, "galat"],
+    });
     mockApi({ "GET /api/mascots": { active: "bubu", packs: [pack] } });
     // React reports the caught error on the console; keep the test output clean.
     vi.spyOn(console, "error").mockImplementation(() => {});

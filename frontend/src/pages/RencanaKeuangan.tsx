@@ -20,7 +20,7 @@ import {
 import { id } from "../i18n/id";
 import { formatDate, formatMonth } from "../lib/dates";
 import { formatPercent, formatRupiah } from "../lib/money";
-import { MascotImage } from "../mascot/MascotContext";
+import { MascotImage, useSay } from "../mascot/MascotContext";
 
 function badgeLabel(badge: string): string {
   return id.plans.badge[badge as keyof typeof id.plans.badge] ?? badge;
@@ -76,6 +76,7 @@ function PlanCard({ plan, fundName }: { plan: LifePlan; fundName: string }) {
 }
 
 export default function RencanaKeuangan() {
+  const say = useSay();
   const { toast } = useToast();
   const plans = useLoad(() => api.plans());
   const strategy = useLoad(() => api.activeStrategy());
@@ -91,7 +92,7 @@ export default function RencanaKeuangan() {
     setError(null);
     try {
       await api.createPlan(data);
-      toast(id.rencana.form.created);
+      toast(say(id.rencana.form.created));
       setFormOpen(false);
       plans.reload();
     } catch (reason) {
@@ -105,7 +106,7 @@ export default function RencanaKeuangan() {
     <>
       <PageHeading
         eyebrow={id.rencana.eyebrow}
-        title={id.rencana.title}
+        title={say(id.rencana.title)}
         subtitle={id.rencana.subtitle}
         action={
           <Button onClick={() => setFormOpen((open) => !open)} aria-expanded={formOpen}>
@@ -128,7 +129,7 @@ export default function RencanaKeuangan() {
       <Hero compact image={<MascotImage slot="rencana" className="bubu-mood" />}>
         <div className="eyebrow">{id.rencana.heroEyebrow}</div>
         <h2>{id.rencana.heroTitle}</h2>
-        <p className="bubble">{id.rencana.heroBubble}</p>
+        <p className="bubble">{say(id.rencana.heroBubble)}</p>
       </Hero>
 
       <LoadState state={plans}>

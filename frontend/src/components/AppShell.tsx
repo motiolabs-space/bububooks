@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from "react-router";
 
 import { id } from "../i18n/id";
 import { getTheme, setTheme, type Theme } from "../lib/prefs";
-import { CLEAR_CLASS, MascotImage, useMascot } from "../mascot/MascotContext";
+import { CLEAR_CLASS, MascotImage, useMascot, useSay } from "../mascot/MascotContext";
 import { Button, ButtonLink, Pill } from "./ui";
 
 interface NavItem {
@@ -82,11 +82,12 @@ function Brand() {
 }
 
 function NavList({ onNavigate }: { onNavigate?: () => void }) {
+  const say = useSay();
   return (
     <>
       {NAV.map((group) => (
         <div key={group.head}>
-          <div className="nav-head">{group.head}</div>
+          <div className="nav-head">{say(group.head)}</div>
           {group.items.map((item) => (
             <NavLink
               key={item.to}
@@ -109,6 +110,7 @@ function NavList({ onNavigate }: { onNavigate?: () => void }) {
 
 /** Sidebar on desktop; top bar and bottom nav with the raised round Bubu on mobile. */
 export function AppShell() {
+  const say = useSay();
   const location = useLocation();
   const mascot = useMascot();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -139,7 +141,7 @@ export function AppShell() {
         <div className="side-footer">
           <MascotImage slot="tidur" />
           <span>
-            {id.nav.sideFooter}
+            {say(id.nav.sideFooter)}
             <br />
             {id.app.methodCredit}
           </span>
@@ -201,7 +203,7 @@ export function AppShell() {
             <img
               className={mascot.transparent ? CLEAR_CLASS : undefined}
               src={mascot.assets.avatar}
-              alt={id.nav.catatAlt}
+              alt={say(id.nav.catatAlt)}
             />
           ) : (
             <span className="center-fallback" aria-hidden="true">

@@ -25,7 +25,7 @@ import {
 } from "../components/ui";
 import { id } from "../i18n/id";
 import { formatTimestamp } from "../lib/dates";
-import { MascotImage } from "../mascot/MascotContext";
+import { MascotImage, useSay } from "../mascot/MascotContext";
 
 const ACCEPT = ".csv,.xlsx,.xls,.pdf";
 /** How many rows from the top the header-row select always offers. */
@@ -77,6 +77,7 @@ function MappingForm({
   onDone: (result: ImportFile) => void;
   onCancel: () => void;
 }) {
+  const say = useSay();
   const guess = preview.mapping;
   const [headerRow, setHeaderRow] = useState(
     guess?.header_row === null || guess?.header_row === undefined ? "" : String(guess.header_row),
@@ -192,7 +193,7 @@ function MappingForm({
     <Card className="mt-[17px]" title={id.impor.mapping.title(file.filename)}>
       <p className="muted small mt-0">
         {id.impor.mapping.subtitle}{" "}
-        {id.impor.mapping.confidence(Math.round(preview.confidence * 100))}
+        {say(id.impor.mapping.confidence(Math.round(preview.confidence * 100)))}
       </p>
       {preview.mixed_date_order ? (
         <div data-testid="mixed-dates">
@@ -343,6 +344,7 @@ function MappingForm({
 }
 
 function ResultNote({ result, mixedDates }: { result: ImportUploadResult; mixedDates: boolean }) {
+  const say = useSay();
   if (result.duplicate) {
     return <Callout tone="blue">{id.impor.resultDuplicateFile}</Callout>;
   }
@@ -357,7 +359,7 @@ function ResultNote({ result, mixedDates }: { result: ImportUploadResult; mixedD
   if (result.status === "pending") {
     return (
       <Callout tone="gold">
-        {mixedDates ? id.impor.resultPendingMixedDates : id.impor.resultPending}
+        {mixedDates ? id.impor.resultPendingMixedDates : say(id.impor.resultPending)}
       </Callout>
     );
   }
@@ -385,6 +387,7 @@ function ResultNote({ result, mixedDates }: { result: ImportUploadResult; mixedD
 }
 
 export default function Impor() {
+  const say = useSay();
   const { toast } = useToast();
   const inputRef = useRef<HTMLInputElement>(null);
   const history = useLoad(() => api.imports());
@@ -434,7 +437,11 @@ export default function Impor() {
 
   return (
     <>
-      <PageHeading eyebrow={id.impor.eyebrow} title={id.impor.title} subtitle={id.impor.subtitle} />
+      <PageHeading
+        eyebrow={id.impor.eyebrow}
+        title={say(id.impor.title)}
+        subtitle={id.impor.subtitle}
+      />
       <Card>
         <div
           className={`drop ${dragging ? "drag" : ""}`}
@@ -449,7 +456,7 @@ export default function Impor() {
         >
           <div>
             <MascotImage slot="impor" />
-            <h2 className="mt-2">{uploading ? id.impor.uploading : id.impor.dropTitle}</h2>
+            <h2 className="mt-2">{uploading ? say(id.impor.uploading) : id.impor.dropTitle}</h2>
             <p className="muted small">{id.impor.dropHint}</p>
             <Button
               disabled={uploading}
@@ -503,7 +510,7 @@ export default function Impor() {
             </select>
           </Field>
           <p className="muted small m-0 max-w-[460px]">
-            {id.impor.privacy} {id.impor.inboxHint}
+            {id.impor.privacy} {say(id.impor.inboxHint)}
           </p>
         </div>
 
@@ -541,7 +548,7 @@ export default function Impor() {
         <LoadState state={history}>
           {(files) =>
             files.length === 0 ? (
-              <EmptyState message={id.impor.historyEmpty} />
+              <EmptyState message={say(id.impor.historyEmpty)} />
             ) : (
               <div className="table-wrap">
                 <table>

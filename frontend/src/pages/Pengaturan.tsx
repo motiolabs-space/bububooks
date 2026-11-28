@@ -20,7 +20,7 @@ import {
 import { id } from "../i18n/id";
 import { downloadText, toCsv } from "../lib/csv";
 import { getTheme, onThemeChange, setTheme, type Theme } from "../lib/prefs";
-import { MascotImage, useMascot } from "../mascot/MascotContext";
+import { MascotImage, useMascot, useSay } from "../mascot/MascotContext";
 
 const EXPORT_PAGE = 500;
 
@@ -105,6 +105,7 @@ function MoodForm({
   settings: Settings;
   onSaved: (next: Settings) => void;
 }) {
+  const say = useSay();
   const { toast } = useToast();
   const [text, setText] = useState<MoodText>(() => ({
     sedih_days: String(settings.mood.sedih_days),
@@ -133,7 +134,7 @@ function MoodForm({
 
   return (
     <form onSubmit={submit} noValidate>
-      <p className="muted small mt-0">{id.pengaturan.moodHint}</p>
+      <p className="muted small mt-0">{say(id.pengaturan.moodHint)}</p>
       <div className="grid grid-cols-1 gap-x-3 xs:grid-cols-2">
         {MOOD_FIELDS.map((field) => (
           <Field key={field.key} label={field.label} htmlFor={`mood-${field.key}`}>
@@ -464,6 +465,7 @@ function AccountsCard() {
 
 /** PRD F8. What `.env` decides (AI provider, data folder, port) is shown, not edited. */
 export default function Pengaturan() {
+  const say = useSay();
   const settings = useLoad(() => api.settings());
   const health = useLoad(() => api.health());
 
@@ -471,7 +473,7 @@ export default function Pengaturan() {
     <>
       <PageHeading
         eyebrow={id.pengaturan.eyebrow}
-        title={id.pengaturan.title}
+        title={say(id.pengaturan.title)}
         subtitle={id.pengaturan.subtitle}
       />
       <div className="grid-2">
@@ -481,7 +483,7 @@ export default function Pengaturan() {
         <LoadState state={settings}>
           {(data) => (
             <>
-              <Card title={id.pengaturan.moodTitle}>
+              <Card title={say(id.pengaturan.moodTitle)}>
                 <MoodForm settings={data} onSaved={settings.setData} />
               </Card>
               <MascotCard />

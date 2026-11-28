@@ -1,6 +1,7 @@
 /* eslint-disable react-refresh/only-export-components */
 import {
   createContext,
+  useCallback,
   useContext,
   useMemo,
   useState,
@@ -12,6 +13,7 @@ import { api } from "../api/endpoints";
 import type { MascotSlot } from "../api/types";
 import { useLoad } from "../api/useLoad";
 import { id } from "../i18n/id";
+import { withCharacterName } from "./name";
 
 export interface MascotInfo {
   /** Name of the active pack's mascot ("Bubu" by default). */
@@ -60,6 +62,16 @@ export function MascotProvider({ children }: { children: ReactNode }) {
 
 export function useMascot(): MascotInfo {
   return useContext(MascotContext);
+}
+
+/**
+ * Fixed UI copy with the name of the active character in it: `say(id.catat.title)`.
+ * Every string of `i18n/id.ts` that names the character goes through this (the mood
+ * texts come from the backend with the name already in them).
+ */
+export function useSay(): (text: string) => string {
+  const { name } = useMascot();
+  return useCallback((text: string) => withCharacterName(text, name), [name]);
 }
 
 /** True when the active pack brings a picture or a clip of its own for the slot. */

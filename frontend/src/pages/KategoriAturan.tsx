@@ -18,6 +18,7 @@ import {
   Tabs,
 } from "../components/ui";
 import { id } from "../i18n/id";
+import { useSay } from "../mascot/MascotContext";
 import { categoryOptions } from "../lib/options";
 
 const text = id.kategori;
@@ -47,6 +48,7 @@ function fundLabel(fund: Fund): string {
 // --- Rules ----------------------------------------------------------------------------
 
 function RuleForm({ categories, onAdded }: { categories: Category[]; onAdded: () => void }) {
+  const say = useSay();
   const { toast } = useToast();
   const [pattern, setPattern] = useState("");
   const [type, setType] = useState<"text" | "regex">("text");
@@ -81,7 +83,7 @@ function RuleForm({ categories, onAdded }: { categories: Category[]; onAdded: ()
         priority,
         apply_to_existing: applyExisting,
       });
-      toast(text.rules.added(created.applied_count));
+      toast(say(text.rules.added(created.applied_count)));
       setPattern("");
       setPriorityText("0");
       onAdded();
@@ -629,6 +631,7 @@ function CategoryList({
  * which category, and which Pos Dana each expense category draws from (PRD F2 rule 3).
  */
 export default function KategoriAturan() {
+  const say = useSay();
   const categories = useLoad(() => api.categories());
   const rules = useLoad(() => api.rules());
   const strategy = useLoad(() => api.activeStrategy());
@@ -638,7 +641,7 @@ export default function KategoriAturan() {
       <PageHeading
         eyebrow={text.eyebrow}
         title={text.title}
-        subtitle={text.subtitle}
+        subtitle={say(text.subtitle)}
         action={
           <ButtonLink to="/pengaturan" variant="outline" size="sm">
             {id.nav.settingsShort}
@@ -649,7 +652,7 @@ export default function KategoriAturan() {
         {(categoryList) => (
           <div className="grid grid-cols-1 gap-[17px]">
             <Card title={text.rules.title}>
-              <p className="muted small mt-0">{text.rules.hint}</p>
+              <p className="muted small mt-0">{say(text.rules.hint)}</p>
               <LoadState state={rules}>
                 {(ruleList) => (
                   <RuleTable rules={ruleList} categories={categoryList} onDeleted={rules.reload} />
