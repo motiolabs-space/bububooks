@@ -1,0 +1,52 @@
+BubuBook: catatan keuangan pribadi di komputermu sendiri
+=========================================================
+
+MEMASANG (sekali saja, butuh internet)
+
+  Windows
+    1. Pastikan berkas zip sudah diekstrak (klik kanan berkas zip, "Extract All"),
+       dan folder BubuBook ini sudah ditaruh di tempat yang tetap, misalnya Documents.
+    2. Klik dua kali "Pasang BubuBook.bat" dan tunggu sampai muncul tulisan "Selesai".
+       Kalau Python belum ada di komputermu, pemasang akan menawarkan memasangnya.
+    3. Klik dua kali ikon "BubuBook" di Desktop.
+
+  macOS dan Linux
+    Buka Terminal di folder ini, lalu:
+       bash pasang.sh
+       bash jalankan.sh
+
+
+MEMAKAI SEHARI-HARI
+
+  Membuka      : ikon "BubuBook" di Desktop, atau "Jalankan BubuBook.bat".
+                 BubuBook terbuka di peramban (browser) di alamat http://127.0.0.1:8787
+  Menghentikan : tutup jendela hitam kecil berjudul "BubuBook sedang berjalan",
+                 atau klik dua kali "Hentikan BubuBook.bat".
+                 (macOS/Linux: tekan Ctrl+C di Terminal.)
+
+  Semua catatanmu ada di folder "data" di dalam folder ini. Tidak ada yang dikirim
+  ke internet. Jangan pindahkan atau ganti nama folder BubuBook; kalau terpaksa,
+  jalankan "Pasang BubuBook.bat" sekali lagi sesudahnya.
+
+
+MEMPERBARUI KE VERSI BARU
+
+    1. Hentikan BubuBook.
+    2. Ganti nama folder yang lama, misalnya menjadi "BubuBook-lama".
+    3. Ekstrak zip versi baru di tempat yang sama, sehingga ada folder "BubuBook" baru.
+    4. Pindahkan folder "data" dari "BubuBook-lama" ke dalam folder "BubuBook" baru.
+       Kalau kamu pernah membuat berkas ".env", pindahkan juga.
+    5. Klik dua kali "Pasang BubuBook.bat" di folder baru, lalu buka BubuBook
+       seperti biasa. Catatan lama disesuaikan sendiri saat BubuBook dibuka.
+    6. Kalau semuanya sudah beres, folder "BubuBook-lama" boleh dihapus.
+
+
+MENGHAPUS BUBUBOOK
+
+    1. Hentikan BubuBook.
+    2. Kalau catatannya masih penting, salin dulu folder "data" ke tempat lain.
+    3. Hapus folder BubuBook ini, lalu hapus ikon "BubuBook" di Desktop dan di menu Start.
+    Python tidak ikut terhapus; hapus lewat Settings > Apps kalau tidak dipakai lagi.
+
+
+Penjelasan lengkap ada di README.md.
