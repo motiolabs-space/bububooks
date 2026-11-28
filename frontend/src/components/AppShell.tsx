@@ -12,7 +12,7 @@ interface NavItem {
   icon: string;
 }
 
-// Only PRD screens are listed (docs/DESIGN_NOTES.md).
+// PRD screens, plus the pages the owner asked for (docs/DESIGN_NOTES.md).
 const NAV: ReadonlyArray<{ head: string; items: NavItem[] }> = [
   { head: id.nav.groups.home, items: [{ to: "/", label: id.nav.beranda, icon: "⌂" }] },
   {
@@ -37,6 +37,7 @@ const NAV: ReadonlyArray<{ head: string; items: NavItem[] }> = [
     items: [
       { to: "/tips", label: id.nav.tips, icon: "💡" },
       { to: "/kategori", label: id.nav.kategori, icon: "🏷" },
+      { to: "/addon", label: id.nav.addon, icon: "🧩" },
       { to: "/karakter", label: id.nav.karakter, icon: "🐾" },
       { to: "/pengaturan", label: id.nav.pengaturan, icon: "⚙" },
     ],

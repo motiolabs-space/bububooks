@@ -138,6 +138,7 @@ export const id = {
     detailRencana: "Detail Rencana",
     tips: "Tips Keuangan",
     kategori: "Kategori & Aturan",
+    addon: "Add-on",
     karakter: "Paket Karakter",
     pengaturan: "Pengaturan",
     bottom: {
@@ -1026,6 +1027,86 @@ export const id = {
       youtube: "YouTube",
     },
     privacy: "Membuka halaman ini tidak mengirim data apa pun. Tautan dibuka di tab baru.",
+  },
+  addon: {
+    eyebrow: "Pengaturan",
+    title: "Add-on",
+    subtitle:
+      "Tambahan opsional untuk BubuBook. Yang sudah ada bisa langsung dibuka, yang belum ada ditandai apa adanya.",
+    noteEmpty:
+      "Daftar add-on belum diisi. Pemilik aplikasi bisa mengisinya di berkas content/addons.json.",
+    noteError: "Daftar add-on belum bisa dimuat. Bagian lain BubuBook tetap aman dipakai.",
+    privacy:
+      "Membuka halaman ini tidak mengirim data apa pun. BubuBook tidak punya akun, pembayaran, atau layanan cloud; tautan luar dibuka di tab baru.",
+    status: {
+      available: "Tersedia",
+      link: "Tautan luar",
+      soon: "Segera hadir",
+    },
+    groups: {
+      karakter: "Karakter",
+      data: "Data",
+      produk: "Produk keuangan",
+      konsultasi: "Konsultasi",
+    },
+    productNotice:
+      "Ini penawaran dari pihak lain, bukan dari BubuBook. BubuBook tidak mengirim datamu ke mereka. Membuka tautan membawamu keluar dari aplikasi. Isi bagian ini adalah informasi, bukan saran keuangan.",
+    openLink: "Buka tautan ↗",
+    openLinkAria: (title: string) => `Buka tautan ${title} di tab baru`,
+    partner: (name: string) => `Penyedia: ${name}`,
+    ownerNote: (note: string) => `Catatan pengelola: ${note}`,
+    // `body` is always shown; `soon` and `link` follow it in that status.
+    items: {
+      karakter: {
+        title: "Ganti karakter",
+        body: "Pilih paket karakter yang menemanimu mencatat, dan lihat semua tempat ia muncul.",
+        soon: "",
+        link: "",
+        action: "Buka Paket Karakter",
+      },
+      toko_karakter: {
+        title: "Karakter tambahan",
+        body: "Paket karakter baru bisa ditambahkan sendiri sebagai folder; caranya ada di halaman Paket Karakter.",
+        soon: "Paket karakter tambahan belum dijual.",
+        link: "Paket karakter tambahan disediakan di halaman luar.",
+        action: "",
+      },
+      cloud: {
+        title: "Simpan data di cloud",
+        body: "BubuBook menyimpan semua catatanmu di komputer ini. Yang sudah bisa dipakai sekarang: unduh cadangan di Pengaturan, lalu simpan berkasnya di tempat yang kamu percaya.",
+        soon: "Penyimpanan cloud belum tersedia.",
+        link: "Tautan ini membuka layanan pihak lain di luar BubuBook; BubuBook tidak mengunggah apa pun ke sana.",
+        action: "",
+      },
+      tabungan: {
+        title: "Pembukaan tabungan",
+        body: "Rekening tabungan dipakai untuk menyimpan uang yang perlu mudah diambil kapan saja.",
+        soon: "Belum ada penawaran yang ditautkan.",
+        link: "",
+        action: "",
+      },
+      deposito: {
+        title: "Deposito",
+        body: "Deposito menyimpan uang selama jangka waktu yang disepakati di awal dengan penyedianya.",
+        soon: "Belum ada penawaran yang ditautkan.",
+        link: "",
+        action: "",
+      },
+      asuransi: {
+        title: "Asuransi",
+        body: "Asuransi membantu menanggung biaya dari risiko tertentu, sesuai isi polisnya.",
+        soon: "Belum ada penawaran yang ditautkan.",
+        link: "",
+        action: "",
+      },
+      konsultasi: {
+        title: "Konsultasi keuangan",
+        body: "Konsultasi dengan Coach Ferra Trisiana dipesan lewat kanal beliau sendiri, di luar BubuBook.",
+        soon: "Tautannya belum diisi.",
+        link: "",
+        action: "",
+      },
+    },
   },
 } as const;
 

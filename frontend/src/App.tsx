@@ -13,6 +13,7 @@ import Beranda from "./pages/Beranda";
 import CatatTransaksi from "./pages/CatatTransaksi";
 import Impor from "./pages/Impor";
 import KategoriAturan from "./pages/KategoriAturan";
+import Addon from "./pages/Addon";
 import Karakter from "./pages/Karakter";
 import Onboarding from "./pages/Onboarding";
 import PencatatanAlokasi from "./pages/PencatatanAlokasi";
@@ -118,6 +119,7 @@ export default function App() {
             <Route path="pendapatan" element={<Pendapatan />} />
             <Route path="pengaturan" element={<Pengaturan />} />
             <Route path="kategori" element={<KategoriAturan />} />
+            <Route path="addon" element={<Addon />} />
             <Route path="karakter" element={<Karakter />} />
             <Route path="tips" element={<TipsKeuangan />} />
             <Route path="*" element={<NotFound />} />

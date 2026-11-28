@@ -3,6 +3,7 @@ import { API_BASE, apiDelete, apiGet, apiPatch, apiPost, apiPut, apiUpload, quer
 import type {
   Account,
   AccountCreate,
+  Addon,
   AllocationLedger,
   AllocationShareInput,
   Category,
@@ -125,6 +126,7 @@ export const api = {
   settings: () => apiGet<Settings>("/settings"),
   updateSettings: (data: SettingsUpdate) => apiPut<Settings>("/settings", data),
   tipLinks: () => apiGet<TipLink[]>("/tips/links"),
+  addons: () => apiGet<Addon[]>("/addons"),
 };
 
 /** Link target for the allocation ledger CSV (a plain download, no script needed). */

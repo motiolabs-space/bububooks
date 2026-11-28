@@ -531,6 +531,21 @@ export interface SettingsUpdate {
   mascot_pack?: string;
 }
 
+export type AddonStatus = "available" | "link" | "soon";
+
+/** One optional extra of `content/addons.json` (`services/addons.py`). */
+export interface Addon {
+  key: string;
+  group: string;
+  status: AddonStatus;
+  /** Internal page of an `available` entry. */
+  route: string | null;
+  /** Outside address of a `link` entry, else empty. */
+  url: string;
+  partner: string;
+  note: string;
+}
+
 export interface TipLink {
   platform: string;
   label: string;

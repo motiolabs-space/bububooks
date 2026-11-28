@@ -199,6 +199,37 @@ describe("App", () => {
     expect(document.querySelector(".crumb strong")).toHaveTextContent(id.nav.kategori);
   });
 
+  it("opens Add-on from the sidebar, in the group of Pengaturan", async () => {
+    window.localStorage.setItem("bububook.onboarded", "1");
+    mockApi({
+      "GET /api/mascots": MASCOTS,
+      "GET /api/addons": [
+        {
+          key: "karakter",
+          group: "karakter",
+          status: "available",
+          route: "/karakter",
+          url: "",
+          partner: "",
+          note: "",
+        },
+      ],
+    });
+    renderAt("/addon");
+    expect(await screen.findByRole("heading", { name: id.addon.title })).toBeInTheDocument();
+    expect(await screen.findByTestId("addon-karakter")).toBeInTheDocument();
+
+    const sidebar = document.querySelector<HTMLElement>("aside.sidebar") as HTMLElement;
+    const links = within(sidebar).getAllByRole("link");
+    const own = links.find((link) => link.getAttribute("href") === "/addon");
+    const settings = links.find((link) => link.getAttribute("href") === "/pengaturan");
+    expect(own).toHaveClass("active");
+    expect(own).toHaveTextContent(id.nav.addon);
+    expect(own?.parentElement).toBe(settings?.parentElement);
+    expect(own?.nextElementSibling).toHaveAttribute("href", "/karakter");
+    expect(document.querySelector(".crumb strong")).toHaveTextContent(id.nav.addon);
+  });
+
   it("opens Paket Karakter from the sidebar, next to Pengaturan", async () => {
     window.localStorage.setItem("bububook.onboarded", "1");
     mockApi({ "GET /api/mascots": MASCOTS });
