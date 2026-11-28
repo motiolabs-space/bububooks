@@ -471,3 +471,28 @@ link tests used `example.com` in a temp folder.
 | The CI workflow | `.github/workflows/ci.yml` read; no run observed |
 | Python 3.12 | this machine runs the suite and the app on 3.14 |
 | A machine in another time zone, other browsers | not tried |
+
+## Fixes applied (round 2)
+
+Branch `e2e2-fixes`, stacked on `addons`. All ten problems are fixed; the reasoning
+behind each decision is in `docs/ASSUMPTIONS.md` ("E2E round 2 fixes"). The two build
+agents were cut off by network errors; the fixes were committed before that, and the
+orchestrator ran the checks below afterwards.
+
+| Id | Cause | Fix | Proof |
+|---|---|---|---|
+| C1 | The fallback categories were found by name, so a rename made them ordinary and deletable | Recognised by an id recorded in settings (`services/fallbacks.py`); a renamed fallback cannot be deleted or made a subcategory; every start makes sure both exist | pytest; `s4_new.py` N15 to N20 |
+| C2 | A record saved without a category was not categorized until the next run | `categorize_one` runs before the answer (rules, keywords, AI when configured, fallback) and the ledger is refreshed | pytest; `s4_new.py` O7b to O7e |
+| C3 | The column-confirmation path dropped the skipped-row counts | The result and the history carry the count and the reason (no readable date, or no amount); the mapping form says when dates are written in two orders | pytest, Vitest; `s4_new.py` V2b, V3b, V3c |
+| C4 | Pengaturan read the configured port, not the one given to `--port` | `--port` is written to the settings before the app is built; `doctor` names its figure as the default port | pytest; `s4_new.py` |
+| C5 | The Pengeluaran card showed the count of all transactions | The card shows `expense_count` | pytest, Vitest |
+| C6 | Fixed copy had the default name written in | Copy that names the character goes through `useSay()` / `withCharacterName`; "BubuBook" stays | Vitest |
+| C7 | The history printed the parser's internal name | "Berkas CSV", "Berkas Excel", "Berkas PDF" | Vitest |
+| C8 | Shares were cut instead of rounded, and Detail Rencana rounded on its own | `money.share_bp` rounds half up; Detail Rencana prints the backend's figure | pytest, Vitest |
+| C9 | asyncio logs a reset connection as an ERROR on Windows | That one record is lowered to INFO without its traceback | pytest |
+| C10 | The seed date of the first strategy version was shown | The first version is marked `since_start` and reads "Berlaku sejak awal"; stored history is unchanged | pytest, Vitest |
+
+Checked by the orchestrator on 2026-11-28 after the fixes: `bash scripts/verify.sh`
+exits 0 (1166 pytest, 213 Vitest); on fresh scratch instances `s2_money.py` 39 of 39,
+`s3_rest.py` 51 of 51, `s4_new.py` 117 of 117, with no error line in the server log.
+Not re-checked in a browser: C5, C6, C7, C8, and C10 are covered by tests only.

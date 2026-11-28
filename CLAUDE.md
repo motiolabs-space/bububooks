@@ -88,6 +88,11 @@ bash scripts/docker-check.sh           # container acceptance check (needs the d
 - A relative `BUBU_DATA_DIR` is resolved against the repo root, not the working directory.
 - The access log never holds a query string (`core/logging.protect_access_log`, called by
   `create_app`); typed text belongs in the query or the body, never in a URL path.
+  `core/logging.quiet_dropped_connections` (also called by `create_app`) turns the one
+  asyncio record of a client that dropped its connection into an INFO line; every other
+  asyncio error keeps its level and traceback.
+- `bububook start --host/--port` writes the value to `BUBU_HOST`/`BUBU_PORT` before the
+  app is built, so `Settings` (and Pengaturan) hold the address really in use.
 - Never log raw statement contents. Only date, amount, and description go to an AI
   provider, with account numbers masked. The app must work with `BUBU_AI_PROVIDER=none`.
 - Never invent statement formats: source-specific parsers need a real file in `samples/`.
@@ -98,6 +103,10 @@ bash scripts/docker-check.sh           # container acceptance check (needs the d
   file it is given and moves it, so pass an inbox file or a `stage_copy`. Log lines carry
   the import id, status, and counts only: no file names, no descriptions, no exception
   text. Parser errors shown to the user are `ParseError` with a Bahasa Indonesia message.
+  Rows left out are counted with their reason (`ParsedTable.skipped_dates`,
+  `skipped_amounts`) and reported the same way on the direct path and after a confirmed
+  mapping: `skipped_count`, `skipped_date_count`, `skipped_amount_count` in the API, the
+  result card and the history on Impor, and the count in the log line.
 - The CSV and XLSX readers stop with a `ParseError` above `MAX_GRID_ROWS` (200.000),
   `MAX_GRID_COLUMNS` (200), or `MAX_GRID_CELLS` (`parsers/generic_csv.py`). Rows an AI
   reads from a PDF go through `parsers.pdf_text.verify_rows`: the amount and the day
@@ -111,6 +120,14 @@ bash scripts/docker-check.sh           # container acceptance check (needs the d
   neither is a scope the user set (`scope_set_by_user`). A regex rule goes through
   `compile_rule_pattern`, which refuses patterns that can backtrack without end. A category
   must fit the direction of the money (`ai.base.kind_fits`).
+- The two fallback categories (money out, money in) are recognised by the ids recorded in
+  the settings `category.fallback.expense` / `.income` (`services/fallbacks.py`), never by
+  their name: the user may rename them, and may not delete them or make them a
+  subcategory. `seed_database` calls `ensure_fallback_categories` at every start, so a
+  book is never without them.
+- A `pemasukan` or `pengeluaran` recorded by hand without a category goes through
+  `categorize.categorize_one` before its commit (rules, keywords, AI for that one row,
+  fallback), then `refresh_transaction`. It never starts a run over the other rows.
 - AI providers live in `backend/bububook/ai/` and subclass `JsonChatProvider`
   (`complete(system, user) -> str`); `build_provider(settings)` picks one and raises
   `AIConfigError` when the settings cannot work. Never hard-code a model name: it comes
@@ -123,6 +140,10 @@ bash scripts/docker-check.sh           # container acceptance check (needs the d
 - Money math lives in `services/money.py`: integer rupiah, integer basis points, never a
   float. `split_amount` floors each share and gives the remainder to the first fund.
   API money fields are strict integers (`schemas/strategies.py`: `Rupiah`, `BasisPoints`).
+- Percentages on screen: the backend computes basis points, the frontend prints them with
+  `lib/money.formatPercent` and never rounds again. A share of money (`money.share_bp`)
+  is rounded half up to a basis point (two thirds is 66,67%). The progress of a plan is
+  floored, so that a milestone never shows before it is reached.
 - Strategy versions: `services/strategies.py` (`load_timeline`, `Timeline.at(date)`,
   `resolve_fund`), saving and reset in `services/strategy_changes.py`. Never edit a
   version in place; `save_strategy` adds a row and applies it from `effective_from`.
@@ -163,6 +184,10 @@ bash scripts/docker-check.sh           # container acceptance check (needs the d
   manifest, `.webm`/`.mp4`, at most `MAX_ANIMATION_BYTES`) only from the key that won,
   never from a key further along the chain; `avatar` plays none. Only files named in a
   manifest are served. Keep the format open: three mood pictures are all a pack needs.
+- Fixed UI copy that names the character is written with the default name in
+  `i18n/id.ts` and shown through `useSay()` (`mascot/MascotContext.tsx`), which puts in
+  the name of the active pack (`mascot/name.ts`); "BubuBook" is the product and stays.
+  `mascot/name.test.tsx` renders the pages with another pack and fails on a leftover.
 - The frontend draws the character only through `MascotImage` (`mascot/MascotContext.tsx`)
   with a `slot`: it plays the clip unless the user asks for reduced motion, and marks
   the art of a `"transparent": true` pack with `mascot-clear` so that the multiply blend

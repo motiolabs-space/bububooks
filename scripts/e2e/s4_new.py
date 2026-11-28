@@ -250,22 +250,32 @@ try:
     left = {c["name"] for c in call("GET", "/categories")[1]}
     check("N13 the two fallback categories cannot be deleted",
           s == 409 and s2 == 409 and {"Lainnya", "Pemasukan Lainnya"} <= left, f"{s} {detail(r)} | {s2} {detail(r2)}")
-    # The guard of N13 finds the fallback by its name. Does it hold after a rename?
+    # C1 (round 2): the fallback is recognised by a recorded id, so a rename changes nothing.
     lain = cats["Lainnya"]
     s, r = call("PATCH", f"/categories/{lain['id']}", {"name": "Serba-serbi"})
-    s2, r2 = call("DELETE", f"/categories/{lain['id']}") if s == 200 else (None, None)
-    orphan = None
-    if s2 == 204:
-        # See what a row that matches nothing gets now, then put a fallback back.
-        _, o = expense(1_000, "zzqx tanpa padanan")
-        call("POST", "/categorize", {"mode": "pending"})
-        orphan = call("GET", f"/transactions/{o['id']}")[1].get("category_id")
-        call("DELETE", f"/transactions/{o['id']}")
-        call("POST", "/categories", {"name": "Lainnya", "kind": "expense", "fund_key": lain["fund_key"]})
-    elif s == 200:
-        call("PATCH", f"/categories/{lain['id']}", {"name": "Lainnya"})
-    check("N15 the fallback category cannot be removed by renaming it first",
-          s2 != 204, f"rename {s}, delete {s2}; a row that matches nothing then got category {orphan}")
+    s2, r2 = call("DELETE", f"/categories/{lain['id']}")
+    check("N15 a renamed fallback category still cannot be deleted (409 with its new name)",
+          s == 200 and s2 == 409 and "Serba-serbi tidak bisa dihapus" in detail(r2), f"rename {s}, delete {s2} {detail(r2)}")
+    _, o = expense(1_000, "zzqx tanpa padanan")
+    check("N16 a row that matches nothing lands in the renamed fallback, and draws from its Pos Dana",
+          o.get("category_id") == lain["id"] and o.get("categorized_by") is None and o.get("fund_id") is not None,
+          str((o.get("category_id"), o.get("categorized_by"), o.get("fund_id"))))
+    s, other = call("POST", "/categories", {"name": "Lainnya", "kind": "expense", "fund_key": lain["fund_key"]})
+    s2, _ = call("DELETE", f"/categories/{other['id']}") if s == 201 else (None, None)
+    check("N17 a new category that takes the old name is an ordinary one (created, then deleted)", (s, s2) == (201, 204), f"{s} {s2}")
+    s, r = call("PATCH", f"/categories/{lain['id']}", {"parent_id": hobi["id"]})
+    check("N18 the fallback cannot be made a subcategory", s == 409 and "subkategori" in detail(r), f"{s} {detail(r)}")
+    inc_lain = cats["Pemasukan Lainnya"]
+    s, r = call("PATCH", f"/categories/{inc_lain['id']}", {"name": "Rezeki Lain"})
+    s2, r2 = call("DELETE", f"/categories/{inc_lain['id']}")
+    _, oi = call("POST", "/transactions", {"date": today.isoformat(), "type": "pemasukan", "amount": 1_000, "description": "zzqx masuk"})
+    check("N19 the same for money in: renamed, not deletable, still takes an income that matches nothing",
+          s == 200 and s2 == 409 and oi.get("category_id") == inc_lain["id"], f"{s} {s2} cat={oi.get('category_id')}")
+    call("DELETE", f"/transactions/{o['id']}")
+    call("DELETE", f"/transactions/{oi['id']}")
+    s, _ = call("PATCH", f"/categories/{lain['id']}", {"name": "Lainnya"})
+    s2, _ = call("PATCH", f"/categories/{inc_lain['id']}", {"name": "Pemasukan Lainnya"})
+    check("N20 both get their names back", (s, s2) == (200, 200), f"{s} {s2}")
     call("DELETE", f"/transactions/{tx['id']}")
     s, _ = call("DELETE", f"/categories/{sub['id']}")
     s2, _ = call("DELETE", f"/categories/{hobi['id']}")
@@ -305,13 +315,28 @@ try:
     row = (q.get("items") or [{}])[0]
     check("O7 an imported row follows the higher rule: category and the rule's scope",
           (row.get("category_id"), row.get("categorized_by"), row.get("scope")) == (3, "rule", "keluarga"), str((imp.get("status"), row.get("category_id"), row.get("categorized_by"), row.get("scope"))))
+    # C2 (round 2): "Otomatis" on Catat Transaksi. No category in the request, and no
+    # categorization run afterwards: the answer itself must carry the category.
     s, t3 = expense(18_000, "Warung Tegal siang")
-    created = (t3.get("category_id"), t3.get("categorized_by"))
-    s, run = call("POST", "/categorize", {"mode": "pending"})
-    s, t3b = call("GET", f"/transactions/{t3['id']}")
-    check("O7b a record typed in without a category follows the rule after a categorization run",
-          t3b["category_id"] == 3 and t3b["categorized_by"] == "rule", f"at creation {created}, after POST /categorize {(t3b['category_id'], t3b['categorized_by'])}")
-    print(f"   note: at creation the record had category {created[0]} (categorized_by {created[1]}): rules are not tried when a record is typed in")
+    check("O7b a record typed in without a category follows the rule at once; the scope of the form stays",
+          (t3.get("category_id"), t3.get("categorized_by"), t3.get("scope")) == (3, "rule", "pribadi"),
+          str((t3.get("category_id"), t3.get("categorized_by"), t3.get("scope"))))
+    names = {c["id"]: c["name"] for c in call("GET", "/categories")[1]}
+    before = funds(month)
+    s, t4 = expense(5_000, "Bayar parkir mal")
+    s, t5 = expense(7_000, "qqzz wxyv")
+    after = funds(month)
+    check("O7c without a rule: a built-in keyword decides, and what matches nothing is parked in Lainnya",
+          (names.get(t4.get("category_id")), t4.get("categorized_by")) == ("Parkir & Tol", "rule")
+          and (names.get(t5.get("category_id")), t5.get("categorized_by")) == ("Lainnya", None),
+          str((names.get(t4.get("category_id")), t4.get("categorized_by"), names.get(t5.get("category_id")), t5.get("categorized_by"))))
+    check("O7d the ledger followed at once: both draw from Uang Merah",
+          t4.get("fund_id") is not None and t4.get("fund_id") == t5.get("fund_id") and after["merah"]["used"] - before["merah"]["used"] == 12_000,
+          f"fund {t4.get('fund_id')} {t5.get('fund_id')}, merah used {before['merah']['used']} -> {after['merah']['used']}")
+    s, t6 = call("POST", "/transactions", {"date": today.isoformat(), "type": "setoran", "amount": 1_000, "description": "Bayar parkir", "fund_key": "biru"})
+    check("O7e a deposit is not categorized (only income and expense are)", s == 201 and t6.get("category_id") is None, f"{s} {t6.get('category_id')}")
+    for t in (t4, t5, t6):
+        call("DELETE", f"/transactions/{t['id']}")
     s, r = call("PATCH", f"/rules/{rule['id']}", {"priority": 9})
     s2, r2 = call("PUT", f"/rules/{rule['id']}", {"pattern": "warteg", "category_id": 3})
     print(f"   note: a rule cannot be edited through the API (PATCH {s}, PUT {s2}); it is deleted and made again")
@@ -414,10 +439,27 @@ try:
     s, pv = call("GET", f"/imports/{imp['id']}/preview")
     check("V2 the preview gives columns, sample rows, and a guess", s == 200 and pv["columns"] == ["Tanggal", "Keterangan", "Jumlah"] and len(pv["rows"]) == 3 and pv["mapping"],
           f"{s} conf={pv.get('confidence')} {str(pv.get('mapping'))[:160]}")
+    check("V2b the preview says why the file waits: its dates are written in two orders (C3)", pv.get("mixed_date_order") is True, str(pv.get("mixed_date_order")))
     s, done = call("POST", f"/imports/{imp['id']}/mapping", {"mapping": pv["mapping"], "account_id": acc["id"], "remember": False})
     check("V3 confirming day-first imports the rows that read that way and counts the other as skipped",
           s == 200 and done["status"] == "processed" and done["row_count"] == 2 and done["skipped_count"] == 1 and tx_count() == n0 + 2,
           f"{s} {done.get('status')} rows={done.get('row_count')} skipped={done.get('skipped_count')} {detail(done) if s != 200 else ''}")
+    # C3 (round 2): the row left out is reported on this path as on the direct one.
+    listed = next((i for i in call("GET", "/imports")[1] if i["id"] == imp["id"]), {})
+    check("V3b the answer and the history say why: 1 row with an unreadable date, 0 without an amount",
+          (done.get("skipped_date_count"), done.get("skipped_amount_count")) == (1, 0)
+          and (listed.get("skipped_count"), listed.get("skipped_date_count")) == (1, 1),
+          f"answer {done.get('skipped_date_count')}/{done.get('skipped_amount_count')}, history {listed.get('skipped_count')}/{listed.get('skipped_date_count')}")
+    mixed_import_id = imp["id"]
+    total = ("Tanggal,Keterangan,Jumlah\n"
+             f"03/03/{y},AIR MINUM,-9000\n"
+             f"04/03/{y},CATATAN SAJA,\n"
+             "Total,,-9000\n")
+    s, direct = upload("dengan-total.csv", total.encode(), acc["id"])
+    check("V3c the direct path reports the same way: 1 date and 1 amount not read",
+          s == 201 and direct.get("status") == "processed"
+          and (direct.get("row_count"), direct.get("skipped_count"), direct.get("skipped_date_count"), direct.get("skipped_amount_count")) == (1, 2, 1, 1),
+          f"{s} {direct.get('status')} {direct.get('row_count')} {direct.get('skipped_count')} {direct.get('skipped_date_count')} {direct.get('skipped_amount_count')} {direct.get('error')}")
     s, q = call("GET", "/transactions?search=PULSA")
     check("V4 05/02 was read as 5 February", q["items"] and q["items"][0]["date"] == f"{y}-02-05" and q["items"][0]["amount"] == -50_000, str([(i["date"], i["amount"]) for i in q["items"]]))
 
@@ -520,9 +562,39 @@ try:
     check("T1 the access log has the request lines but never a query string",
           len(lines) > 100 and secret not in log and not any("?" in x for x in lines) and any('"GET /api/transactions HTTP/1.1" 200' in x for x in lines),
           f"{len(lines)} request lines, {sum('?' in x for x in lines)} with '?'")
-    leaked = [w for w in ("warung tegal", "WARUNG", "Joran", "KOPI SUSU", "tanggal-campur", "lebar-201", "Tabungan Harian") if w.lower() in log.lower()]
+    leaked = [w for w in ("warung tegal", "WARUNG", "Joran", "KOPI SUSU", "tanggal-campur", "dengan-total", "AIR MINUM", "lebar-201", "Tabungan Harian") if w.lower() in log.lower()]
     check("T2 the log holds no description, file name, or account name", not leaked, str(leaked))
     check("T3 no traceback or ERROR line so far", "Traceback" not in log and " ERROR " not in log, str([x for x in log.splitlines() if "ERROR" in x][:3]))
+
+    wanted = f"import {mixed_import_id}: processed, 2 new, 0 duplicate, 1 skipped, 0 far ahead"
+    check("T5 the log line of the confirmed import carries the counts, the skipped row among them (C3)", wanted in log,
+          str([x.split("imports: ", 1)[-1] for x in log.splitlines() if f"import {mixed_import_id}:" in x]))
+
+    print("\n# AA. What round 2 fixed besides N15, O7b, and V3 (C4, C5, C8, C10)")
+    s, st = call("GET", "/settings")
+    check("AA1 Pengaturan reports the port this instance was started with (--port 8799, C4)", s == 200 and st.get("port") == PORT, f"{s} port={st.get('port')}")
+    doctor = subprocess.run([sys.executable, "-c", "from bububook.cli import app; app()", "doctor"], cwd=str(REPO),
+                            env=dict(os.environ, BUBU_DATA_DIR=str(data1), BUBU_AI_PROVIDER="none", PYTHONIOENCODING="utf-8"),
+                            capture_output=True, text=True, encoding="utf-8", timeout=120)
+    port_line = next((x for x in doctor.stdout.splitlines() if "Port" in x), "")
+    check("AA2 doctor cannot see a running app and says so: it names the port a plain start would use (C4)",
+          "Port bawaan untuk `bububook start`" in port_line and "--port" in port_line, port_line)
+    s, d = call("GET", f"/dashboard?month={month}")
+    s2, page = call("GET", f"/transactions?month={month}&limit=500")
+    spent = [i for i in page["items"] if i["type"] == "pengeluaran"]
+    check("AA3 the dashboard counts the expenses of the month apart from all its rows (C5)",
+          d["totals"]["expense_count"] == len(spent) and d["totals"]["transaction_count"] == page["total"] and len(spent) < page["total"],
+          f"expense_count {d['totals']['expense_count']} / {len(spent)}, transaction_count {d['totals']['transaction_count']} / {page['total']}")
+    s, versions = call("GET", "/strategies")
+    first = versions[-1]
+    check("AA4 the version that was there from the start is marked, and its stored date is untouched (C10)",
+          first.get("since_start") is True and first["effective_from"] == "2000-01-01" and sum(1 for v in versions if v.get("since_start")) == 1,
+          str([(v["effective_from"], v.get("since_start")) for v in versions]))
+    f = funds(month)
+    rounded = [(k, v["used"], v["carry_in"] + v["allocated"], v["percent_used"]) for k, v in f.items()
+               if v["percent_used"] is not None and v["carry_in"] + v["allocated"] > 0]
+    check("AA5 percent_used is rounded half up to a basis point, not cut (C8)",
+          bool(rounded) and all(pu == (2 * used * 10_000 + avail) // (2 * avail) for _, used, avail, pu in rounded), str(rounded))
 
     print("\n# Y. Backup and restore (README: Memulihkan di laptop)")
     n_backup = tx_count()
@@ -564,6 +636,10 @@ try:
           all(f2[k][x] == f_backup[k][x] for k in f_backup for x in ("allocated", "used", "remaining")), str({k: (f_backup[k]["remaining"], f2[k]["remaining"]) for k in f_backup}))
     s, t = expense(7_000, "Parkir setelah pulih", 9)
     check("Y7 the restored book takes new records", s == 201 and tx_count() == n_backup + 1, f"{s}")
+    s, t = expense(3_000, "qqzz setelah pulih")
+    back = {c["id"]: c["name"] for c in call("GET", "/categories")[1]}
+    check("Y8 after a restart the fallback is still known: an unmatched record goes to Lainnya (C1, C2)",
+          s == 201 and back.get(t.get("category_id")) == "Lainnya", f"{s} {back.get(t.get('category_id'))}")
 finally:
     stopped1 = server.stop()
 
