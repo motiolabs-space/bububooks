@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends
 
 from bububook.api import (
     accounts,
+    addons,
     backup,
     categories,
     dashboard,
@@ -29,3 +30,4 @@ api_router.include_router(plans.router)
 api_router.include_router(dashboard.router)
 api_router.include_router(mood.router)
 api_router.include_router(backup.router)
+api_router.include_router(addons.router)

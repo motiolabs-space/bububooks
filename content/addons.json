@@ -1,0 +1,9 @@
+[
+  { "key": "karakter" },
+  { "key": "toko_karakter", "url": "", "partner": "", "note": "" },
+  { "key": "cloud", "url": "", "partner": "", "note": "" },
+  { "key": "tabungan", "url": "", "partner": "", "note": "" },
+  { "key": "deposito", "url": "", "partner": "", "note": "" },
+  { "key": "asuransi", "url": "", "partner": "", "note": "" },
+  { "key": "konsultasi", "url": "", "partner": "", "note": "" }
+]

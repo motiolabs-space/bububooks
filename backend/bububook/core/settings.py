@@ -38,7 +38,7 @@ class Settings(BaseSettings):
     ai_provider: AIProvider = "none"
     ai_model: str = ""
     frontend_dist: Path = REPO_ROOT / "frontend" / "dist"
-    # Folder with links.json, the Tips Keuangan channel shortcuts.
+    # Folder with links.json (Tips Keuangan channel shortcuts) and addons.json (Add-on).
     content_dir: Path = REPO_ROOT / "content"
     # Folder with one subfolder per mascot pack (`<name>/manifest.json`).
     mascots_dir: Path = REPO_ROOT / "mascots"
