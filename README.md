@@ -38,6 +38,40 @@ Metode 3 Warna Uang oleh Coach Ferra Trisiana.
 
 ## Pasang di laptop
 
+### Cara mudah (tanpa terminal)
+
+Untuk yang tidak terbiasa dengan terminal. Yang dibutuhkan hanya berkas
+`BubuBook-<versi>.zip` dari pengelola BubuBook dan sambungan internet saat
+memasang. Node.js dan Git tidak perlu.
+
+**Windows 10 atau 11**
+
+1. Klik kanan berkas zip, pilih **Extract All** (Ekstrak Semua), lalu taruh
+   folder `BubuBook` hasilnya di tempat yang tetap, misalnya `Documents`.
+2. Buka folder itu dan klik dua kali **`Pasang BubuBook.bat`**. Tunggu sampai
+   muncul tulisan "Selesai" (beberapa menit). Kalau Python belum ada di
+   komputer, pemasang menawarkan memasangnya; jawab `Y`.
+3. Klik dua kali ikon **BubuBook** di Desktop. BubuBook terbuka di peramban.
+
+Untuk menghentikan, tutup jendela hitam kecil berjudul "BubuBook sedang
+berjalan", atau klik dua kali `Hentikan BubuBook.bat`. Windows mungkin
+menampilkan peringatan keamanan saat berkas `.bat` dari internet dibuka
+pertama kali; berkas itu hanya skrip teks dan isinya bisa dibaca dengan Notepad
+sebelum dijalankan.
+
+**macOS dan Linux** (butuh Python 3.12 atau lebih baru; belum diuji di macOS)
+
+```bash
+bash pasang.sh
+bash jalankan.sh
+```
+
+Cara memperbarui dan menghapus ada di `BACA-DULU.txt` di dalam folder itu.
+Semua catatan tersimpan di folder `data` di dalam folder `BubuBook`; folder itu
+tidak pernah disentuh pemasang.
+
+### Cara manual (dari kode sumber)
+
 Yang dibutuhkan:
 
 - **Python 3.12 atau lebih baru.** Diuji dengan Python 3.14 (Windows 11); CI

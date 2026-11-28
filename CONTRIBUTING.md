@@ -184,6 +184,23 @@ volume, and that image. The image of a real install (`bububook:local`) is not
 touched. It needs a running Docker daemon and network access; CI runs it in the `docker` job.
 `backend/tests/test_packaging.py` checks the packaging files without Docker.
 
+## Release package (double-click install)
+
+```bash
+bash scripts/make-release.sh     # writes release/BubuBook-<version>.zip (gitignored)
+```
+
+The script refuses to run with uncommitted changes: the zip holds the tracked files
+named in `RELEASE_PATHS` as of the last commit, plus a fresh `frontend/dist`. It checks
+that no `data`, `samples`, `docs`, tests, `.env`, or database file got in. The zip is what
+a non-technical user unpacks; `Pasang BubuBook.bat` (or `pasang.sh`) then creates `.venv`
+and runs `uv sync --locked --no-dev`, and `Jalankan BubuBook.bat` starts the app and opens
+the browser. To try it, unpack the zip into a temp folder and run
+`"Pasang BubuBook.bat" /quiet /noshortcut` from `cmd.exe`; `BUBU_SHORTCUT_DIR` sends the
+shortcut to a folder of your choice and `BUBU_NO_BROWSER=1` keeps the launcher from
+opening a browser. The Windows path was tested on Windows 11 with Python 3.14; the
+"Python is missing" branch (winget) and the shell scripts on macOS were not run.
+
 ## Pull requests
 
 - One topic per pull request, with tests.

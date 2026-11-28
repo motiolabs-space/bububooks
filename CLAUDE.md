@@ -20,6 +20,12 @@ model, phases), `docs/DECISIONS.md`, `docs/KICKOFF.md`, `docs/ASSUMPTIONS.md`, a
   `data/` holds `bububook.db`, `inbox/` (watched), `pending/` (uploads being read and
   files waiting for a column mapping), `processed/`, `failed/`.
 - `scripts/verify.sh`: every lint and test command; keep it current.
+- `scripts/make-release.sh`: builds `release/BubuBook-<version>.zip` (gitignored) for
+  people who install without Git and Node.js: the tracked runtime files of the last
+  commit (`RELEASE_PATHS`) plus the built `frontend/dist`.
+- `Pasang BubuBook.bat`, `Jalankan BubuBook.bat`, `Hentikan BubuBook.bat` (Windows) and
+  `pasang.sh`, `jalankan.sh`: the installer and launcher inside that zip; `BACA-DULU.txt`
+  is its short guide. Batch files stay ASCII. The installer never touches `data/`.
 - `scripts/docker-check.sh`: builds and starts the container in a throwaway Compose
   project and checks it (needs Docker and network; not part of verify).
 - `docker-compose.vpn.yml`: optional override that also publishes on the private address
@@ -58,6 +64,7 @@ bash scripts/verify.sh                 # everything; must pass before a phase is
 docker compose config                  # validate the compose file (no daemon needed)
 docker compose up -d --build           # build and run the container on 127.0.0.1:8787
 bash scripts/docker-check.sh           # container acceptance check (needs the daemon)
+bash scripts/make-release.sh           # release zip for the double-click install
 ```
 
 ## Conventions
@@ -229,6 +236,9 @@ bash scripts/docker-check.sh           # container acceptance check (needs the d
   root (`core/settings.REPO_ROOT`). A new top-level folder the app reads at runtime
   needs a `COPY` in the `Dockerfile`; `tests/test_packaging.py` checks the COPY paths,
   the `.dockerignore`, the compose port, and that `uv.lock` matches `pyproject.toml`.
+- A new top-level folder or file the app needs at runtime also goes into `RELEASE_PATHS`
+  of `scripts/make-release.sh`; the installers pin the same `uv` version as the
+  `Dockerfile` (`tests/test_packaging.py` checks both).
 - Every command or path written in `README.md` or `CONTRIBUTING.md` must be real: run
   it or check it against the code before writing it down.
 - New dependency: add it to `pyproject.toml` or `frontend/package.json`, run

@@ -379,3 +379,59 @@ def test_every_folder_the_app_reads_at_runtime_is_in_the_image() -> None:
     assert "COPY data" not in text and 'VOLUME ["/data"]' in text
     # The data folder inside the container is writable for the user the app runs as.
     assert "chown bubu:bubu /data" in text
+
+
+# --- The release package for people who install without Git and Node.js ---------------
+
+RELEASE_SCRIPT = REPO_ROOT / "scripts" / "make-release.sh"
+INSTALLERS = (REPO_ROOT / "Pasang BubuBook.bat", REPO_ROOT / "pasang.sh")
+NEVER_RELEASED = {"data", "samples", "docs", "tests", "logs", ".git", ".venv", "node_modules"}
+
+
+def _release_paths() -> list[str]:
+    text = RELEASE_SCRIPT.read_text(encoding="utf-8")
+    block = re.search(r"RELEASE_PATHS=\((.*?)\n\)", text, re.DOTALL)
+    assert block is not None, "make-release.sh has no RELEASE_PATHS list"
+    return re.findall(r'"([^"]+)"', block.group(1))
+
+
+def test_release_list_names_real_paths_and_no_user_data() -> None:
+    paths = _release_paths()
+    assert paths
+    for entry in paths:
+        assert (REPO_ROOT / entry).exists(), entry
+        assert not NEVER_RELEASED & set(Path(entry).parts), entry
+
+
+def test_release_holds_what_the_app_reads_at_runtime() -> None:
+    paths = set(_release_paths())
+    # The folders the app finds relative to the repo root, the lock file the
+    # installer syncs from, and the three things a user double-clicks.
+    for needed in (
+        "backend/bububook",
+        "backend/alembic",
+        "content",
+        "mascots",
+        "pyproject.toml",
+        "uv.lock",
+        "Pasang BubuBook.bat",
+        "Jalankan BubuBook.bat",
+        "Hentikan BubuBook.bat",
+    ):
+        assert needed in paths, needed
+
+
+def test_installers_pin_the_same_uv_as_the_image() -> None:
+    wanted = re.search(r"ARG UV_VERSION=(\S+)", DOCKERFILE.read_text(encoding="utf-8"))
+    assert wanted is not None
+    for installer in INSTALLERS:
+        found = re.search(r'UV_VERSION="?=?"?([0-9][0-9.]*)', installer.read_text(encoding="utf-8"))
+        assert found is not None, installer.name
+        assert found.group(1) == wanted.group(1), installer.name
+
+
+def test_windows_scripts_are_ascii() -> None:
+    # cmd.exe reads batch files in the console code page: one non-ASCII letter in a
+    # message turns into noise on the user's screen.
+    for script in REPO_ROOT.glob("*.bat"):
+        script.read_bytes().decode("ascii")
