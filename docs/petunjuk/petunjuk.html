@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Petunjuk BubuBook</title>
+<style>
+  @page {
+    size: A4;
+    margin: 20mm 18mm 20mm 18mm;
+    @bottom-center {
+      content: "Petunjuk BubuBook  ·  halaman " counter(page);
+      font-family: "Segoe UI", Arial, sans-serif;
+      font-size: 8.5pt;
+      color: #7a8a87;
+    }
+  }
+  @page :first { @bottom-center { content: ""; } }
+
+  :root {
+    --ink: #1f2d2b;
+    --muted: #5d6e6b;
+    --teal: #0f766e;
+    --teal-soft: #e3f3f0;
+    --cream: #fbf6ec;
+    --line: #d9e2df;
+    --gold: #e7b54e;
+    --red: #da7b70;
+    --blue: #79afc4;
+    --green: #7fb58a;
+  }
+  * { box-sizing: border-box; }
+  html { font-family: "Segoe UI", Arial, sans-serif; font-size: 10.5pt; line-height: 1.5; color: var(--ink); }
+  body { margin: 0; }
+  h1 { font-size: 20pt; line-height: 1.2; margin: 0 0 4mm; color: var(--teal); break-before: page; }
+  h2 { font-size: 13pt; margin: 7mm 0 2mm; break-after: avoid; }
+  h3 { font-size: 10.5pt; margin: 4mm 0 1mm; break-after: avoid; }
+  p { margin: 0 0 2.5mm; }
+  ul, ol { margin: 0 0 3mm; padding-left: 6mm; }
+  li { margin-bottom: 1.2mm; }
+  .lead { font-size: 11.5pt; color: var(--muted); margin-bottom: 5mm; }
+  b.ui { font-weight: 600; color: var(--teal); }
+  code { font-family: Consolas, "Courier New", monospace; font-size: 9.5pt; background: #f1f4f3; padding: 0.2mm 1.2mm; border-radius: 1mm; }
+
+  /* Cover */
+  .cover { height: 255mm; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; }
+  .cover img { width: 62mm; height: 62mm; object-fit: cover; border-radius: 50%; border: 2mm solid var(--teal-soft); }
+  .cover .title { font-size: 34pt; font-weight: 700; color: var(--teal); margin: 8mm 0 1mm; }
+  .cover .sub { font-size: 14pt; color: var(--ink); margin-bottom: 10mm; }
+  .cover .meta { font-size: 10pt; color: var(--muted); }
+  .cover .contents { margin-top: 14mm; text-align: left; border-top: 0.3mm solid var(--line); padding-top: 5mm; width: 120mm; }
+  .cover .contents div { display: flex; gap: 4mm; padding: 1mm 0; }
+  .cover .contents span { color: var(--teal); font-weight: 700; width: 6mm; }
+
+  /* Steps */
+  .steps { list-style: none; padding: 0; counter-reset: step; }
+  .steps > li { counter-increment: step; position: relative; padding: 3mm 4mm 3mm 15mm; margin-bottom: 2.5mm; border: 0.3mm solid var(--line); border-radius: 2.5mm; break-inside: avoid; }
+  .steps > li::before { content: counter(step); position: absolute; left: 4mm; top: 3mm; width: 7mm; height: 7mm; border-radius: 50%; background: var(--teal); color: #fff; font-weight: 700; text-align: center; line-height: 7mm; }
+  .steps > li strong { display: block; margin-bottom: 0.8mm; }
+  .steps > li p:last-child { margin-bottom: 0; }
+
+  .note { background: var(--cream); border-left: 1.2mm solid var(--gold); padding: 3mm 4mm; border-radius: 1.5mm; margin: 3mm 0 4mm; break-inside: avoid; }
+  .note.info { background: var(--teal-soft); border-left-color: var(--teal); }
+  .note p:last-child { margin-bottom: 0; }
+
+  table { width: 100%; border-collapse: collapse; margin: 2mm 0 4mm; font-size: 9.8pt; }
+  th { text-align: left; background: var(--teal-soft); color: var(--teal); padding: 2mm 2.5mm; border-bottom: 0.4mm solid var(--teal); }
+  td { padding: 2mm 2.5mm; border-bottom: 0.3mm solid var(--line); vertical-align: top; }
+  tr { break-inside: avoid; }
+  td:first-child { font-weight: 600; white-space: nowrap; }
+  td.wrap { white-space: normal; }
+
+  .funds { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5mm; margin: 2mm 0 4mm; }
+  .fund { border: 0.3mm solid var(--line); border-left-width: 1.5mm; border-radius: 2mm; padding: 2.5mm 3.5mm; break-inside: avoid; }
+  .fund b { display: block; }
+  .fund span { font-size: 9.5pt; color: var(--muted); }
+
+  .moods { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3mm; margin: 2mm 0 4mm; }
+  .mood { text-align: center; border: 0.3mm solid var(--line); border-radius: 2.5mm; padding: 3mm; break-inside: avoid; }
+  .mood img { width: 26mm; height: 26mm; object-fit: cover; border-radius: 50%; }
+  .mood b { display: block; margin-top: 1mm; }
+  .mood span { font-size: 9.3pt; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<!-- ============ Sampul ============ -->
+<section class="cover">
+  <img src="../../mascots/bubu/bubu-hero.webp" alt="Bubu">
+  <div class="title">BubuBook</div>
+  <div class="sub">Petunjuk Pemasangan dan Penggunaan</div>
+  <div class="meta">Untuk BubuBook versi 0.1.0 &nbsp;·&nbsp; Windows 10 dan 11</div>
+  <div class="contents">
+    <div><span>1</span> Mengenal BubuBook</div>
+    <div><span>2</span> Memasang di komputer</div>
+    <div><span>3</span> Membuka dan menghentikan</div>
+    <div><span>4</span> Pertama kali dibuka</div>
+    <div><span>5</span> Pemakaian sehari-hari</div>
+    <div><span>6</span> Daftar menu</div>
+    <div><span>7</span> Menjaga data: cadangan dan pemulihan</div>
+    <div><span>8</span> Memperbarui dan menghapus</div>
+    <div><span>9</span> Kalau ada masalah</div>
+  </div>
+</section>
+
+<!-- ============ 1 ============ -->
+<h1>1. Mengenal BubuBook</h1>
+<p class="lead">BubuBook adalah buku catatan keuangan pribadi yang berjalan di komputermu sendiri. Kamu mencatat uang masuk dan uang keluar; BubuBook membaginya ke Pos Dana dan menunjukkan ringkasannya.</p>
+
+<div class="note info">
+  <p><b>Datamu tetap di komputermu.</b> Tidak ada akun, tidak ada login, dan tidak ada yang dikirim ke internet. Semua catatan tersimpan di folder <code>data</code> di dalam folder BubuBook.</p>
+</div>
+
+<h2>Yang bisa dilakukan</h2>
+<ul>
+  <li><b>Mencatat uang masuk dan keluar</b>, dengan tangan atau dengan mengimpor mutasi rekening (CSV, XLSX, PDF).</li>
+  <li><b>Membagi setiap pemasukan ke Pos Dana</b> secara otomatis, mengikuti strategi alokasi yang kamu pilih.</li>
+  <li><b>Membuat Rencana Keuangan</b> (misalnya kuliah, menikah, liburan, dana darurat) dengan target tabungan per bulan.</li>
+  <li><b>Ditemani Bubu</b>, si kucing abu-abu, yang senang kalau kamu rajin mencatat.</li>
+</ul>
+
+<h2>Strategi bawaan: 3 Warna Uang</h2>
+<p>Saat pertama dipakai, pemasukan dibagi ke empat Pos Dana berikut. Pembagian ini bisa kamu ubah kapan saja. Metode 3 Warna Uang oleh Coach Ferra Trisiana.</p>
+<div class="funds">
+  <div class="fund" style="border-left-color: var(--gold)"><b>Uang Emas · 10%</b><span>Berbagi: zakat, infaq, sedekah. Disisihkan lebih dulu.</span></div>
+  <div class="fund" style="border-left-color: var(--red)"><b>Uang Merah · 60%</b><span>Hidup sehari-hari: makan, pakaian, transportasi, tagihan, cicilan.</span></div>
+  <div class="fund" style="border-left-color: var(--blue)"><b>Uang Biru · 20%</b><span>Masa depan: investasi, deposito, pensiun, pendidikan.</span></div>
+  <div class="fund" style="border-left-color: var(--green)"><b>Uang Hijau · 10%</b><span>Keamanan: dana darurat dan asuransi.</span></div>
+</div>
+
+<h2>Yang perlu disiapkan</h2>
+<table>
+  <tr><th>Kebutuhan</th><th>Keterangan</th></tr>
+  <tr><td>Komputer</td><td class="wrap">Laptop atau PC dengan Windows 10 atau 11.</td></tr>
+  <tr><td>Berkas zip</td><td class="wrap"><code>BubuBook-0.1.0.zip</code> dari pengelola BubuBook.</td></tr>
+  <tr><td>Internet</td><td class="wrap">Hanya saat memasang. Sesudah itu BubuBook jalan tanpa internet.</td></tr>
+  <tr><td>Python 3.12+</td><td class="wrap">Program gratis yang dipakai BubuBook. Kalau belum ada, pemasang menawarkan memasangnya.</td></tr>
+</table>
+
+<!-- ============ 2 ============ -->
+<h1>2. Memasang di komputer</h1>
+<p class="lead">Dikerjakan sekali saja, kira-kira beberapa menit. Tidak perlu membuka terminal.</p>
+
+<ol class="steps">
+  <li><strong>Ekstrak berkas zip</strong>
+    <p>Klik kanan <code>BubuBook-0.1.0.zip</code>, pilih <b class="ui">Extract All</b> (Ekstrak Semua). Jangan menjalankan apa pun langsung dari dalam zip.</p></li>
+  <li><strong>Taruh folder BubuBook di tempat yang tetap</strong>
+    <p>Misalnya di <code>Documents</code>. Folder ini jangan dipindahkan atau diganti namanya setelah dipasang.</p></li>
+  <li><strong>Klik dua kali <code>Pasang BubuBook.bat</code></strong>
+    <p>Jendela hitam terbuka dan mengerjakan empat tahap: mencari Python, menyiapkan folder program, mengunduh bahan-bahan BubuBook, lalu memeriksa hasilnya. Biarkan sampai selesai.</p></li>
+  <li><strong>Kalau ditanya soal Python, jawab <code>Y</code></strong>
+    <p>Ini hanya muncul kalau Python belum ada di komputermu. Setelah Python terpasang, pemasang mungkin memintamu menutup jendela dan mengklik dua kali <code>Pasang BubuBook.bat</code> sekali lagi.</p></li>
+  <li><strong>Tunggu tulisan "Selesai. BubuBook sudah terpasang."</strong>
+    <p>Ikon <b class="ui">BubuBook</b> sekarang ada di Desktop dan di menu Start. Tekan sembarang tombol untuk menutup jendela.</p></li>
+</ol>
+
+<div class="note">
+  <p><b>Peringatan keamanan Windows.</b> Windows mungkin menampilkan peringatan saat berkas <code>.bat</code> dari internet dibuka pertama kali. Berkas itu hanya skrip teks; isinya bisa dibaca dengan Notepad sebelum dijalankan.</p>
+</div>
+<div class="note info">
+  <p><b>Aman diulang.</b> Kalau pemasangan terhenti (misalnya internet putus), klik dua kali <code>Pasang BubuBook.bat</code> lagi. Folder <code>data</code> tidak pernah disentuh pemasang.</p>
+</div>
+
+<h2>macOS dan Linux</h2>
+<p>Butuh Python 3.12 atau lebih baru. Buka Terminal di folder BubuBook, lalu jalankan <code>bash pasang.sh</code> dan sesudahnya <code>bash jalankan.sh</code>. Cara ini belum diuji di macOS.</p>
+
+<!-- ============ 3 ============ -->
+<h1>3. Membuka dan menghentikan</h1>
+
+<h2>Membuka</h2>
+<ol class="steps">
+  <li><strong>Klik dua kali ikon BubuBook di Desktop</strong>
+    <p>Bisa juga lewat <code>Jalankan BubuBook.bat</code> di dalam folder BubuBook.</p></li>
+  <li><strong>Tunggu sebentar sampai peramban (browser) terbuka</strong>
+    <p>BubuBook tampil di alamat <code>http://127.0.0.1:8787</code>. Alamat ini hanya bisa dibuka dari komputermu sendiri.</p></li>
+  <li><strong>Biarkan jendela hitam kecil "BubuBook sedang berjalan"</strong>
+    <p>Jendela itu boleh dikecilkan, tetapi jangan ditutup selama BubuBook masih dipakai.</p></li>
+</ol>
+<p>Kalau tab peramban tertutup tidak sengaja, klik ikon BubuBook sekali lagi: BubuBook tidak dinyalakan dua kali, hanya dibukakan lagi di peramban.</p>
+
+<h2>Menghentikan</h2>
+<ul>
+  <li>Tutup jendela hitam kecil berjudul "BubuBook sedang berjalan", <b>atau</b></li>
+  <li>klik dua kali <code>Hentikan BubuBook.bat</code> di dalam folder BubuBook.</li>
+</ul>
+<p>Menutup tab peramban saja tidak menghentikan BubuBook. Catatanmu tersimpan setiap kali kamu menekan tombol simpan, jadi tidak ada yang hilang saat BubuBook dihentikan.</p>
+
+<!-- ============ 4 ============ -->
+<h1>4. Pertama kali dibuka</h1>
+<p class="lead">BubuBook mengajakmu berkenalan lewat beberapa langkah singkat. Tekan <b class="ui">Lanjut →</b> untuk maju dan <b class="ui">← Kembali</b> untuk mundur.</p>
+
+<ol class="steps">
+  <li><strong>Kenalan dengan Bubu</strong>
+    <p>Bubu menemani kebiasaan mencatat, bukan menilai jumlah uangmu. Bubu tidak pernah mati dan tidak ada yang hilang.</p></li>
+  <li><strong>Kenalan dengan 3 Warna Uang</strong>
+    <p>Penjelasan singkat empat Pos Dana, dengan contoh satu pemasukan yang langsung terbagi.</p></li>
+  <li><strong>Pakai apa adanya, atau sesuaikan?</strong>
+    <p>Pilih memakai pembagian bawaan, atau tekan <b class="ui">Sesuaikan pembagian</b> untuk mengubah persentasenya. Pilihan ini bisa diubah nanti di menu Strategi Alokasi.</p></li>
+  <li><strong>Tambah akun pertamamu</strong>
+    <p>Akun adalah tempat uangmu berada: rekening, dompet digital, atau uang tunai. Isi namanya lalu tekan <b class="ui">Simpan akun &amp; masuk ke Beranda →</b>, atau tekan <b class="ui">Lewati dulu</b>.</p></li>
+</ol>
+<p>Sesudah itu kamu sampai di <b>Beranda</b>. Menu ada di sisi kiri layar.</p>
+
+<!-- ============ 5 ============ -->
+<h1>5. Pemakaian sehari-hari</h1>
+
+<h2>Mencatat transaksi</h2>
+<p>Buka menu <b class="ui">Catat Transaksi</b>, pilih jenisnya, isi nominal, lalu tekan <b class="ui">Simpan &amp; beri makan Bubu</b> (atau tombol Enter).</p>
+<table>
+  <tr><th>Jenis</th><th>Dipakai untuk</th></tr>
+  <tr><td>Pengeluaran</td><td class="wrap">Uang keluar: belanja, makan, tagihan. Diambil dari salah satu Pos Dana.</td></tr>
+  <tr><td>Pemasukan</td><td class="wrap">Uang masuk: gaji, hasil usaha. Langsung dibagi ke Pos Dana; pembagiannya terlihat sebelum disimpan dan bisa diatur sendiri untuk pemasukan itu.</td></tr>
+  <tr><td>Setoran</td><td class="wrap">Menyisihkan uang untuk sebuah Rencana Keuangan.</td></tr>
+  <tr><td>Transfer</td><td class="wrap">Memindahkan uang masuk ke atau keluar dari sebuah akun.</td></tr>
+</table>
+<ul>
+  <li><b>Nominal</b> boleh ditulis <code>25.000</code>, <code>25rb</code>, atau <code>1,5jt</code>.</li>
+  <li><b>Kategori</b> boleh dibiarkan "Otomatis (biar Bubu yang pilih)".</li>
+  <li><b>Tanggal</b>, <b>Catatan</b>, dan <b>Akun</b> bisa diisi seperlunya.</li>
+  <li>Centang <b class="ui">Tandai sebagai Darurat</b> untuk pengeluaran karena sakit, kecelakaan, dan sejenisnya. Transaksi Darurat tidak pernah mengurangi Disiplin.</li>
+</ul>
+
+<h2>Mengimpor mutasi rekening</h2>
+<p>Kalau kamu punya berkas mutasi dari bank, kartu kredit, dompet digital, atau marketplace, tidak perlu mengetik satu per satu.</p>
+<ol>
+  <li>Buka menu <b class="ui">Impor</b>.</li>
+  <li>Tarik berkasnya ke kotak unggah, atau tekan <b class="ui">Pilih berkas</b>. Yang bisa dibaca: CSV, XLSX, dan PDF, paling besar 25 MB.</li>
+  <li>Kalau BubuBook ragu kolom mana yang berisi tanggal, nominal, dan deskripsi, ia menanyakannya kepadamu. Pilih kolomnya lalu lanjutkan.</li>
+  <li>Baca hasilnya: berapa transaksi baru yang masuk, berapa duplikat yang dilewati, dan berapa baris yang tidak terbaca.</li>
+</ol>
+<div class="note info">
+  <p>Berkas yang sama, atau periode yang tumpang tindih, tidak menghasilkan transaksi ganda. Berkas PDF hanya bisa dibaca kalau AI diaktifkan oleh pengelola; hasilnya selalu ditandai "perlu dicek". Tanpa AI, pakai berkas CSV atau XLSX.</p>
+</div>
+
+<h2>Melihat dan merapikan transaksi</h2>
+<p>Menu <b class="ui">Riwayat Transaksi</b> menampilkan semua transaksi. Kamu bisa mencari dengan kata (misalnya "listrik"), menyaring per bulan, kategori, lingkup, atau akun, dan mengubah kategori sebuah transaksi langsung dari daftar.</p>
+
+<h2>Mengatur Pos Dana</h2>
+<ul>
+  <li><b class="ui">Strategi Alokasi</b>: mengatur nama Pos Dana, persentase, dan warnanya, atau mulai dari template. Ada tombol untuk kembali ke strategi aslinya.</li>
+  <li><b class="ui">Pencatatan Alokasi</b>: melihat setiap pemasukan beserta pembagiannya, dan saldo berjalan tiap Pos Dana.</li>
+</ul>
+
+<h2>Membuat Rencana Keuangan</h2>
+<ol>
+  <li>Buka menu <b class="ui">Rencana Keuangan</b>, tekan <b class="ui">＋ Tambah rencana</b>.</li>
+  <li>Isi nama rencana, jumlah target, tanggal target, dan Pos Dana sumbernya.</li>
+  <li>BubuBook menghitung berapa yang perlu disisihkan per bulan.</li>
+  <li>Setiap kali menyisihkan uang, catat sebagai <b>Setoran</b> untuk rencana itu. Kemajuannya terlihat di halaman rencana dan di Beranda.</li>
+</ol>
+
+<h2>Pengingat pendapatan</h2>
+<p>Di menu <b class="ui">Pendapatan</b> kamu bisa menambah pengingat gaji atau pendapatan sampingan. Yang jatuh tempo muncul di Beranda.</p>
+
+<h2>Bubu dan suasana hatinya</h2>
+<p>Kartu Bubu di Beranda menunjukkan dua ukuran, masing-masing 0 sampai 100: <b>Kenyang</b> (seberapa rajin kamu mencatat) dan <b>Disiplin</b> (seberapa sesuai pengeluaran dengan jatah Pos Dana). Bagian "Kenapa begitu?" menjelaskan alasannya.</p>
+<div class="moods">
+  <div class="mood"><img src="../../mascots/bubu/bubu-senang.webp" alt=""><b>Senang</b><span>Catatan rapi dan rutin.</span></div>
+  <div class="mood"><img src="../../mascots/bubu/bubu-lapar.webp" alt=""><b>Sedih</b><span>Beberapa hari tanpa catatan.</span></div>
+  <div class="mood"><img src="../../mascots/bubu/bubu-marah.webp" alt=""><b>Marah</b><span>Lama sekali tanpa catatan.</span></div>
+</div>
+<p>Satu catatan saja sudah membuat Bubu ceria lagi. Kapan Bubu mulai sedih atau marah bisa diatur di menu Pengaturan.</p>
+
+<!-- ============ 6 ============ -->
+<h1>6. Daftar menu</h1>
+<table>
+  <tr><th>Menu</th><th>Isinya</th></tr>
+  <tr><td>Beranda</td><td class="wrap">Ringkasan bulan ini: pemasukan, pengeluaran, sisa, Pos Dana, rencana, dan kabar Bubu.</td></tr>
+  <tr><td>Catat Transaksi</td><td class="wrap">Mencatat pengeluaran, pemasukan, setoran, atau transfer.</td></tr>
+  <tr><td>Riwayat Transaksi</td><td class="wrap">Mencari, menyaring, dan membetulkan transaksi.</td></tr>
+  <tr><td>Impor</td><td class="wrap">Memasukkan berkas mutasi (CSV, XLSX, PDF) dan melihat riwayat impor.</td></tr>
+  <tr><td>Pendapatan</td><td class="wrap">Pengingat pendapatan utama dan sampingan.</td></tr>
+  <tr><td>Strategi Alokasi</td><td class="wrap">Mengatur Pos Dana dan persentasenya.</td></tr>
+  <tr><td>Pencatatan Alokasi</td><td class="wrap">Pembagian tiap pemasukan dan saldo tiap Pos Dana.</td></tr>
+  <tr><td>Rencana Keuangan</td><td class="wrap">Target tabungan dan kemajuannya.</td></tr>
+  <tr><td>Tips Keuangan</td><td class="wrap">Pintasan ke kanal Coach Ferra Trisiana. Kosong sampai pengelola mengisi tautannya.</td></tr>
+  <tr><td>Kategori &amp; Aturan</td><td class="wrap">Mengatur kategori, Pos Dana tiap kategori, dan aturan pengelompokan otomatis.</td></tr>
+  <tr><td>Add-on</td><td class="wrap">Katalog tambahan opsional. Saat ini yang tersedia hanya ganti karakter; yang lain bertanda "Segera hadir".</td></tr>
+  <tr><td>Paket Karakter</td><td class="wrap">Mengganti karakter dan melihat di mana saja ia muncul.</td></tr>
+  <tr><td>Pengaturan</td><td class="wrap">Tema terang atau gelap, ambang mood Bubu, akun, folder data, ekspor, dan cadangan.</td></tr>
+</table>
+
+<h2>Membuat pengelompokan otomatis makin pintar</h2>
+<p>Di <b class="ui">Kategori &amp; Aturan</b> kamu bisa membuat aturan: kalau deskripsi transaksi memuat kata tertentu, kategorinya langsung ditentukan. Cara tercepat: betulkan kategori sebuah transaksi di Riwayat Transaksi, lalu jadikan aturan.</p>
+
+<!-- ============ 7 ============ -->
+<h1>7. Menjaga data: cadangan dan pemulihan</h1>
+<p class="lead">Semua catatanmu ada di satu berkas: <code>bububook.db</code> di dalam folder <code>data</code>. Buat cadangan secara berkala, terutama sebelum memperbarui BubuBook.</p>
+
+<h2>Membuat cadangan</h2>
+<ol class="steps">
+  <li><strong>Buka menu Pengaturan</strong>
+    <p>Cari bagian <b class="ui">Ekspor &amp; cadangan</b>.</p></li>
+  <li><strong>Tekan Unduh cadangan</strong>
+    <p>Kamu mendapat satu berkas bernama <code>bububook-cadangan-TANGGAL.db</code> di folder unduhan peramban.</p></li>
+  <li><strong>Simpan berkas itu di tempat lain</strong>
+    <p>Misalnya diska eksternal atau komputer lain. Isinya data keuanganmu, jadi perlakukan seperti dokumen pribadi.</p></li>
+</ol>
+<p>Di bagian yang sama ada <b class="ui">Ekspor transaksi (CSV)</b> dan <b class="ui">Ekspor alokasi (CSV)</b> untuk dibuka di Excel atau aplikasi sejenis. Berkas CSV bukan cadangan: tidak bisa dipulihkan ke BubuBook.</p>
+
+<h2>Memulihkan dari cadangan</h2>
+<ol class="steps">
+  <li><strong>Hentikan BubuBook</strong>
+    <p>Jangan memulihkan selagi BubuBook berjalan.</p></li>
+  <li><strong>Ganti berkas di folder data</strong>
+    <p>Salin berkas cadangan ke folder <code>data</code>, lalu ganti namanya menjadi <code>bububook.db</code> (menimpa yang lama).</p></li>
+  <li><strong>Hapus berkas sisa, kalau ada</strong>
+    <p>Di folder yang sama: <code>bububook.db-journal</code>, <code>bububook.db-wal</code>, dan <code>bububook.db-shm</code>. Biasanya tidak ada. Kalau dibiarkan, berkas itu bisa merusak data yang baru dipulihkan.</p></li>
+  <li><strong>Buka BubuBook lagi</strong>
+    <p>Catatanmu kembali seperti saat cadangan dibuat.</p></li>
+</ol>
+
+<!-- ============ 8 ============ -->
+<h1>8. Memperbarui dan menghapus</h1>
+
+<h2>Memperbarui ke versi baru</h2>
+<ol class="steps">
+  <li><strong>Buat cadangan, lalu hentikan BubuBook</strong></li>
+  <li><strong>Ganti nama folder yang lama</strong>
+    <p>Misalnya menjadi <code>BubuBook-lama</code>.</p></li>
+  <li><strong>Ekstrak zip versi baru di tempat yang sama</strong>
+    <p>Sehingga ada folder <code>BubuBook</code> yang baru.</p></li>
+  <li><strong>Pindahkan folder data</strong>
+    <p>Dari <code>BubuBook-lama</code> ke dalam folder <code>BubuBook</code> yang baru. Kalau kamu pernah membuat berkas <code>.env</code>, pindahkan juga.</p></li>
+  <li><strong>Klik dua kali <code>Pasang BubuBook.bat</code> di folder baru</strong>
+    <p>Lalu buka BubuBook seperti biasa. Catatan lama disesuaikan sendiri saat BubuBook dibuka.</p></li>
+  <li><strong>Hapus folder lama</strong>
+    <p>Kalau semuanya sudah beres, <code>BubuBook-lama</code> boleh dihapus.</p></li>
+</ol>
+
+<h2>Menghapus BubuBook</h2>
+<ol>
+  <li>Hentikan BubuBook.</li>
+  <li>Kalau catatannya masih penting, salin dulu folder <code>data</code> ke tempat lain.</li>
+  <li>Hapus folder BubuBook, lalu hapus ikon BubuBook di Desktop dan di menu Start.</li>
+</ol>
+<p>Python tidak ikut terhapus. Kalau tidak dipakai lagi, hapus lewat Settings &gt; Apps.</p>
+
+<!-- ============ 9 ============ -->
+<h1>9. Kalau ada masalah</h1>
+<table>
+  <tr><th style="width: 38%">Yang terjadi</th><th>Yang dilakukan</th></tr>
+  <tr><td class="wrap">Pemasang berkata "Berkas BubuBook belum lengkap di folder ini"</td><td class="wrap">Zip dibuka langsung tanpa diekstrak. Klik kanan zip, pilih Extract All, lalu jalankan pemasang dari folder hasilnya.</td></tr>
+  <tr><td class="wrap">"Pemasangan belum berhasil"</td><td class="wrap">Periksa internet, pastikan BubuBook tidak sedang terbuka (jalankan <code>Hentikan BubuBook.bat</code>), lalu jalankan pemasang lagi.</td></tr>
+  <tr><td class="wrap">Python sudah dipasang tetapi pemasang belum melihatnya</td><td class="wrap">Tutup jendelanya, lalu klik dua kali <code>Pasang BubuBook.bat</code> sekali lagi.</td></tr>
+  <tr><td class="wrap">Python tidak bisa dipasang otomatis</td><td class="wrap">Unduh Python untuk Windows dari <code>https://www.python.org/downloads/</code>, jalankan, centang "Add python.exe to PATH", klik Install Now, lalu jalankan pemasang lagi.</td></tr>
+  <tr><td class="wrap">Ikon di Desktop tidak terbuat</td><td class="wrap">Tidak apa-apa. Pakai <code>Jalankan BubuBook.bat</code> di dalam folder BubuBook.</td></tr>
+  <tr><td class="wrap">"BubuBook belum dipasang di folder ini"</td><td class="wrap">Klik dua kali <code>Pasang BubuBook.bat</code> dulu, lalu coba lagi.</td></tr>
+  <tr><td class="wrap">"Port 8787 sedang dipakai program lain"</td><td class="wrap">Tutup program itu, atau buat berkas bernama <code>.env</code> di folder BubuBook berisi satu baris, misalnya <code>BUBU_PORT=8790</code>.</td></tr>
+  <tr><td class="wrap">Peramban tidak terbuka sendiri</td><td class="wrap">Buka peramban, lalu ketik alamat <code>http://127.0.0.1:8787</code>.</td></tr>
+  <tr><td class="wrap">Halaman tidak bisa dimuat</td><td class="wrap">BubuBook belum berjalan atau sudah dihentikan. Klik dua kali ikon BubuBook.</td></tr>
+  <tr><td class="wrap">Impor PDF ditolak</td><td class="wrap">PDF butuh AI yang diaktifkan pengelola. Unduh mutasi dalam bentuk CSV atau XLSX dari bank atau aplikasinya.</td></tr>
+  <tr><td class="wrap">Kategori transaksi salah</td><td class="wrap">Betulkan di Riwayat Transaksi. Kategori yang kamu ubah sendiri tidak pernah diganti lagi oleh BubuBook.</td></tr>
+</table>
+
+<div class="note">
+  <p><b>Tiga hal yang perlu diingat</b></p>
+  <ul>
+    <li>Jangan memindahkan atau mengganti nama folder BubuBook. Kalau terpaksa, jalankan <code>Pasang BubuBook.bat</code> sekali lagi.</li>
+    <li>Folder <code>data</code> berisi semua catatanmu. Jangan dihapus, dan buat cadangan secara berkala.</li>
+    <li>BubuBook belum punya login. Pakai di komputermu sendiri, dan jangan membukanya ke jaringan umum.</li>
+  </ul>
+</div>
+
+<p style="color: var(--muted); font-size: 9.3pt; margin-top: 6mm;">Penjelasan teknis (pengaturan lewat berkas .env, AI, Docker, membuat paket karakter) ada di berkas README.md di dalam folder BubuBook.</p>
+
+</body>
+</html>
