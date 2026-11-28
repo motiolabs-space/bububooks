@@ -31,3 +31,6 @@ frontend/coverage/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Release packages built by scripts/make-release.sh
+release/
