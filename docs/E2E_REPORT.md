@@ -209,3 +209,265 @@ stale copy. Fixed in `backend/bububook/main.py`: the shell is now sent with
 `Cache-Control: no-cache` (test `test_shell_is_never_served_from_a_stale_cache`).
 A browser that stored the old shell before this fix may need one hard reload
 (Ctrl+F5) per page.
+
+## Round 2 (2026-11-28)
+
+Tester only: no application source was changed in this round. Problems are reported
+here, not repaired.
+
+### Environment
+
+- Branch `addons` at `3bbfa72`, Windows 11, Python 3.14 in `.venv` (the build spec and
+  CI say 3.12), the `frontend/dist` that was already built (not rebuilt).
+- Scratch instances only, all on port 8799, each with its own data folder under a temp
+  directory, `BUBU_AI_PROVIDER=none`: one for `s2_money.py` and `s3_rest.py`, two instances
+  (three starts, one of them after the restore) inside each run of `s4_new.py`, one
+  for the browser pass, and the browser data folder once more with a temp
+  `BUBU_MASCOTS_DIR` and `BUBU_CONTENT_DIR`. All stopped; port 8799 is free. Port 8787, `data/`, and `samples/` were not touched.
+- Browser pass: the built-in browser pane of the desktop app, at the pane's desktop
+  width (1024 px), at 800 px, and at 400 px. Pages were read as text and as the
+  accessibility tree; a few screenshots were taken. Two things were driven by script
+  instead of by hand, because the pane has no file picker: the file input of Impor got
+  its file through a `DataTransfer` object (the page's own upload code then ran), and
+  results were cross-checked with `fetch` against the API.
+- Not clicked in the browser: the three download controls of Pengaturan (a download
+  needs the owner's consent) and the outside links of Tips Keuangan and Add-on. The
+  two server downloads are covered at the API level.
+
+### What changed in `scripts/e2e/`
+
+- `s2_money.py`: D5 fixed. It now spends everything Uang Merah held before the
+  emergency plus Rp2.000.000 as a non-emergency expense, so the overspend is real
+  (Disiplin 100 to 78, back to 100 when flagged Darurat). New check D5a.
+- `s4_new.py` (new): scenarios N to Z below. It starts and stops its own two
+  instances (`.venv/Scripts/python scripts/e2e/s4_new.py`, port 8799 must be free) and
+  removes its temp folder; `--keep` keeps it.
+
+### Result
+
+| Run | Checks | Passed | Failed |
+|---|---|---|---|
+| `s2_money.py` (A to E), fresh instance | 39 | 39 | 0 |
+| `s3_rest.py` (D' to M), same instance | 51 | 51 | 0 |
+| `s4_new.py` (N to Z), its own two instances, run three times | 99 | 98 | 1 (N15, problem C1) |
+| Browser pass | 21 | 18 | 3 (C2, C3, C4) |
+
+No request ended in a 500. No console error in the browser other than the 4xx
+answers that were provoked on purpose.
+
+### API scenarios (ran)
+
+| # | Scenario | Result | Evidence |
+|---|---|---|---|
+| A to M | Round one scenarios, re-run | pass | 90 of 90; D5 now drops Disiplin to 78 |
+| N | Categories: create, subcategory inherits Pos Dana, edit name/icon/color, duplicate name, third level, bad color, move to another Pos Dana, delete | pass, except N15 | moving to Uang Hijau moved the subcategory and this month's Rp150.000; 409 with a Bahasa Indonesia reason for subcategories, transactions, rules, and the two fallback categories |
+| O | Rules: create and apply, user rows untouched, duplicate, six refused rules, priority order, delete | pass | runaway regex, match-all regex, broken regex, 1 character, unknown category, priority 5000 all 422; an imported row got the category and the rule's scope |
+| P | Accounts: masking, rename, delete | pass | `1234-5678-9012` to `****-****-9012`; `1234`, `12`, `7` to `*234`, `*2`, `*`; delete with transactions 409, without 204 |
+| Q | Id bounds | pass | 8 URLs with an id outside 1..2.147.483.647 give 422, the largest valid id 404, 4 request bodies 422 |
+| R | Host and Origin | pass | foreign Host 400 (API, shell, backup); foreign Origin on POST/DELETE 403 and nothing written; `BUBU_ALLOWED_HOSTS=buku.test` served |
+| S | Shell and static files | pass | shell and client route `Cache-Control: no-cache`; missing asset 404 and not HTML; unknown API path JSON 404 |
+| T | Access log | pass | 164 request lines, none with `?`; no description, file name, or account name in the log of either instance |
+| U | Allocation CSV export | pass | two sections with their headers; shares total the income; closing balance equals the app's `remaining` |
+| V | Imports: mixed date order, column cap | pass | mixed file waits (`pending`), preview, confirm imports 2 and counts 1 skipped; 201 columns refused with the message, 200 read |
+| W | Scheduled strategy | pass | waits in `scheduled`, today's income still 10/60/20/10, a second schedule replaces the first, cancel 204 |
+| X | Character packs with a temp second pack | pass | 16 slots in order, fallback chains, 8 own pictures in `bubu`; dummy `.webm` served as `video/webm`, Range gives 206 with the exact bytes; undeclared file, manifest, broken pack 404; switch through settings; broken pack refused |
+| Y | Backup and restore by the README steps | pass | backup is a whole SQLite file (`integrity_check` ok); after stop, copy, remove leftovers, start: the row added after the backup is gone, settings and Pos Dana figures are those of the backup; a new empty folder holding only the backup opens the same book |
+| Z | Add-on catalog | pass | shipped file: 7 entries, only `karakter` available; temp content folder: https URL becomes `link`; `javascript:`, `data:`, `ftp:`, URL without host stay `soon`; broken JSON, non-list JSON, missing file give `[]` |
+
+### Browser scenarios (ran by hand in the pane)
+
+| # | Screen | Result | Evidence |
+|---|---|---|---|
+| 1 | Onboarding from an empty book | pass | 4 steps, Rp10.000.000 example 1/6/2/1 jt, templates under "Sesuaikan pembagian", account saved, Beranda opens |
+| 2 | Beranda (empty, then filled) | pass, see C5 | Pemasukan Rp10.000.000, Pengeluaran Rp798.000, Sisa Rp7.702.000 match what was typed; Pos Dana bars match |
+| 3 | Catat: income `10jt` | pass | preview and result 1.000.000 / 6.000.000 / 2.000.000 / 1.000.000, Emas first |
+| 4 | Catat: expense `48rb`, category "Otomatis" | **fail (C2)** | saved as Rp48.000, Uang Merah 0,8%; the row stays "Belum dikategorikan" |
+| 5 | Catat: Darurat expense Rp750.000 | pass | saved; the Darurat flag was then set from Riwayat (the tick made through the automation tool did not register: a tool limit, not judged); Beranda shows the supportive text and the peduli picture, Disiplin 100 |
+| 6 | Catat: deposit `1,5jt` to plan Liburan | pass | Uang Biru Rp1.500.000 / Rp2.000.000, 75%; plan 12,5% |
+| 7 | Riwayat: search, scope filter, edit, inline category, rule offer, delete | pass | `KOPI` finds "Kopi pagi" and the address stays `/transaksi`; amount edited to Rp52.000; "Jadikan aturan" made the rule; delete asks first |
+| 8 | Impor: 4-row CSV with `38.500,00` amounts | pass, see C7 | "4 transaksi baru", history row with local time; the rule from 7 categorized "KOPI PAGI KANTIN" |
+| 9 | Impor: mixed-date CSV, mapping form | **fail (C3)** | form opens with preview and 50% confidence; after confirming, 2 rows imported and nothing says that 1 row was left out |
+| 10 | Pendapatan | pass | reminder "Terlambat 2 hari"; "Sudah diterima" moves it to 26 Des 2026 |
+| 11 | Pencatatan Alokasi, custom split | pass | totals Rp11.250.000 / Rp2.462.499 add up by hand; a split that totals less disables Save and shows the difference; 100% to Uang Biru saved as "Pembagian khusus" |
+| 12 | Strategi Alokasi: edit, schedule, cancel, save, reset | pass | 90% blocks saving; December gives "Jadwalkan perubahan" and the card; "Batalkan jadwal" works (not clicked in round one); 10/50/30/10 from November shows "Dimodifikasi" and re-splits the salary while the custom split stays; reset restores |
+| 13 | Rencana Keuangan and Detail Rencana | pass | Rp12.000.000 over 13 months: Rp923.077/bulan; chip "Pakai Rp807.693"; the second deposit brings 25% and the celebration |
+| 14 | Kategori & Aturan | pass | risky regex shows the backend message; deleting Lainnya shows the refusal; add, rename, delete a category |
+| 15 | Tips Keuangan | pass | shipped file: no cards and the explanation; temp file: two cards, the entry without URL hidden, offline note, `target=_blank rel="noopener noreferrer"` |
+| 16 | Paket Karakter | pass, see C6 | 16 slots, "8 dari 16", no broken image; with a second pack: "Pakai" switches, avatar and mood card follow, an unplayable clip falls back to the picture |
+| 17 | Add-on | pass | 7 cards in 4 groups, 1 "Tersedia" and 6 "Segera hadir" without a button; the internal link opens `/karakter`; with a temp file: "Tautan luar", "Penyedia", "Catatan pengelola", and a `javascript:` URL stays "Segera hadir" |
+| 18 | Pengaturan | **fail (C4)** | theme switches and is remembered; thresholds saved, a wrong order refused; account rename; delete of a used account refused with the reason; restore hint present; "Port 8787" on an instance running on 8799 |
+| 19 | 800 px: Beranda, Catat, Add-on, Paket Karakter | pass | page width equals the viewport, nothing crosses the right edge, bottom navigation |
+| 20 | 400 px: the same four, and the menu sheet | pass | same; "Semua menu" lists every page including Add-on and Paket Karakter |
+| 21 | Not-found page and unknown plan | pass | Bahasa Indonesia text, link back |
+
+### Problems found
+
+| # | Severity | What | Steps | Expected | Actual |
+|---|---|---|---|---|---|
+| C1 | MEDIUM | **The fallback category can be removed after all: rename it, then delete it.** The guard finds the fallback by its name. | `PATCH /api/categories/30 {"name": "Serba-serbi"}` (200), then `DELETE /api/categories/30` (204 on a book where no transaction uses it yet). In the app: Kategori & Aturan, Lainnya, "Ubah nama", then "Hapus" (the rename button is offered there; this path was run through the API only). `s4_new.py` N15. | A refusal, as for the plain delete (409 "Kategori Lainnya tidak bisa dihapus"), or a fallback that does not depend on the name. | Deleted. From then on a row that matches nothing gets no category at all (`category_id` null) while the run still counts it as "fallback". The same holds for Pemasukan Lainnya by reading the code (not run). |
+| C2 | MEDIUM | **"Otomatis (biar Bubu yang pilih)" picks nothing.** A record typed in without a category is not categorized when it is saved. | Catat Transaksi, Pengeluaran, `48rb`, note "Kopi pagi", leave Kategori on "Otomatis", save, open Riwayat. API: `POST /api/transactions` without `category_id` while a matching rule exists (`s4_new.py` O7b). | The row gets a category from the user's rules or the built-in keywords at once (PRD F1: "Auto categorization by rules"). | Riwayat shows "Belum dikategorikan" (`category_id` null, `categorized_by` null). The frontend never calls `POST /api/categorize` (no such line in the log of the whole browser pass). The row is only picked up by the next import or by `bububook categorize`. The expense is still charged to Uang Merah. |
+| C3 | MEDIUM | **Rows left out after a column confirmation are not mentioned.** | Impor, upload a CSV with `13/01/2026`, `01/14/2026`, `05/02/2026` in the date column, press "Konfirmasi dan impor". | The result says that 1 row was skipped, as the direct upload does ("... baris dilewati karena tanggal atau nominalnya tidak terbaca"). | Only a toast with the number of new rows; the result card is cleared; the history row shows Baru 2, Duplikat 0. The API has `skipped_count: 1`. The form also asks about "kolom mana yang berisi tanggal dan nominal" and never says that the dates are written in two orders, which is why the file is waiting. |
+| C4 | LOW | **Pengaturan and `bububook doctor` show the configured port, not the one in use.** | `bububook start --port 8799`, open Pengaturan, Folder data. | Port 8799. | "Port 8787" (`GET /api/settings` returns `port: 8787`). |
+| C5 | LOW | **The Pengeluaran card on Beranda counts every transaction of the month.** | Record 1 income, 2 expenses, 1 deposit; open Beranda. | "2 transaksi" under Pengeluaran, or a label that says it is the month's total. | "4 transaksi" under Rp798.000 (later "9 transaksi" with 5 expenses). |
+| C6 | LOW | **Fixed UI copy keeps the name Bubu after another pack is chosen.** | Install a second pack, "Pakai", open an unknown address. | The pack's name, as on the mood card ("Uji kenyang dan senang!"). | "Bubu sudah mencari ke kolong sofa ..." next to the other character's picture; 52 lines of `i18n/id.ts` hold the name. May be intended; listed so the owner can decide. |
+| C7 | LOW | **Import history shows the internal source type.** | Impor, any CSV, Riwayat impor. | A user word, or nothing. | `generic_csv` under the file name. |
+| C8 | LOW | **Percentages are cut, not rounded, and one figure is shown two ways.** | Pencatatan Alokasi with Rp1.500.000 used of Rp2.250.000; Detail Rencana at Rp1.500.000 of Rp12.000.000. | 66,67%; the same percentage on both screens. | 66,66% (and 39,08% + 60,91% = 99,99% in "Rencana vs realisasi"); the plan is "12,5%" on Beranda and "13%" in the ring. |
+| C9 | LOW | **A dropped connection writes an ERROR and a traceback to the server log** (Windows, Python 3.14). | Let the browser abandon a clip request (a pack with an unplayable `.webm`). | At most one quiet line. | `ERROR asyncio: Exception in callback _ProactorBasePipeTransport._call_connection_lost()` with `ConnectionResetError: [WinError 10054]`. The app keeps working. Seen once. |
+| C10 | LOW | **The default strategy says "Berlaku sejak Januari 2000".** | Fresh book, Strategi Alokasi. | No date, or the month of the first record. | The seed date is printed as if the user had chosen it. |
+
+Seen, not counted as problems:
+
+- A rule cannot be edited, in the API (`PATCH`/`PUT /api/rules/{id}` give 405) or on
+  the screen: it is deleted and made again.
+- A plan cannot be deleted (no `DELETE /api/life-plans/{id}`, no button), only edited.
+- The account forms (Onboarding, Pengaturan) have no field for the account number;
+  masking was tested through the API only.
+- "Sudah diterima" on a reminder moves the date and does not record the income.
+- Typing into an amount field that already has the focus appends; the field then says
+  "Nominal ini belum terbaca" and the Save button stays off (the B1 guard works).
+- A scope typed by hand is kept when a rule with a scope is applied (by design:
+  `scope_set_by_user`).
+
+### Could not be tested, and why
+
+- The three downloads of Pengaturan by click, and the client-side "Ekspor transaksi
+  (CSV)" at all (it has no endpoint; only its Vitest covers it).
+- A character animation that really plays: only a dummy file was served.
+- The change of month for a scheduled strategy on a running instance.
+- Docker: the client is installed, the daemon was not running.
+- A real AI provider, a readable PDF statement, PostgreSQL, other browsers.
+- The "date is ahead" question of Catat Transaksi (B5) was again not clicked.
+- `bash scripts/verify.sh` was not run in this round (no application source changed);
+  the 1142 and 199 passing tests are the figures given at the start of the round.
+
+## Not in the app yet (2026-11-28)
+
+Status words: **built and working** (seen in round 2), **built, not exercised**
+(exists in the code, reason given), **partly built**, **not built**. "Read" means the
+code or a document was read and nothing was run.
+
+### PRD features
+
+| Item | Status | Note |
+|---|---|---|
+| F1 manual input (amount, type, category, scope, date, note, Darurat) | built and working | all four types exist; income, expense, and deposit recorded in the browser, transfer through the API |
+| F1 import CSV / XLSX by upload, inbox folder, CLI | built and working | upload and inbox in the scripts, `bububook import` by hand |
+| F1 import PDF | partly built | text path and AI reading exist (read); without AI a PDF fails with a message (ran); no real PDF was ever read |
+| F1 Gojek, Shopee, Tokopedia, bank-specific formats | not built | no plugin ships; needs real files in `samples/` |
+| F1 auto categorization by rules and keywords | partly built | works for imports and on a categorization run; not when a record is typed in (C2) |
+| F1 auto categorization by AI | built, not exercised | mocked tests only; no key or local model here |
+| F1 corrections become rules | built and working | "Jadikan aturan" |
+| F1 no duplicates | built and working | H2, H3 |
+| F1 "under 10 seconds from the dashboard" | built, not exercised | the path is one click, the amount, Enter; not timed |
+| F2 3 Warna Uang default, "Dimodifikasi", reset | built and working | |
+| F2 rule 1 split, Emas first, remainder to the first fund | built and working | a preview list; no moving animation was seen |
+| F2 rule 2 override for one income | built and working | |
+| F2 rule 3 category to Pos Dana, setoran against its fund | built and working | |
+| F2 rule 4 allocated, used, remaining, percent | built and working | C8 on rounding |
+| F2 rule 5 negative Pos Dana, Bubu comment, Disiplin | built and working | API level (D2 to D9); the coral bar was not looked at in round 2 |
+| F2 rule 6 carry over, "reset monthly" | built, partly exercised | carry over seen (opening balance -Rp68.000); the per-fund switch exists and was not toggled |
+| F2 custom 1, 2: percentages, add, rename, recolor, remove (2 to 8) | built and working | limits through the API; add, remove, recolor not clicked |
+| F2 custom 3: template during onboarding "based on the user's goal" | partly built | the five templates are offered under "Sesuaikan pembagian"; nothing asks for a goal |
+| F2 custom 4: change from a chosen month, history unchanged | built and working | this month and a coming month; a past month was not tried in round 2 |
+| F2 custom 5: more Coach Ferra templates with her explanation | not built | waits for her content (PRD open decision 2) |
+| F2 custom 6: AI strategy suggestion after 3 months | not built | planned for 0.2 |
+| F3 ledger page, running balance, planned vs actual, CSV | built and working | |
+| F4 plans, required saving, badge, detail, checklist, Setor, warning | built and working | no way to delete a plan |
+| F5 reminders with four cadences, due and overdue on the dashboard | built and working | only monthly was clicked |
+| F6 meters, moods, thresholds | built and working | days moved back in the scratch database (J) |
+| F6 rule 1 "shows Bubu eating" | partly built | the `makan` slot exists; the shipped pack has no eating picture or clip, so the senang picture shows |
+| F6 rules 2 to 5 streak, Darurat, never dies, milestones | built and working | 25% seen; 50, 75, 100 not reached |
+| F6 rule 6 replaceable mascot | built and working | second pack installed and chosen in the browser |
+| F7 dashboard | built and working | C5 |
+| F8 settings: strategy, thresholds, mascot pack, export, backup | built and working | |
+| F8 settings: AI provider, data folder | partly built | shown read-only; both are set in `.env` and need a restart |
+| F9 channel shortcut cards | built, cards empty | the shipped `content/links.json` has no URLs (owner decision 2); with a temp file the cards work |
+| F9 contextual shortcut from the dashboard | built, not exercised | a link to `/tips` is in `Beranda.tsx` (read); no overspent month was opened in the browser |
+| F9 articles from bububook.id | not built | after MVP; only the unused setting `BUBU_TIPS_BASE_URL` exists |
+| NFR offline, no outside request | built, partly exercised | the built CSS and shell name no outside address (read); the network panel was not watched in round 2 (it was in round one) |
+| NFR only date, amount, description to AI, masked | built, not exercised | unit tests only |
+| NFR dashboard under 1 s with 50.000 rows | built, not exercised | `test_dashboard.py`, part of verify, not run in this round |
+| NFR one-command start, one data folder | built and working | |
+| NFR responsive from 360 px | built and working | 400 and 800 px this round, 360 px in round one |
+| Section 9 success metrics | not built | nothing computes or shows them |
+| Release 0.2 and later (source parsers, article service, installer, pack gallery, multi-user) | not built | by plan |
+
+### Build spec phases
+
+| Phase | Acceptance check | Status |
+|---|---|---|
+| 0 Scaffold | pytest passes, `bububook start` serves health and the shell, CI workflow | working here; the CI workflow file was read, no run of it was observed |
+| 1 Data model | migration on a fresh database, seed, CRUD | working (every scratch start migrated 0001 to 0006) |
+| 2 Import pipeline | same fixture twice adds nothing | working |
+| 3 Categorization | suite passes with AI off, providers mocked | working with AI off; real providers never called |
+| 4 Strategy, plans, reminders | the unit tests listed in the spec | working at API and screen level |
+| 5 Mood and packs | marah after 7 days, one record lifts, Darurat excluded | working |
+| 6 Frontend | build served by FastAPI | working; `npm run build` itself was not run in this round |
+| 7 Packaging and docs | `docker compose up` gives a working app with data in a volume | **not verified**: no Docker daemon. The README restore steps for a laptop are verified (Y); the Docker restore steps were only read |
+
+Spec items that differ from the app (read): the spec names pandas for parsing while
+the app reads XLSX with openpyxl alone; `/rules` has no update; the placeholder SVGs
+were replaced by the design's WebP artwork.
+
+### Design screens that were not built, or only in part
+
+From `docs/DESIGN_NOTES.md` and the headings in the prototype's `assets/app.js`
+(read only, nothing run).
+
+| # | Screen | In the app | What it would need |
+|---|---|---|---|
+| 01 | Landing page | no | a public marketing page; the app is a local tool that opens on Beranda |
+| 02 | Login / Buka Brankas | no | accounts, or at least a local passphrase and an encrypted database; login is a PRD non-goal |
+| 03 | Registrasi / Profil Lokal | no | a user profile; the same non-goal |
+| 04 | Setup Folder Data & AI | partly | a wizard that writes `.env` (data folder, AI mode) and restarts; today both are edited by hand |
+| 07 | Status Bubu | partly | the moods and expressions exist; a page to try the states does not |
+| 08 | Rumah Bubu | no | a pet room with items: game design and artwork |
+| 09 | Aktivitas & Reward | no | a history of streaks and rewards; only the current streak exists |
+| 12 | Review Hasil Impor | partly | a row-by-row preview of the classification before saving; today rows are saved and corrected in Riwayat, and AI-read files only carry a "needs review" flag |
+| 14 | Detail / Edit Transaksi | partly | a page per transaction; today an inline form edits note, amount, and date |
+| 15 | Dompet Keuangan | no | wallets with balances per scope and transfers between them; scope is only a filter |
+| 16 | Pos Anggaran | replaced | budget lines per category; the PRD uses Pos Dana instead |
+| 20 | Simulasi Target | partly | a what-if calculator (change the amount or the date); only the planned vs actual chart exists |
+| 21 | Dana Darurat & Proteksi | no | an emergency mode page with quick actions; today the Darurat flag and a supportive text |
+| 22 | Ngobrol dengan Bubu | no | a chat with an AI model over the user's data; against "only date, amount, description go to AI" unless redesigned |
+| 23 | Review Kategori AI | no | a queue of low-confidence categories to confirm; `confidence` is stored but nothing lists it |
+| 24 | Laporan Bulanan | partly | a monthly report with findings and detected subscriptions; Pencatatan Alokasi covers the Pos Dana part |
+| 25 | Analisis Pengeluaran | no | six-month trends per category: new aggregates and charts |
+| 26 | Kalender Pendapatan | partly | a month grid with incomes and bills; Pendapatan is a list, and bills are not modelled |
+| 27 | Insight AI | no | AI-written findings: a provider and a privacy design |
+| 28 | Profil & Preferensi | partly | a local identity and saved preferences; only the theme exists |
+| 29 | Model AI & Integrasi | partly | editing the provider and model from the screen; today read-only |
+| 30 | Penyimpanan & Backup | partly | restore and import from the screen; today download only, restore by hand |
+| 31 | Galeri Add-on | partly | install from a gallery, parser and template add-ons; today a catalog of seven cards |
+| 32 | Keamanan & Audit | no | an activity log and a security status; nothing records user actions |
+
+Built from the design: 05, 06, 10, 11, 13, 17, 18, 19.
+
+### The Add-on page, item by item
+
+| Item | What exists | What a real feature would still need |
+|---|---|---|
+| Ganti karakter | works: Paket Karakter lists packs and switches them | artwork for the 8 slots that fall back, and any animation at all |
+| Karakter tambahan (buy a pack) | a card; a link when `toko_karakter` gets a URL in `content/addons.json` | a store, payment, delivery and install of a pack from the app, licensing of the artwork |
+| Simpan data di cloud | a card that points to the manual backup; a link when `cloud` gets a URL | a cloud service, user accounts, encryption before upload, sync and conflict handling; cloud sync is a PRD non-goal |
+| Pembukaan tabungan | a card with a neutral sentence; a link, a partner name, and a note when the owner fills them in | an agreement with a bank and its official link |
+| Deposito | the same | an agreement with a provider and its link |
+| Asuransi | the same | an agreement with an insurer and its link |
+| Konsultasi keuangan (Coach Ferra) | a card; a link when `konsultasi` gets a URL | her booking channel and its address, from her; no text may be written under her name |
+
+No partner, address, or price exists anywhere in the app or in this report. The
+link tests used `example.com` in a temp folder.
+
+### Never verified anywhere
+
+| Thing | State |
+|---|---|
+| Docker build, container start, data in the volume | `scripts/docker-check.sh` and the CI job exist; never run on this machine (no daemon in either round) |
+| Restore in Docker | README steps only read |
+| PostgreSQL | the code avoids SQLite-only SQL by rule; no test or run against PostgreSQL exists |
+| A real AI call (Anthropic or Ollama) | mocked HTTP only |
+| A real bank or e-wallet statement, any readable PDF | synthetic CSV/XLSX and a broken PDF only |
+| Real animated character assets | no clip ships; serving and fallback tested with a dummy file |
+| The CI workflow | `.github/workflows/ci.yml` read; no run observed |
+| Python 3.12 | this machine runs the suite and the app on 3.14 |
+| A machine in another time zone, other browsers | not tried |
