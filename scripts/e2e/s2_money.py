@@ -101,6 +101,7 @@ check("C6 dashboard totals", d["totals"]["pemasukan"] == 19_999_999 and d["total
 
 print("\n# D. Emergency and overspend")
 s, m0 = call("GET", "/mood")
+merah_left = funds(month)["merah"]["remaining"]  # what Uang Merah still holds before the emergency
 s, em = call("POST", "/transactions", {"date": today.isoformat(), "type": "pengeluaran",
                                        "amount": 9_000_000, "description": "Rumah sakit", "category_id": 23,
                                        "is_emergency": True})
@@ -112,8 +113,13 @@ check("D2 Uang Merah is now negative", f["merah"]["is_negative"] and f["merah"][
 check("D3 Darurat overspend does not lower Disiplin", m1["disiplin"] == m0["disiplin"],
       f"{m0['disiplin']} -> {m1['disiplin']}")
 check("D4 Bubu shows a supportive message", bool(m1.get("support")), str(m1.get("support"))[:160])
+# A Darurat expense is left out of the overspend check, so the non-emergency spending
+# alone must pass what Uang Merah held: everything it had left, plus Rp2.000.000.
 s, ov2 = call("POST", "/transactions", {"date": today.isoformat(), "type": "pengeluaran",
-                                        "amount": 2_000_000, "description": "Belanja gadget", "category_id": 21})
+                                        "amount": merah_left + 2_000_000, "description": "Belanja gadget",
+                                        "category_id": 21})
+check("D5a non-emergency expense above the Uang Merah balance accepted", s in (200, 201) and merah_left > 0,
+      f"{s} amount={merah_left + 2_000_000}")
 s, m2 = call("GET", "/mood")
 check("D5 non-emergency overspend lowers Disiplin", m2["disiplin"] < m1["disiplin"],
       f"{m1['disiplin']} -> {m2['disiplin']} mood={m2['mood']}")
