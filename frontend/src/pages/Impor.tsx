@@ -35,6 +35,30 @@ const STATUS_TONE = { processed: "green", pending: "gold", failed: "rose" } as c
 
 type Mode = "single" | "pair";
 
+/**
+ * Why rows of a file were left out, one line per reason. The parser tells an unreadable
+ * date from a missing amount; a count it gave no reason for (a PDF, an import made
+ * before the reasons were kept) gets the general line.
+ */
+function skippedLines(file: ImportFile): string[] {
+  const dates = file.skipped_date_count ?? 0;
+  const amounts = file.skipped_amount_count ?? 0;
+  const rest = Math.max(file.skipped_count - dates - amounts, 0);
+  const future = file.future_count ?? 0;
+  const lines: string[] = [];
+  if (dates > 0) lines.push(id.impor.skippedDate(dates));
+  if (amounts > 0) lines.push(id.impor.skippedAmount(amounts));
+  if (rest > 0) lines.push(id.impor.resultSkipped(rest));
+  if (future > 0) lines.push(id.impor.resultFuture(future));
+  return lines;
+}
+
+/** The word shown for the internal parser name; an unknown one shows nothing. */
+function sourceLabel(sourceType: string): string | null {
+  const labels: Record<string, string> = id.impor.sourceType;
+  return labels[sourceType] ?? null;
+}
+
 function numberOrNull(value: string): number | null {
   return value === "" ? null : Number(value);
 }
@@ -170,6 +194,13 @@ function MappingForm({
         {id.impor.mapping.subtitle}{" "}
         {id.impor.mapping.confidence(Math.round(preview.confidence * 100))}
       </p>
+      {preview.mixed_date_order ? (
+        <div data-testid="mixed-dates">
+          <Callout tone="gold" className="small mb-3" role="note">
+            {id.impor.mapping.mixedDates}
+          </Callout>
+        </div>
+      ) : null}
       <form onSubmit={submit}>
         <div className="grid-3">
           <Field label={id.impor.mapping.headerRow} htmlFor="map-header">
@@ -311,7 +342,7 @@ function MappingForm({
   );
 }
 
-function ResultNote({ result }: { result: ImportUploadResult }) {
+function ResultNote({ result, mixedDates }: { result: ImportUploadResult; mixedDates: boolean }) {
   if (result.duplicate) {
     return <Callout tone="blue">{id.impor.resultDuplicateFile}</Callout>;
   }
@@ -324,7 +355,11 @@ function ResultNote({ result }: { result: ImportUploadResult }) {
     );
   }
   if (result.status === "pending") {
-    return <Callout tone="gold">{id.impor.resultPending}</Callout>;
+    return (
+      <Callout tone="gold">
+        {mixedDates ? id.impor.resultPendingMixedDates : id.impor.resultPending}
+      </Callout>
+    );
   }
   return (
     <Callout role="status">
@@ -334,12 +369,11 @@ function ResultNote({ result }: { result: ImportUploadResult }) {
         <Kpi label={id.impor.kpiReview} value={String(result.skipped_count)} icon="🔎" />
       </div>
       <strong>{id.impor.resultProcessed(result.row_count, result.duplicate_count)}</strong>
-      {result.skipped_count > 0 ? (
-        <p className="small m-0">{id.impor.resultSkipped(result.skipped_count)}</p>
-      ) : null}
-      {(result.future_count ?? 0) > 0 ? (
-        <p className="small m-0">{id.impor.resultFuture(result.future_count ?? 0)}</p>
-      ) : null}
+      {skippedLines(result).map((line) => (
+        <p key={line} className="small m-0">
+          {line}
+        </p>
+      ))}
       {result.needs_review ? <p className="small m-0">{id.impor.needsReview}</p> : null}
       <div className="mt-2">
         <ButtonLink to="/transaksi" variant="outline" size="sm">
@@ -480,7 +514,7 @@ export default function Impor() {
         ) : null}
         {result ? (
           <div className="mt-4" data-testid="import-result">
-            <ResultNote result={result} />
+            <ResultNote result={result} mixedDates={mapping?.preview.mixed_date_order === true} />
           </div>
         ) : null}
       </Card>
@@ -494,7 +528,9 @@ export default function Impor() {
           onCancel={() => setMapping(null)}
           onDone={(done) => {
             setMapping(null);
-            setResult(null);
+            // The same result card as a direct upload: what was left out must be said
+            // on this path too.
+            setResult({ ...done, duplicate: false });
             toast(id.impor.mapping.done(done.row_count));
             history.reload();
           }}
@@ -515,6 +551,7 @@ export default function Impor() {
                       <th scope="col">{id.impor.col.status}</th>
                       <th scope="col">{id.impor.col.added}</th>
                       <th scope="col">{id.impor.col.duplicates}</th>
+                      <th scope="col">{id.impor.col.skipped}</th>
                       <th scope="col">{id.impor.col.time}</th>
                       <th scope="col">{id.impor.col.actions}</th>
                     </tr>
@@ -525,10 +562,15 @@ export default function Impor() {
                         <td>
                           <strong>{file.filename}</strong>
                           <br />
-                          <span className="muted">{file.source_type}</span>
+                          <span className="muted">{sourceLabel(file.source_type)}</span>
                           {file.error ? (
                             <div className="negative font-normal">{file.error}</div>
                           ) : null}
+                          {skippedLines(file).map((line) => (
+                            <div key={line} className="muted small font-normal">
+                              {line}
+                            </div>
+                          ))}
                         </td>
                         <td>
                           <Pill tone={STATUS_TONE[file.status]}>
@@ -540,6 +582,7 @@ export default function Impor() {
                         </td>
                         <td>{file.row_count}</td>
                         <td>{file.duplicate_count}</td>
+                        <td>{file.skipped_count + (file.future_count ?? 0)}</td>
                         <td className="whitespace-nowrap">{formatTimestamp(file.created_at)}</td>
                         <td>
                           {file.needs_mapping ? (

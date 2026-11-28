@@ -405,11 +405,16 @@ export const id = {
       `Nyam! ${rows} transaksi baru masuk buku, ${duplicates} duplikat dilewati.`,
     resultSkipped: (count: number) =>
       `${count} baris dilewati karena tanggal atau nominalnya tidak terbaca.`,
+    skippedDate: (count: number) =>
+      `${count} baris dilewati karena tanggalnya tidak terbaca, atau urutan hari dan bulannya berbeda dari pilihanmu.`,
+    skippedAmount: (count: number) => `${count} baris dilewati karena nominalnya kosong atau nol.`,
     resultFuture: (count: number) =>
       `${count} baris dilewati karena tanggalnya lebih dari setahun ke depan. Coba cek tahun di berkasnya.`,
     resultDuplicateFile: "Berkas ini sudah pernah diimpor, jadi tidak ada yang ditambahkan.",
     resultPending:
       "Bubu belum yakin kolom mana yang berisi tanggal dan nominal. Bantu cocokkan sebentar, ya.",
+    resultPendingMixedDates:
+      "Tanggal di berkas ini ditulis dengan dua urutan: ada yang hari dulu, ada yang bulan dulu. Bantu pilih urutannya sebentar, ya.",
     resultFailed: "Berkas ini belum bisa dibaca.",
     needsReview: "Dibaca dengan bantuan AI. Cek dulu hasilnya di Riwayat Transaksi.",
     toHistory: "Buka Riwayat Transaksi",
@@ -423,6 +428,7 @@ export const id = {
       status: "Status",
       added: "Baru",
       duplicates: "Duplikat",
+      skipped: "Dilewati",
       time: "Waktu",
       actions: "Aksi",
     },
@@ -432,6 +438,12 @@ export const id = {
       failed: "Gagal",
     },
     reviewPill: "Perlu dicek",
+    // Keyed by the backend's `source_type`. A type without a word here shows nothing.
+    sourceType: {
+      generic_csv: "Berkas CSV",
+      generic_xlsx: "Berkas Excel",
+      pdf_text: "Berkas PDF",
+    },
     mapColumns: "Cocokkan kolom",
     mapping: {
       title: (file: string) => `Cocokkan kolom: ${file}`,
@@ -458,6 +470,8 @@ export const id = {
       remember: "Ingat untuk berkas berikutnya dengan judul kolom yang sama",
       confirm: "Konfirmasi dan impor",
       preview: "Pratinjau baris",
+      mixedDates:
+        "Tanggal di berkas ini ditulis dengan dua urutan (misalnya 13/01 dan 01/14). Baris yang urutannya berbeda dari pilihan di bawah akan dilewati, dan jumlahnya disebut setelah impor. Kalau semuanya ingin masuk, rapikan dulu tanggal di berkasnya.",
       done: (rows: number) => `Sip! ${rows} transaksi baru masuk buku.`,
     },
   },

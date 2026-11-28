@@ -211,3 +211,53 @@ def test_skipped_rows_are_part_of_the_answer(client: TestClient) -> None:
     listed = {item["filename"]: item["skipped_count"] for item in client.get("/api/imports").json()}
     assert listed == {"dk.csv": 1, "mutasi.csv": 0}
     assert "mapping" not in with_total
+
+
+MIXED_DATES_CSV = (
+    "Tanggal,Keterangan,Jumlah\n"
+    "13/01/2026,Kopi Contoh,-25000\n"
+    "01/14/2026,Parkir Contoh,-5000\n"
+    "05/02/2026,Belanja Contoh,-150000\n"
+)
+
+
+def test_rows_left_out_after_a_confirmed_mapping_are_reported_with_the_reason(
+    client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    """E2E round 2, C3: a mixed-date file lost 1 of 3 rows without a word."""
+    waiting = _upload(client, "campur.csv", MIXED_DATES_CSV).json()
+    assert waiting["status"] == "pending"
+    preview = client.get(f"/api/imports/{waiting['id']}/preview").json()
+    # The screen can say why this file waits.
+    assert preview["mixed_date_order"] is True
+    with caplog.at_level("INFO", logger="bububook.services.imports"):
+        confirmed = client.post(
+            f"/api/imports/{waiting['id']}/mapping", json={"mapping": preview["mapping"]}
+        ).json()
+    assert (confirmed["row_count"], confirmed["skipped_count"]) == (2, 1)
+    assert (confirmed["skipped_date_count"], confirmed["skipped_amount_count"]) == (1, 0)
+    listed = client.get("/api/imports").json()[0]
+    assert (listed["skipped_count"], listed["skipped_date_count"]) == (1, 1)
+    # Counts only in the log, and the skipped rows are among them.
+    line = f"import {waiting['id']}: processed, 2 new, 0 duplicate, 1 skipped, 0 far ahead"
+    assert line in caplog.messages
+    assert "campur" not in caplog.text and "Contoh" not in caplog.text
+
+
+def test_the_direct_path_reports_the_same_reasons(client: TestClient) -> None:
+    # The total row of this file has no date; one more row has a date and no amount.
+    text = DEBIT_CREDIT_CSV + "14/02/2026;Catatan tanpa nominal;;;\n"
+    body = _upload(client, "dk.csv", text).json()
+    assert body["status"] == "processed"
+    assert (body["skipped_count"], body["skipped_date_count"], body["skipped_amount_count"]) == (
+        2,
+        1,
+        1,
+    )
+
+
+def test_a_file_in_one_date_order_is_not_called_mixed(client: TestClient) -> None:
+    waiting = _upload(client, "ragu.csv", UNSIGNED_CSV).json()
+    assert waiting["status"] == "pending"
+    preview = client.get(f"/api/imports/{waiting['id']}/preview").json()
+    assert preview["mixed_date_order"] is False

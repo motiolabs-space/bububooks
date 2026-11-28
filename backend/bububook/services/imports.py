@@ -38,10 +38,12 @@ from bububook.parsers.generic_csv import (
     MAX_DESCRIPTION_LENGTH,
     ColumnMapping,
     Grid,
+    ParsedTable,
     column_names,
     data_rows,
     detect_columns,
     find_header_row,
+    has_mixed_date_order,
     header_signature,
     mapping_fits,
     parse_grid,
@@ -434,6 +436,18 @@ def future_rows_of(record: ImportFile) -> int:
     return value if isinstance(value, int) and not isinstance(value, bool) else 0
 
 
+def _log_processed(record: ImportFile) -> None:
+    """Counts only (CLAUDE.md): what was left out is in the log on every path."""
+    logger.info(
+        "import %s: processed, %d new, %d duplicate, %d skipped, %d far ahead",
+        record.id,
+        record.row_count,
+        record.duplicate_count,
+        skipped_rows_of(record),
+        future_rows_of(record),
+    )
+
+
 def _finish(
     session: Session,
     settings: Settings,
@@ -460,7 +474,7 @@ def _finish(
     record.error = None
     session.commit()
     _file_away(settings, record, path)
-    logger.info("import %s: processed, %d new, %d duplicate", record.id, added, duplicates)
+    _log_processed(record)
     if added:
         _categorize_import(session, record.id, ai)
         _sync_ledger(session, record.id)
@@ -483,14 +497,17 @@ def _mapping_blob(
     mapping: ColumnMapping | None,
     confidence: float,
     signature: str | None,
-    skipped_rows: int = 0,
+    parsed: ParsedTable | None = None,
 ) -> dict[str, Any]:
     return {
         "mapping": mapping.model_dump() if mapping is not None else None,
         "confidence": confidence,
         "signature": signature,
-        # Data rows without a readable date or amount (totals, notes, wrapped lines).
-        "skipped_rows": skipped_rows,
+        # Data rows without a readable date or amount (totals, notes, wrapped lines),
+        # and the two reasons the parser knows. The same on every path of a table file.
+        "skipped_rows": parsed.skipped_rows if parsed is not None else 0,
+        "skipped_date_rows": parsed.skipped_dates if parsed is not None else 0,
+        "skipped_amount_rows": parsed.skipped_amounts if parsed is not None else 0,
     }
 
 
@@ -529,7 +546,7 @@ def _process_table(
         elif account_id != remembered_account:
             _remember(session, detection.signature, mapping, account_id)
         parsed = parse_grid(grid, mapping)
-        record.mapping = _mapping_blob(mapping, 1.0, detection.signature, parsed.skipped_rows)
+        record.mapping = _mapping_blob(mapping, 1.0, detection.signature, parsed)
         _finish(
             session,
             settings,
@@ -546,7 +563,7 @@ def _process_table(
     if detection.mapping is not None and detection.confidence >= CONFIDENT:
         parsed = parse_grid(grid, detection.mapping)
         record.mapping = _mapping_blob(
-            detection.mapping, detection.confidence, detection.signature, parsed.skipped_rows
+            detection.mapping, detection.confidence, detection.signature, parsed
         )
         if account_id is not None:
             _remember(session, detection.signature, detection.mapping, account_id)
@@ -809,6 +826,8 @@ class MappingPreview:
     rows: list[list[str]]
     mapping: ColumnMapping | None
     confidence: float
+    # The date column holds dates in two orders: this is why the file waits.
+    mixed_date_order: bool = False
 
 
 def preview_import(session: Session, settings: Settings, import_id: int) -> MappingPreview:
@@ -823,6 +842,8 @@ def preview_import(session: Session, settings: Settings, import_id: int) -> Mapp
         rows=preview_rows(grid, header_row),
         mapping=mapping,
         confidence=float(blob.get("confidence") or 0.0),
+        mixed_date_order=mapping is not None
+        and has_mixed_date_order(grid, header_row, mapping.date_column),
     )
 
 
@@ -857,7 +878,7 @@ def confirm_mapping(
         if account_id is None:
             account_id = record.account_id
         signature = header_signature(grid, mapping.header_row)
-        record.mapping = _mapping_blob(mapping, 1.0, signature, parsed.skipped_rows)
+        record.mapping = _mapping_blob(mapping, 1.0, signature, parsed)
         kept = _drop_far_future(record, rows, today)
         if remember:
             _remember(session, signature, mapping, account_id)
@@ -871,7 +892,7 @@ def confirm_mapping(
         record.error = None
         session.commit()
         _file_away(settings, record, path)
-        logger.info("import %s: processed, %d new, %d duplicate", record.id, added, duplicates)
+        _log_processed(record)
         if added:
             _categorize_import(session, record.id, ai)
         _feed_bubu(session, record, today)

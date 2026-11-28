@@ -67,6 +67,80 @@ describe("Impor", () => {
     expect((post?.body as FormData).get("file")).toBeInstanceOf(File);
   });
 
+  it("says how many rows were left out after a column confirmation, and why (C3)", async () => {
+    const user = userEvent.setup();
+    const waiting = makeImport({
+      id: 7,
+      filename: "campur.csv",
+      status: "pending",
+      needs_mapping: true,
+      row_count: 0,
+      duplicate_count: 0,
+    });
+    const done = makeImport({
+      id: 7,
+      filename: "campur.csv",
+      row_count: 2,
+      duplicate_count: 0,
+      skipped_count: 1,
+      skipped_date_count: 1,
+      skipped_amount_count: 0,
+    });
+    setup({
+      "POST /api/imports": { ...waiting, duplicate: false },
+      "GET /api/imports/7/preview": {
+        import_id: 7,
+        columns: ["Tanggal", "Keterangan", "Jumlah"],
+        rows: [["13/01/2026", "Kopi", "-25000"]],
+        mapping: {
+          header_row: 0,
+          date_column: 0,
+          description_column: 1,
+          amount_column: 2,
+          debit_column: null,
+          credit_column: null,
+          direction_column: null,
+          day_first: true,
+          negate_amount: false,
+        },
+        confidence: 0.5,
+        mixed_date_order: true,
+      },
+      "POST /api/imports/7/mapping": done,
+    });
+    await user.upload(screen.getByLabelText(id.impor.fileInput), FILE);
+    // The form says why this file waits, and so does the note above it.
+    expect(await screen.findByTestId("mixed-dates")).toHaveTextContent(id.impor.mapping.mixedDates);
+    expect(screen.getByText(id.impor.resultPendingMixedDates)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: id.impor.mapping.confirm }));
+    const result = await screen.findByTestId("import-result");
+    expect(within(result).getByText(id.impor.resultProcessed(2, 0))).toBeInTheDocument();
+    expect(within(result).getByText(id.impor.skippedDate(1))).toBeInTheDocument();
+    expect(screen.getByText(id.impor.mapping.done(2))).toBeInTheDocument();
+  });
+
+  it("shows skipped rows and a user word for the source in the history (C3, C7)", async () => {
+    setup({
+      "GET /api/imports": [
+        makeImport({ id: 5, skipped_count: 3, skipped_date_count: 1, skipped_amount_count: 1 }),
+        makeImport({ id: 6, filename: "lain.dat", source_type: "unknown", future_count: 2 }),
+      ],
+    });
+    const row = await screen.findByTestId("import-5");
+    expect(within(row).getByText(id.impor.sourceType.generic_csv)).toBeInTheDocument();
+    expect(within(row).queryByText("generic_csv")).not.toBeInTheDocument();
+    expect(within(row).getByText(id.impor.skippedDate(1))).toBeInTheDocument();
+    expect(within(row).getByText(id.impor.skippedAmount(1))).toBeInTheDocument();
+    // One more row the parser gave no reason for.
+    expect(within(row).getByText(id.impor.resultSkipped(1))).toBeInTheDocument();
+    expect(within(row).getAllByRole("cell")[4]).toHaveTextContent("3");
+    const other = screen.getByTestId("import-6");
+    expect(within(other).queryByText("unknown")).not.toBeInTheDocument();
+    expect(within(other).getByText(id.impor.resultFuture(2))).toBeInTheDocument();
+    expect(within(other).getAllByRole("cell")[4]).toHaveTextContent("2");
+  });
+
   it("says so when the same file was imported before", async () => {
     const user = userEvent.setup();
     setup({ "POST /api/imports": { ...makeImport({ row_count: 0 }), duplicate: true } });

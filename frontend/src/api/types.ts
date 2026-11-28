@@ -170,6 +170,9 @@ export interface ImportFile {
   needs_mapping: boolean;
   confidence: number | null;
   skipped_count: number;
+  /** The parts of `skipped_count` the parser can explain: no readable date, no amount. */
+  skipped_date_count?: number;
+  skipped_amount_count?: number;
   /** Rows left out because their date is more than a year ahead. */
   future_count?: number;
 }
@@ -196,6 +199,8 @@ export interface MappingPreview {
   rows: string[][];
   mapping: ColumnMapping | null;
   confidence: number;
+  /** The date column holds dates in two orders; one of them will be left out. */
+  mixed_date_order?: boolean;
 }
 
 export interface MappingConfirm {

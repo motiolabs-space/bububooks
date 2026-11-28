@@ -180,6 +180,10 @@ class ParsedTable:
     transactions: list[RawTransaction] = field(default_factory=list)
     # Non-empty data rows that had no readable date or amount (totals, notes, and so on).
     skipped_rows: int = 0
+    # The two reasons, which add up to `skipped_rows`: no readable date (also a date in
+    # the other order than the mapping says), and a date but no amount (or an amount of 0).
+    skipped_dates: int = 0
+    skipped_amounts: int = 0
 
 
 # ---------------------------------------------------------------------------
@@ -635,6 +639,7 @@ def parse_grid(grid: Grid, mapping: ColumnMapping) -> ParsedTable:
         when = parse_date(_cell(row, mapping.date_column), day_first=mapping.day_first)
         if when is None:
             result.skipped_rows += 1
+            result.skipped_dates += 1
             continue
         if mapping.amount_column is not None:
             amount = money(row, mapping.amount_column)
@@ -646,6 +651,7 @@ def parse_grid(grid: Grid, mapping: ColumnMapping) -> ParsedTable:
             )
         if amount is None:
             result.skipped_rows += 1
+            result.skipped_amounts += 1
             continue
         sign_from_direction = False
         if mapping.direction_column is not None:
@@ -662,12 +668,29 @@ def parse_grid(grid: Grid, mapping: ColumnMapping) -> ParsedTable:
             amount = -amount
         if amount == 0:
             result.skipped_rows += 1
+            result.skipped_amounts += 1
             continue
         description = cell_text(_cell(row, mapping.description_column))[:MAX_DESCRIPTION_LENGTH]
         result.transactions.append(
             RawTransaction(date=when, amount=amount, description=description)
         )
     return result
+
+
+def has_mixed_date_order(grid: Grid, header_row: int | None, date_column: int) -> bool:
+    """True when some dates can only be day first and others only month first.
+
+    Whichever order is chosen, the rows written the other way are left out: the mapping
+    screen says so before the user confirms.
+    """
+    day_first = month_first = False
+    for row in data_rows(grid, header_row):
+        if parts := numeric_date_parts(_cell(row, date_column)):
+            day_first = day_first or parts[0] > 12
+            month_first = month_first or parts[1] > 12
+            if day_first and month_first:
+                return True
+    return False
 
 
 def mapping_fits(grid: Grid, mapping: ColumnMapping) -> bool:

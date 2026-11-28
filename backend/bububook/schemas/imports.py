@@ -45,19 +45,33 @@ class ImportRead(BaseModel):
         value = self.mapping.get("confidence")
         return float(value) if isinstance(value, int | float) else None
 
+    def _count(self, key: str) -> int:
+        value = (self.mapping or {}).get(key)
+        return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
     @computed_field  # type: ignore[prop-decorator]
     @property
     def skipped_count(self) -> int:
         """Data rows left out because their date or amount could not be read."""
-        value = (self.mapping or {}).get("skipped_rows")
-        return value if isinstance(value, int) and not isinstance(value, bool) else 0
+        return self._count("skipped_rows")
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def skipped_date_count(self) -> int:
+        """The part of `skipped_count` whose date could not be read (0 when not known)."""
+        return self._count("skipped_date_rows")
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def skipped_amount_count(self) -> int:
+        """The part of `skipped_count` with a date but no amount (0 when not known)."""
+        return self._count("skipped_amount_rows")
 
     @computed_field  # type: ignore[prop-decorator]
     @property
     def future_count(self) -> int:
         """Rows left out because their date is more than a year after the import day."""
-        value = (self.mapping or {}).get("future_rows")
-        return value if isinstance(value, int) and not isinstance(value, bool) else 0
+        return self._count("future_rows")
 
 
 class ImportUploadResult(ImportRead):
@@ -76,6 +90,9 @@ class MappingPreviewRead(BaseModel):
     # The guess to start from. None when no usable guess was found.
     mapping: ColumnMapping | None
     confidence: float
+    # True when the date column holds dates in two orders (13/01 and 01/14): whichever
+    # order is confirmed, the rows written the other way are left out.
+    mixed_date_order: bool = False
 
 
 class MappingConfirm(BaseModel):
