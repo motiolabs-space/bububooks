@@ -176,7 +176,7 @@ export default function Beranda() {
                 label={id.beranda.pengeluaran}
                 value={formatRupiah(data.totals.pengeluaran)}
                 icon="↘"
-                description={id.beranda.transactionCount(data.totals.transaction_count)}
+                description={id.beranda.transactionCount(data.totals.expense_count)}
               />
               <Kpi
                 label={id.beranda.sisa}

@@ -68,6 +68,8 @@ class MonthTotalsRead(BaseModel):
     setoran: int
     sisa: int
     transaction_count: int
+    # The `pengeluaran` rows only (E2E round 2, C5).
+    expense_count: int
 
 
 class DashboardReminders(BaseModel):

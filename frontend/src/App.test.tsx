@@ -90,6 +90,9 @@ describe("App", () => {
     expect(screen.getByText("Rp10.000.000")).toBeInTheDocument();
     expect(screen.getByText("Rp3.250.000")).toBeInTheDocument();
     expect(screen.getByText("Rp6.250.000")).toBeInTheDocument();
+    // C5: under Pengeluaran stands the number of expenses (9), not of all rows (14).
+    expect(screen.getByText(id.beranda.transactionCount(9))).toBeInTheDocument();
+    expect(screen.queryByText(id.beranda.transactionCount(14))).not.toBeInTheDocument();
 
     // A negative Pos Dana is flagged and gets a comment and a pointer to Tips Keuangan.
     const fund = screen.getByTestId("fund-merah");

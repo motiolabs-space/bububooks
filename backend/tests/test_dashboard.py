@@ -58,6 +58,7 @@ def test_an_empty_dashboard_still_answers(client: TestClient) -> None:
         "setoran": 0,
         "sisa": 0,
         "transaction_count": 0,
+        "expense_count": 0,
     }
     assert [item["key"] for item in body["funds"]["funds"]] == ["emas", "merah", "biru", "hijau"]
     assert (body["plans"], body["fund_warnings"], body["reminders"]) == ([], [], {"due": []})
@@ -105,6 +106,8 @@ def test_the_dashboard_sums_the_month(client: TestClient) -> None:
         "setoran": 400_000,
         "sisa": 8_800_000,
         "transaction_count": 6,
+        # C5: the income, the deposit, and the transfer are not expenses.
+        "expense_count": 2,
     }
     funds = {item["key"]: item for item in body["funds"]["funds"]}
     assert funds["merah"]["carry_in"] == 5_400_000

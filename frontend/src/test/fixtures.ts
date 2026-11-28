@@ -221,6 +221,7 @@ export function makeDashboard(overrides: Partial<Dashboard> = {}): Dashboard {
       setoran: 500_000,
       sisa: 6_250_000,
       transaction_count: 14,
+      expense_count: 9,
     },
     funds: {
       month: "2026-11",

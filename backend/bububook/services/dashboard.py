@@ -27,7 +27,10 @@ class MonthTotals:
     setoran: int
     # Income minus expenses minus deposits: what is not spent and not set aside.
     sisa: int
+    # Every row of the month, whatever its type.
     transaction_count: int
+    # Only the `pengeluaran` rows: the number shown under the Pengeluaran total.
+    expense_count: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +47,7 @@ class Dashboard:
 def month_totals(session: Session, month: str) -> MonthTotals:
     start, end = month_range(month)
     sums: dict[TransactionType, int] = {}
+    counts: dict[TransactionType, int] = {}
     count = 0
     for kind, total, rows in session.execute(
         select(Transaction.type, func.sum(Transaction.amount), func.count())
@@ -51,6 +55,7 @@ def month_totals(session: Session, month: str) -> MonthTotals:
         .group_by(Transaction.type)
     ).all():
         sums[kind] = int(total or 0)
+        counts[kind] = rows
         count += rows
     income = sums.get(TransactionType.PEMASUKAN, 0)
     spent = -sums.get(TransactionType.PENGELUARAN, 0)
@@ -61,6 +66,7 @@ def month_totals(session: Session, month: str) -> MonthTotals:
         setoran=deposited,
         sisa=income - spent - deposited,
         transaction_count=count,
+        expense_count=counts.get(TransactionType.PENGELUARAN, 0),
     )
 
 

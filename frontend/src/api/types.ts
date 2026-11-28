@@ -564,6 +564,8 @@ export interface MonthTotals {
   setoran: number;
   sisa: number;
   transaction_count: number;
+  /** The `pengeluaran` rows of the month only. */
+  expense_count: number;
 }
 
 export interface Dashboard {
