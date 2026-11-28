@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="mascots/bubu/bubu-hero.webp" alt="Bubu, kucing abu-abu penjaga buku keuangan" width="220">
+</p>
+
 # BubuBook
 
 BubuBook ("AI Personal Finance") adalah aplikasi keuangan pribadi sumber terbuka
@@ -21,8 +25,103 @@ Metode 3 Warna Uang oleh Coach Ferra Trisiana.
 > satu keluarga di mesin sendiri. Baca bagian [Pasang di VPS](#pasang-di-vps-docker)
 > sebelum membukanya ke jaringan.
 
+Baru mau memakai, bukan mengembangkan? Buka
+[Petunjuk-BubuBook.pdf](Petunjuk-BubuBook.pdf): petunjuk memasang dan memakai
+untuk pengguna awam, 11 halaman.
+
+## Tentang proyek
+
+### Kenapa BubuBook
+
+Banyak orang berhenti mencatat keuangan bukan karena tidak bisa, tetapi karena
+bosan dan merasa dihakimi oleh angkanya sendiri. BubuBook mencoba dua hal:
+
+- **Membuat mencatat jadi kebiasaan yang ringan.** Bubu menanggapi kebiasaan
+  mencatat, bukan besar kecilnya uangmu. Kalau lama tidak ada catatan, Bubu
+  sedih atau ngambek, dan satu catatan saja sudah membuatnya ceria lagi. Tidak
+  ada yang hilang dan tidak ada hukuman.
+- **Memberi setiap rupiah tugas.** Begitu pemasukan dicatat, BubuBook langsung
+  membaginya ke Pos Dana, sehingga terlihat berapa jatah untuk hidup
+  sehari-hari, masa depan, keamanan, dan berbagi, serta berapa yang sudah
+  terpakai.
+
+Karena isinya data keuangan, BubuBook dibuat *local-first*: aplikasi berjalan di
+mesinmu, datanya satu berkas SQLite di folder `data`, dan tanpa AI ia tidak
+pernah menghubungi layanan apa pun.
+
+### Cara kerjanya
+
+1. **Catat atau impor.** Transaksi masuk lewat formulir Catat Transaksi atau
+   dari berkas mutasi. Transaksi yang sama tidak pernah tercatat dua kali.
+2. **Dikategorikan.** Urutannya: aturan buatanmu, kata kunci bawaan, AI kalau
+   diaktifkan, lalu kategori `Lainnya`. Kategori yang kamu betulkan sendiri
+   tidak pernah diubah lagi.
+3. **Dibagi ke Pos Dana.** Setiap pemasukan dibagi menurut strategi yang berlaku
+   pada tanggalnya; setiap pengeluaran diambil dari Pos Dana kategorinya.
+   Mengubah strategi tidak mengubah pembagian bulan-bulan yang sudah lewat.
+4. **Diringkas.** Beranda menampilkan pemasukan, pengeluaran, sisa, keadaan tiap
+   Pos Dana, kemajuan rencana, dan kabar Bubu.
+
+### Halaman di aplikasi
+
+| Menu | Isinya |
+|---|---|
+| Beranda | Ringkasan bulan ini, Pos Dana, rencana, dan kabar Bubu (Kenyang dan Disiplin). |
+| Catat Transaksi | Pengeluaran, pemasukan, setoran ke rencana, dan transfer. |
+| Riwayat Transaksi | Mencari, menyaring, dan membetulkan transaksi. |
+| Impor | Mengunggah mutasi CSV, XLSX, atau PDF, dan riwayat impor. |
+| Pendapatan | Pengingat pendapatan utama dan sampingan. |
+| Strategi Alokasi | Pos Dana dan persentasenya, dari template atau diatur sendiri. |
+| Pencatatan Alokasi | Pembagian tiap pemasukan dan saldo berjalan tiap Pos Dana. |
+| Rencana Keuangan | Target tabungan, setoran per bulan, dan kemajuannya. |
+| Tips Keuangan | Pintasan ke kanal Coach Ferra Trisiana (diisi pemilik instalasi). |
+| Kategori & Aturan | Kategori, Pos Dana tiap kategori, dan aturan pengelompokan. |
+| Add-on | Katalog tambahan opsional. |
+| Paket Karakter | Mengganti karakter dan melihat di mana saja ia muncul. |
+| Pengaturan | Tema, ambang mood Bubu, akun, ekspor, dan cadangan. |
+
+### Teknologi
+
+| Bagian | Yang dipakai |
+|---|---|
+| Backend | Python 3.12+, FastAPI, SQLAlchemy, Alembic (migrasi), Typer (perintah `bububook`) |
+| Basis data | SQLite, satu berkas di `data/bububook.db` |
+| Tampilan | React, TypeScript, Vite, Tailwind CSS; semua teks dalam Bahasa Indonesia |
+| Menjalankan | Satu proses di port 8787 yang melayani API dan tampilan sekaligus; atau satu kontainer Docker |
+| Tes | pytest untuk backend, Vitest untuk tampilan, `scripts/verify.sh` menjalankan semuanya |
+
+Uang selalu disimpan sebagai rupiah bulat dan persentase sebagai basis poin,
+tidak pernah sebagai bilangan pecahan.
+
+### Susunan folder
+
+```
+backend/bububook/   API, layanan, model, parser mutasi, penyedia AI, perintah CLI
+backend/alembic/    migrasi basis data
+backend/tests/      tes backend
+frontend/src/       halaman, komponen, dan teks tampilan (i18n/id.ts)
+content/            tautan Tips Keuangan dan katalog Add-on
+mascots/            paket karakter (bawaannya Bubu)
+scripts/            verify, pembuat zip rilis, pemeriksaan Docker
+docs/               dokumen produk dan teknis
+data/               catatanmu sendiri; dibuat saat aplikasi dijalankan, tidak masuk Git
+```
+
+### Yang belum ada
+
+- **Login dan banyak pengguna.** Satu instalasi untuk satu orang atau satu
+  keluarga, di mesin sendiri.
+- **Plugin parser untuk bank tertentu.** Belum ada satu pun; CSV dan XLSX dibaca
+  pengimpor umum, PDF butuh AI.
+- **Add-on selain ganti karakter.** Karakter tambahan, simpan data di cloud,
+  penawaran produk keuangan, dan konsultasi baru berupa kartu "Segera hadir".
+- **Animasi karakter.** Format paketnya sudah mendukung, asetnya belum dibuat.
+- **Aplikasi ponsel dan sinkronisasi antarperangkat.**
+- **Lisensi.** Belum ditentukan; lihat [Lisensi](#lisensi).
+
 ## Daftar isi
 
+- [Tentang proyek](#tentang-proyek)
 - [Pasang di laptop](#pasang-di-laptop)
 - [Pasang di VPS (Docker)](#pasang-di-vps-docker)
 - [Konfigurasi (.env)](#konfigurasi-env)
