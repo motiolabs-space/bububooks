@@ -297,7 +297,9 @@ def test_an_expense_draws_from_the_fund_of_its_category(client: TestClient) -> N
     assert alms["fund_id"] == funds["emas"]
     assert alms["is_emergency"] is True
     plain = record(client, "pengeluaran", 7_000, "2026-11-02")
-    assert (plain["category_id"], plain["fund_id"]) == (None, funds["merah"])
+    # No category given: it is parked in the fallback category at once (E2E round 2, C2).
+    assert plain["category_id"] == category_id(client, "Lainnya")
+    assert (plain["categorized_by"], plain["fund_id"]) == (None, funds["merah"])
 
     # A new category moves the expense to the other fund.
     moved = client.patch(

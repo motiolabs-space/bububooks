@@ -128,8 +128,14 @@ def test_h1_a_back_dated_expense_uses_the_fund_its_category_had_then(client: Tes
     late = expense(client, 75_000, "2026-02-20")
     assert _fund_key_of(client, late["id"]) == "b"
     assert _used(client, "2026-02") == {"a": 0, "b": 75_000}
-    # Without a category the fallback fund of that version takes it.
+    # A record saved without a category is parked in the fallback category at once
+    # (E2E round 2, C2) and draws from the fund that category had in February.
     plain = record(client, "pengeluaran", 5_000, "2026-02-21")
+    assert plain["category_id"] == category_id(client, "Lainnya")
+    assert _fund_key_of(client, plain["id"]) == "b"
+    # Without any category the fallback fund of that version takes it.
+    cleared = client.patch(f"/api/transactions/{plain['id']}", json={"category_id": None})
+    assert cleared.status_code == 200, cleared.text
     assert _fund_key_of(client, plain["id"]) == "a"
 
 
