@@ -288,11 +288,54 @@ def test_another_category_with_the_fallback_name_can_be_deleted(client: TestClie
     assert client.delete(f"/api/categories/{_by_name(client, 'Lainnya')['id']}").status_code == 409
 
 
-def test_a_renamed_fallback_is_an_ordinary_category(client: TestClient) -> None:
-    fallback = _by_name(client, "Lainnya")
+@pytest.mark.parametrize(
+    ("name", "amount", "kind"),
+    [("Lainnya", -25_000, "pengeluaran"), ("Pemasukan Lainnya", 25_000, "pemasukan")],
+)
+def test_a_renamed_fallback_is_still_the_fallback(
+    client: TestClient, name: str, amount: int, kind: str
+) -> None:
+    """E2E round 2, C1: rename then delete removed the fallback."""
+    fallback = _by_name(client, name)
     url = f"/api/categories/{fallback['id']}"
     assert client.patch(url, json={"name": "Serba-serbi"}).status_code == 200
-    assert client.delete(url).status_code == 204
+    refused = client.delete(url)
+    assert refused.status_code == 409
+    assert "Serba-serbi tidak bisa dihapus" in refused.json()["detail"]
+    # A row that matches nothing still lands in it, under its new name.
+    with make_session_factory(client.app.state.engine)() as session:  # type: ignore[attr-defined]
+        session.add(
+            Transaction(
+                date=date(2026, 3, 1),
+                type=TransactionType(kind),
+                amount=amount,
+                description="ZZZ TIDAK DIKENAL",
+                dedup_hash=f"c1-{kind}",
+            )
+        )
+        session.commit()
+    assert client.post("/api/categorize", json={}).status_code == 200
+    rows = client.get("/api/transactions").json()["items"]
+    assert [row["category_id"] for row in rows] == [fallback["id"]]
+
+
+def test_a_new_category_with_the_old_fallback_name_is_ordinary(client: TestClient) -> None:
+    fallback = _by_name(client, "Lainnya")
+    assert (
+        client.patch(f"/api/categories/{fallback['id']}", json={"name": "Serba-serbi"}).status_code
+        == 200
+    )
+    other = _create(client, name="Lainnya", kind="expense", fund_key="merah")
+    assert client.delete(f"/api/categories/{other['id']}").status_code == 204
+    assert client.delete(f"/api/categories/{fallback['id']}").status_code == 409
+
+
+def test_the_fallback_cannot_become_a_subcategory(client: TestClient) -> None:
+    fallback = _by_name(client, "Lainnya")
+    parent = _by_name(client, "Belanja")
+    response = client.patch(f"/api/categories/{fallback['id']}", json={"parent_id": parent["id"]})
+    assert response.status_code == 409
+    assert "subkategori" in response.json()["detail"]
 
 
 def test_get_session_rolls_back_what_a_failed_request_left_behind(client: TestClient) -> None:

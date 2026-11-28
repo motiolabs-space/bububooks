@@ -1,7 +1,9 @@
 """First-run seed: default allocation strategy with its funds, and default categories.
 
 Each part is seeded once. A flag in `settings` records that it happened, so a user
-who later renames or deletes seeded rows never gets them back on restart.
+who later renames or deletes seeded rows never gets them back on restart. The one
+exception is the two fallback categories (`services/fallbacks.py`): categorization
+needs them, so every start makes sure they are there.
 """
 
 from dataclasses import dataclass, field
@@ -12,6 +14,12 @@ from sqlalchemy.orm import Session
 
 from bububook.models import AllocationStrategy, Category, Fund, Setting
 from bububook.models.enums import CategoryKind
+from bububook.services.fallbacks import (
+    FALLBACK_CATEGORY_NAME,
+    FALLBACK_INCOME_CATEGORY_NAME,
+    MUTED,
+    ensure_fallback_categories,
+)
 from bububook.services.strategy_templates import (
     BLUE,
     CORAL,
@@ -27,12 +35,6 @@ SEED_CATEGORIES_FLAG = "seed.categories"
 # The seeded strategy applies to every transaction date, including old imported ones.
 SEED_EFFECTIVE_FROM = date(2000, 1, 1)
 
-# Categorization falls back to this expense category (build spec 7.2).
-FALLBACK_CATEGORY_NAME = "Lainnya"
-# The same for money in: an expense category on an income would draw from a fund.
-FALLBACK_INCOME_CATEGORY_NAME = "Pemasukan Lainnya"
-
-MUTED = "#758179"
 FUND_COLORS = {"merah": CORAL, "biru": BLUE, "hijau": GREEN, "emas": GOLD}
 
 
@@ -93,6 +95,8 @@ TRANSFER_CATEGORIES: tuple[CategorySeed, ...] = (
 class SeedResult:
     strategy_created: bool
     categories_created: int
+    # Fallback categories that had gone missing and were made again (0 on a fresh seed).
+    fallbacks_restored: int = 0
 
 
 def _flag_is_set(session: Session, key: str) -> bool:
@@ -181,5 +185,11 @@ def seed_database(session: Session) -> SeedResult:
     """Seed everything a fresh database needs. Idempotent. Commits."""
     strategy_created = seed_default_strategy(session)
     categories_created = seed_default_categories(session)
+    session.flush()
+    fallbacks_restored = ensure_fallback_categories(session)
     session.commit()
-    return SeedResult(strategy_created=strategy_created, categories_created=categories_created)
+    return SeedResult(
+        strategy_created=strategy_created,
+        categories_created=categories_created,
+        fallbacks_restored=fallbacks_restored,
+    )

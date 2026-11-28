@@ -1,8 +1,8 @@
 """Categorization (build spec 7.2).
 
 Order: user rules, then the built-in keyword rules, then AI (batches of at most 50,
-strict JSON), then the fallback category `Lainnya`. A category the user picked by hand
-is never touched.
+strict JSON), then the fallback category (`services/fallbacks.py`). A category the user
+picked by hand is never touched.
 
 How a row records where its category came from:
 
@@ -40,9 +40,10 @@ from bububook.ai.base import (
 from bububook.core.db import utcnow
 from bububook.models import Category, Rule, Setting, Transaction
 from bububook.models.enums import CategorizedBy, CategoryKind, Scope, TransactionType
+from bububook.services.fallbacks import fallback_ids
 from bububook.services.keyword_rules import KEYWORD_RULES
 from bububook.services.ledger import sync_ledger
-from bububook.services.seed import FALLBACK_CATEGORY_NAME, FALLBACK_INCOME_CATEGORY_NAME
+from bububook.services.names import name_key
 
 logger = logging.getLogger(__name__)
 
@@ -243,7 +244,7 @@ def load_catalog(session: Session) -> _Catalog:
 
     by_name: dict[tuple[str, CategoryKind], int] = {}
     for category in categories:
-        by_name.setdefault((category.name.casefold(), category.kind), category.id)
+        by_name.setdefault((name_key(category.name), category.kind), category.id)
 
     user_rules: list[_UserRule] = []
     for rule in session.scalars(select(Rule).order_by(Rule.priority.desc(), Rule.id)):
@@ -261,7 +262,7 @@ def load_catalog(session: Session) -> _Catalog:
 
     keyword_targets: dict[str, tuple[int, CategoryKind]] = {}
     for name, kind, words in KEYWORD_RULES:
-        category_id = by_name.get((name.casefold(), kind))
+        category_id = by_name.get((name_key(name), kind))
         if category_id is None:
             continue  # the user renamed or removed this category
         for word in words:
@@ -277,6 +278,7 @@ def load_catalog(session: Session) -> _Catalog:
         for money_out in (True, False)
     }
 
+    fallbacks = fallback_ids(session)
     parents = {category.id: category.parent_id for category in categories}
     ai_categories = [
         AICategory(
@@ -295,9 +297,10 @@ def load_catalog(session: Session) -> _Catalog:
         user_rules=user_rules,
         keyword_patterns=keyword_patterns,
         keyword_targets=keyword_targets,
+        # By recorded id, never by name: the user may have renamed them.
         fallback={
-            True: by_name.get((FALLBACK_CATEGORY_NAME.casefold(), CategoryKind.EXPENSE)),
-            False: by_name.get((FALLBACK_INCOME_CATEGORY_NAME.casefold(), CategoryKind.INCOME)),
+            True: fallbacks.get(CategoryKind.EXPENSE),
+            False: fallbacks.get(CategoryKind.INCOME),
         },
         ai_categories=ai_categories,
     )
@@ -493,6 +496,53 @@ def categorize_transactions(
         summary.fallback,
     )
     return summary
+
+
+def categorize_one(
+    session: Session, transaction: Transaction, ai: AIProvider | None = None
+) -> None:
+    """Categorize one row that was just recorded by hand without a category.
+
+    The same order as a run over many rows: user rules, keywords, AI when it is on,
+    then the fallback category. Only this row is looked at (and only this row is sent
+    to the AI provider), so recording stays quick however many rows wait in the
+    fallback. Does not commit and does not touch the ledger: the caller calls
+    `ledger.refresh_transaction` afterwards. The transaction must have its id (flushed).
+    """
+    if transaction.type not in _AUTO_TYPES or transaction.amount == 0:
+        return
+    catalog = load_catalog(session)
+    summary = CategorizeSummary(examined=1)
+    folded = fold(transaction.description)
+    decision: _Decision | None = None
+    rule = catalog.user_rule(folded, transaction.amount)
+    if rule is not None:
+        decision = _Decision(rule.category_id, rule.scope, CategorizedBy.RULE, CONFIDENCE_USER_RULE)
+        summary.by_rule = 1
+    elif (category_id := catalog.keyword(folded, transaction.amount)) is not None:
+        decision = _Decision(category_id, None, CategorizedBy.RULE, CONFIDENCE_KEYWORD)
+        summary.by_keyword = 1
+    elif ai is not None and ai.enabled:
+        decisions: dict[int, _Decision] = {}
+        _ask_ai(ai, catalog, [transaction], decisions, summary)
+        decision = decisions.get(transaction.id)
+    if decision is None:
+        decision = _Decision(
+            catalog.fallback[transaction.amount < 0], None, None, CONFIDENCE_FALLBACK
+        )
+        summary.fallback = 1
+    transaction.category_id = decision.category_id
+    transaction.categorized_by = decision.categorized_by
+    transaction.confidence = decision.confidence
+    if not transaction.scope_set_by_user and decision.scope is not None:
+        transaction.scope = decision.scope
+    logger.info(
+        "categorize: one record, %d rule, %d keyword, %d ai, %d fallback",
+        summary.by_rule,
+        summary.by_keyword,
+        summary.by_ai,
+        summary.fallback,
+    )
 
 
 def backfill_once(session: Session) -> CategorizeSummary | None:

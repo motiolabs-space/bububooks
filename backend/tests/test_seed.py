@@ -8,9 +8,15 @@ from sqlalchemy.orm import Session
 from bububook.core.db import make_engine, make_session_factory, sqlite_url
 from bububook.core.settings import Settings
 from bububook.main import create_app
-from bububook.models import AllocationStrategy, Category, Fund
+from bububook.models import AllocationStrategy, Category, Fund, Setting
 from bububook.models.enums import CategoryKind
-from bububook.services.seed import FALLBACK_CATEGORY_NAME, seed_database
+from bububook.services.fallbacks import (
+    FALLBACK_CATEGORY_NAME,
+    KEY_FALLBACK_EXPENSE,
+    KEY_FALLBACK_INCOME,
+    fallback_ids,
+)
+from bububook.services.seed import seed_database
 from bububook.services.strategies import active_fund_keys, get_active_strategy
 from bububook.services.strategy_templates import (
     DEFAULT_TEMPLATE_KEY,
@@ -185,13 +191,21 @@ def test_seed_is_idempotent(session: Session) -> None:
     assert before[1] == 4
 
 
-def test_deleted_seed_rows_do_not_come_back(session: Session) -> None:
+def test_deleted_seed_rows_do_not_come_back_except_the_fallbacks(session: Session) -> None:
     seed_database(session)
     session.execute(delete(Category).where(Category.parent_id.is_not(None)))
     session.execute(delete(Category))
     session.commit()
-    assert seed_database(session).categories_created == 0
-    assert _count(session, Category) == 0
+    again = seed_database(session)
+    assert again.categories_created == 0
+    # E2E round 2, C1: a book is never left without the two fallback categories.
+    assert again.fallbacks_restored == 2
+    assert _fallback_names(session) == {
+        CategoryKind.EXPENSE: "Lainnya",
+        CategoryKind.INCOME: "Pemasukan Lainnya",
+    }
+    assert _count(session, Category) == 2
+    assert seed_database(session).fallbacks_restored == 0
 
 
 def test_existing_data_is_never_overwritten(session: Session) -> None:
@@ -200,7 +214,64 @@ def test_existing_data_is_never_overwritten(session: Session) -> None:
     result = seed_database(session)
     assert result.categories_created == 0
     assert result.strategy_created is True
-    assert [category.name for category in session.scalars(select(Category)).all()] == ["Punyaku"]
+    names = [category.name for category in session.scalars(select(Category)).all()]
+    assert sorted(names) == ["Lainnya", "Pemasukan Lainnya", "Punyaku"]
+
+
+def _fallback_names(session: Session) -> dict[CategoryKind, str]:
+    return {
+        kind: session.get_one(Category, category_id).name
+        for kind, category_id in fallback_ids(session).items()
+    }
+
+
+def test_the_seed_records_the_fallback_categories_by_id(session: Session) -> None:
+    result = seed_database(session)
+    assert result.fallbacks_restored == 0
+    assert _fallback_names(session) == {
+        CategoryKind.EXPENSE: "Lainnya",
+        CategoryKind.INCOME: "Pemasukan Lainnya",
+    }
+
+
+def test_a_book_from_before_the_ids_were_recorded_finds_its_fallbacks(session: Session) -> None:
+    """An upgraded book: seeded long ago, no `category.fallback.*` settings yet."""
+    seed_database(session)
+    session.execute(
+        delete(Setting).where(Setting.key.in_([KEY_FALLBACK_EXPENSE, KEY_FALLBACK_INCOME]))
+    )
+    session.commit()
+    before = _count(session, Category)
+    assert seed_database(session).fallbacks_restored == 0
+    assert _count(session, Category) == before
+    assert set(_fallback_names(session).values()) == {"Lainnya", "Pemasukan Lainnya"}
+
+
+def test_a_book_whose_fallback_was_renamed_before_gets_a_new_one(session: Session) -> None:
+    """Before the ids were recorded a renamed fallback stopped being the fallback."""
+    seed_database(session)
+    session.execute(
+        delete(Setting).where(Setting.key.in_([KEY_FALLBACK_EXPENSE, KEY_FALLBACK_INCOME]))
+    )
+    old = session.scalars(select(Category).where(Category.name == "Lainnya")).one()
+    old.name = "Serba-serbi"
+    session.commit()
+    assert seed_database(session).fallbacks_restored == 1
+    new_id = fallback_ids(session)[CategoryKind.EXPENSE]
+    assert new_id != old.id
+    made = session.get_one(Category, new_id)
+    assert (made.name, made.parent_id, made.fund_key) == ("Lainnya", None, "merah")
+
+
+def test_a_recorded_id_of_the_wrong_kind_is_not_trusted(session: Session) -> None:
+    seed_database(session)
+    gaji = session.scalars(select(Category).where(Category.name == "Gaji")).one()
+    setting = session.scalars(select(Setting).where(Setting.key == KEY_FALLBACK_EXPENSE)).one()
+    setting.value = str(gaji.id)
+    session.commit()
+    assert CategoryKind.EXPENSE not in fallback_ids(session)
+    seed_database(session)
+    assert _fallback_names(session)[CategoryKind.EXPENSE] == "Lainnya"
 
 
 def test_app_start_migrates_and_seeds_once(settings: Settings) -> None:
