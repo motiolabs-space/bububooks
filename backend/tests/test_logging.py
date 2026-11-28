@@ -1,5 +1,6 @@
 """The access log never holds what the user typed (review finding P0-L7)."""
 
+import asyncio
 import logging
 import threading
 import time
@@ -11,9 +12,12 @@ import uvicorn
 
 from bububook.core.logging import (
     ACCESS_LOGGER,
+    ASYNCIO_LOGGER,
+    DroppedConnectionFilter,
     QueryStringFilter,
     configure_logging,
     protect_access_log,
+    quiet_dropped_connections,
 )
 from bububook.core.settings import Settings
 from bububook.main import create_app
@@ -119,3 +123,91 @@ def test_a_real_server_writes_no_search_text_to_its_access_log(
     assert "tini" not in joined
     assert "search" not in joined
     assert "?" not in joined
+
+
+# --- E2E round 2, C9: a dropped connection is not an ERROR with a traceback ----------------
+
+DROPPED = "Exception in callback _ProactorBasePipeTransport._call_connection_lost()"
+
+
+@pytest.fixture
+def asyncio_records() -> Iterator[list[logging.LogRecord]]:
+    logger = logging.getLogger(ASYNCIO_LOGGER)
+    records: list[logging.LogRecord] = []
+
+    class _Records(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            records.append(record)
+
+    handler = _Records()
+    before = list(logger.filters)
+    logger.addHandler(handler)
+    quiet_dropped_connections()
+    yield records
+    logger.removeHandler(handler)
+    logger.filters[:] = before
+
+
+def _through_the_event_loop(context: dict[str, object]) -> None:
+    """Report an error the way a transport does: through the loop's exception handler."""
+    loop = asyncio.new_event_loop()
+    try:
+        loop.call_exception_handler(context)
+    finally:
+        loop.close()
+
+
+def test_a_dropped_connection_is_one_quiet_line(asyncio_records: list[logging.LogRecord]) -> None:
+    error = ConnectionResetError(10054, "An existing connection was forcibly closed")
+    _through_the_event_loop({"message": DROPPED, "exception": error})
+    (record,) = asyncio_records
+    assert record.levelno == logging.INFO
+    assert record.exc_info is None
+    line = logging.Formatter("%(levelname)s %(name)s: %(message)s").format(record)
+    assert line == (
+        "INFO asyncio: a client closed its connection before the answer was complete "
+        "(ConnectionResetError)"
+    )
+    assert "Traceback" not in line
+
+
+@pytest.mark.parametrize(
+    ("message", "error"),
+    [
+        # Another error in the same callback.
+        (DROPPED, OSError(22, "Invalid argument")),
+        (DROPPED, ValueError("broken")),
+        # The same error from somewhere else: the app's own task, not a closing socket.
+        ("Task exception was never retrieved", ConnectionResetError(10054, "reset")),
+        ("Exception in callback import_worker()", ConnectionResetError(10054, "reset")),
+    ],
+)
+def test_other_asyncio_errors_keep_their_level_and_traceback(
+    asyncio_records: list[logging.LogRecord], message: str, error: Exception
+) -> None:
+    _through_the_event_loop({"message": message, "exception": error})
+    (record,) = asyncio_records
+    assert record.levelno == logging.ERROR
+    assert record.exc_info is not None and record.exc_info[1] is error
+    assert record.getMessage().startswith(message)
+
+
+def test_an_asyncio_error_without_an_exception_is_left_alone(
+    asyncio_records: list[logging.LogRecord],
+) -> None:
+    _through_the_event_loop({"message": DROPPED})
+    (record,) = asyncio_records
+    assert record.levelno == logging.ERROR
+
+
+def test_building_the_app_installs_the_filter_once(settings: Settings) -> None:
+    logger = logging.getLogger(ASYNCIO_LOGGER)
+    before = list(logger.filters)
+    try:
+        logger.filters[:] = []
+        create_app(settings)
+        create_app(settings)
+        installed = [item for item in logger.filters if isinstance(item, DroppedConnectionFilter)]
+        assert len(installed) == 1
+    finally:
+        logger.filters[:] = before

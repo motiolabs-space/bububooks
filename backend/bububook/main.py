@@ -19,7 +19,7 @@ from bububook.api.router import api_router
 from bububook.core.db import make_engine, make_session_factory
 from bububook.core.hosts import HostCheckMiddleware, allowed_hosts
 from bububook.core.limits import BodyLimitMiddleware
-from bububook.core.logging import protect_access_log
+from bububook.core.logging import protect_access_log, quiet_dropped_connections
 from bububook.core.migrations import upgrade_database
 from bububook.core.settings import Settings, get_settings
 from bububook.parsers.generic_csv import warm_up as warm_up_xlsx
@@ -76,6 +76,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     # Whoever starts the server: the access log never holds a query string.
     protect_access_log()
+    # And a browser that drops a connection is not an ERROR with a traceback.
+    quiet_dropped_connections()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
