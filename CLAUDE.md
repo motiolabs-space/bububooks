@@ -13,6 +13,7 @@ model, phases), `docs/DECISIONS.md`, `docs/KICKOFF.md`, `docs/ASSUMPTIONS.md`, a
 - `backend/alembic/`: migrations (from Phase 1)
 - `frontend/src/`: `pages/`, `components/`, `mascot/`, `api/`, `i18n/id.ts`
 - `content/links.json`: Tips Keuangan channel shortcuts (`BUBU_CONTENT_DIR` moves the folder)
+- `content/addons.json`: the catalog of the Add-on page (`/addon`, `pages/Addon.tsx`), same folder
 - `mascots/bubu/`: the default mascot pack (`manifest.json` + artwork);
   `mascots/README.md`: the asset guide for pack makers
 - `data/`, `samples/`: gitignored user data. Never read, print, or commit them.
@@ -169,6 +170,16 @@ bash scripts/docker-check.sh           # container acceptance check (needs the d
   `pages/Karakter.tsx` (`/karakter`).
 - Never invent channel URLs or handles, and never write content under Coach Ferra
   Trisiana's name.
+- The Add-on page (`/addon`) is a catalog, not a shop: `services/addons.py` reads
+  `content/addons.json` and `GET /api/addons` gives each entry a status. The seven keys
+  and their groups are fixed in `addons.KINDS`; the file only lists them and carries
+  `url`, `partner`, and `note` (bounded, never a title or description: those are the
+  app's own words in `id.addon.items`). `available` is a page of this app (`route`),
+  `link` an http(s) address the owner filled in, `soon` nothing configured. Never ship a
+  URL, partner name, price, rate, or product claim in the file or in `id.ts`, and never
+  fake a purchase, an account, or a cloud state: a `soon` card has no button. A new
+  entry needs a kind in `KINDS`, its texts in `id.addon.items`, and a row in
+  `content/README.md`.
 - No LICENSE file until `docs/DECISIONS.md` names one.
 - Tests live next to the work: pytest in `backend/tests/`, Vitest as `*.test.tsx`.
   The `client`, `app_settings`, `engine`, and `session` fixtures start from a copy of a

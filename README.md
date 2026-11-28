@@ -30,6 +30,7 @@ Metode 3 Warna Uang oleh Coach Ferra Trisiana.
 - [Mengimpor mutasi](#mengimpor-mutasi)
 - [Cadangan dan pemulihan](#cadangan-dan-pemulihan)
 - [Mengisi Tips Keuangan](#mengisi-tips-keuangan-contentlinksjson)
+- [Mengisi Add-on](#mengisi-add-on-contentaddonsjson)
 - [Menambah plugin parser](#menambah-plugin-parser)
 - [Membuat paket maskot](#membuat-paket-maskot)
 - [Untuk kontributor](#untuk-kontributor)
@@ -232,11 +233,13 @@ VPN itu; BubuBook lalu hanya mendengarkan di sana (dan tidak lagi di
 
 ### Menyesuaikan kontainer
 
-Di `docker-compose.yml` ada dua baris `volumes` yang dikomentari:
+Di `docker-compose.yml` ada tiga baris `volumes` yang dikomentari:
 
 - `./content/links.json:/app/content/links.json:ro` untuk memakai
   [tautan Tips Keuangan](#mengisi-tips-keuangan-contentlinksjson) milikmu tanpa
   membangun ulang image.
+- `./content/addons.json:/app/content/addons.json:ro` untuk memakai
+  [tautan Add-on](#mengisi-add-on-contentaddonsjson) milikmu.
 - `./mascots/nama-paket:/app/mascots/nama-paket:ro` untuk menambah
   [paket maskot](#membuat-paket-maskot). Nama foldernya menjadi id paket.
 
@@ -259,7 +262,7 @@ opsional; tanpa berkas `.env` pun BubuBook jalan dengan nilai bawaan.
 | `ANTHROPIC_API_KEY` | kosong | Kunci API, wajib untuk `anthropic`. |
 | `OLLAMA_BASE_URL` | `http://localhost:11434` | Alamat Ollama. Dengan Docker bawaannya `http://host.docker.internal:11434` (Ollama di mesin host; di VPS Linux lihat catatan di [AI itu opsional](#ai-itu-opsional)). |
 | `BUBU_WATCH_INBOX` | `true` | Mengimpor otomatis berkas yang ditaruh di `data/inbox`. |
-| `BUBU_CONTENT_DIR` | `./content` | Folder berisi `links.json`. |
+| `BUBU_CONTENT_DIR` | `./content` | Folder berisi `links.json` dan `addons.json`. |
 | `BUBU_MASCOTS_DIR` | `./mascots` | Folder berisi paket maskot. |
 | `BUBU_TIPS_BASE_URL` | kosong | Dicadangkan untuk layanan artikel di kemudian hari. Biarkan kosong. |
 
@@ -463,6 +466,44 @@ Aturannya:
   Jangan menebak alamat atau nama akun.
 - Jangan menulis deskripsi atau isi apa pun atas nama Coach Ferra Trisiana.
 - Perubahan langsung terbaca saat halaman Tips Keuangan dimuat ulang.
+
+## Mengisi Add-on (`content/addons.json`)
+
+Menu **Add-on** mengumpulkan tambahan opsional dalam satu halaman: ganti karakter,
+karakter tambahan, simpan data di cloud, penawaran tabungan, deposito, dan asuransi,
+serta konsultasi keuangan. Halaman ini hanya katalog. BubuBook tidak punya
+pembayaran, akun, atau layanan cloud, dan tidak mengirim data apa pun ke pihak lain;
+tautan dibuka di perambanmu sendiri.
+
+Saat ini hanya **Ganti karakter** yang benar-benar ada (menu Paket Karakter). Kartu
+lain tampil sebagai "Segera hadir" tanpa tombol sampai pemilik instalasi mengisi
+tautannya di `content/addons.json`:
+
+```json
+[
+  { "key": "karakter" },
+  { "key": "konsultasi", "url": "", "partner": "", "note": "" }
+]
+```
+
+| Kolom | Isi |
+|---|---|
+| `key` | Tetap: `karakter`, `toko_karakter`, `cloud`, `tabungan`, `deposito`, `asuransi`, atau `konsultasi`. Kunci lain diabaikan. |
+| `url` | Alamat lengkap, diawali `https://` atau `http://`. Kosong berarti "Segera hadir". |
+| `partner` | Opsional: nama pihak penyedia. Hanya tampil kalau `url` terisi. |
+| `note` | Opsional: satu baris catatan darimu, tampil sebagai "Catatan pengelola". |
+
+Aturannya:
+
+- Judul dan penjelasan tiap kartu ditulis oleh aplikasi dan tidak bisa diganti dari
+  berkas ini.
+- Isi `url` dan `partner` hanya dengan data yang kamu dapat langsung dari pihaknya.
+  Jangan menebak alamat, nama bank atau perusahaan asuransi, harga, atau bunga.
+- Jangan menulis catatan atas nama Coach Ferra Trisiana atau pihak lain.
+- Menghapus satu entri menyembunyikan kartunya. Kartu `karakter` selalu membuka menu
+  Paket Karakter; `url`-nya diabaikan.
+- Perubahan langsung terbaca saat halaman Add-on dimuat ulang. Dengan Docker, pasang
+  berkasmu dengan baris `volumes` yang dikomentari di `docker-compose.yml`.
 
 ## Menambah plugin parser
 

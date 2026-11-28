@@ -75,13 +75,15 @@ visual source of truth only; behavior comes from the PRD.
 | 12 Tips Keuangan | none | **No design.** Three large cards in the same language. |
 | Kategori & Aturan (part of 10 Pengaturan, own route `/kategori`) | none | **No design.** Added for review finding Phase 6 M3: a rules table (`.table-wrap`) with an add form, and the categories as indented rows with a Pos Dana select. Same cards, tabs, pills, and callouts as Pengaturan. |
 | Paket Karakter (part of 10 Pengaturan, own route `/karakter`) | `31-addons` (pack picker only) | **No real design.** Added at the owner's request: the installed packs as settings rows, and the sixteen character slots of one pack as framed previews with status pills. Same cards, pills, and callouts as Pengaturan. |
+| Add-on (beyond the PRD, own route `/addon`) | `31-addons` (card grid, eyebrow, callout) | Added at the owner's request. A catalog read from `content/addons.json`: cards in `.grid-3` under four section titles (Karakter, Data, Produk keuangan, Konsultasi), each with a 58px icon tile (the `avatar` slot for the character card), a status pill (green Tersedia, blue Tautan luar, gray Segera hadir), and at most one button. One gold callout on Produk keuangan. The design's "Pasang dari GitHub" buttons and its parser and template cards are not built: a card that is not available has no button. |
 
 ### Design screens not in the PRD (do not build)
 
 `01-landing`, `02-login`, `03-register` (login is a PRD non-goal), `08-house`,
 `09-rewards`, `15-wallets`, `21-emergency`, `22-chat`, `23-ai-review`,
-`25-trends`, `27-insights`, `31-addons`, `32-security`. The app opens straight
-on Beranda (or Onboarding on first run). The sidebar lists only PRD screens.
+`25-trends`, `27-insights`, `32-security`. The app opens straight
+on Beranda (or Onboarding on first run). The sidebar lists the PRD screens and the
+two pages the owner asked for (Paket Karakter, Add-on).
 
 ### Conflicts (PRD wins, logged in ASSUMPTIONS.md)
 

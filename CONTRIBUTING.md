@@ -118,7 +118,8 @@ like the sample, never the sample itself.
 
 ### No invented content
 
-Do not invent channel URLs or handles for `content/links.json`, and do not write
+Do not invent channel URLs or handles for `content/links.json`, or links, partner
+names, prices, rates, or product claims for `content/addons.json`, and do not write
 any content (bio, quotes, advice) under the name of Coach Ferra Trisiana. The
 credit is the single line "Metode 3 Warna Uang oleh Coach Ferra Trisiana".
 
