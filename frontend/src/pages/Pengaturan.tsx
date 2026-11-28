@@ -243,6 +243,7 @@ async function buildTransactionCsv(): Promise<{ csv: string; count: number }> {
 
 function DataCard({ settings }: { settings: Settings }) {
   const { toast } = useToast();
+  const say = useSay();
   const [exporting, setExporting] = useState(false);
 
   async function exportTransactions() {
@@ -272,6 +273,14 @@ function DataCard({ settings }: { settings: Settings }) {
           <Pill tone="blue">{id.pengaturan.port(settings.port)}</Pill>
         </div>
         <p className="muted small mb-0">{id.pengaturan.dataHint}</p>
+      </Card>
+      <Card title={id.pengaturan.statementsTitle}>
+        <div className="settings-row" style={{ borderBottom: 0 }}>
+          <code className="break-all" data-testid="statements-dir">
+            {settings.statements_dir}
+          </code>
+        </div>
+        <p className="muted small mb-0">{say(id.pengaturan.statementsHint)}</p>
       </Card>
       <Card title={id.pengaturan.exportTitle}>
         <div className="flex flex-wrap gap-2">

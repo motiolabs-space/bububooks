@@ -24,6 +24,10 @@ MEMAKAI SEHARI-HARI
                  atau klik dua kali "Hentikan BubuBook.bat".
                  (macOS/Linux: tekan Ctrl+C di Terminal.)
 
+  Mengimpor banyak mutasi sekaligus: taruh berkas CSV, XLSX, atau PDF dari bank,
+  dompet digital, atau marketplace di folder "rekening" di dalam folder "data". BubuBook membacanya
+  otomatis; hasilnya terlihat di menu Impor.
+
   Semua catatanmu ada di folder "data" di dalam folder ini. Tidak ada yang dikirim
   ke internet. Jangan pindahkan atau ganti nama folder BubuBook; kalau terpaksa,
   jalankan "Pasang BubuBook.bat" sekali lagi sesudahnya.

@@ -284,7 +284,8 @@ def test_settings_defaults_and_updates(client: TestClient, settings: Settings) -
     assert body["mascot_pack"] == "bubu"
     assert body["ai"] == {"provider": "none", "model": "", "enabled": False}
     assert body["data_dir"] == str(settings.data_dir)
-    assert set(body) == {"mood", "mascot_pack", "ai", "data_dir", "port"}
+    assert body["statements_dir"] == str(settings.statements_dir)
+    assert set(body) == {"mood", "mascot_pack", "ai", "data_dir", "statements_dir", "port"}
     assert set(body["ai"]) == {"provider", "model", "enabled"}
 
     changed = client.put("/api/settings", json={"mood": {"sedih_days": 2, "marah_days": 5}})

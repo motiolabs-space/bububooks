@@ -27,7 +27,7 @@ Metode 3 Warna Uang oleh Coach Ferra Trisiana.
 
 Baru mau memakai, bukan mengembangkan? Buka
 [Petunjuk-BubuBook.pdf](Petunjuk-BubuBook.pdf): petunjuk memasang dan memakai
-untuk pengguna awam, 11 halaman.
+untuk pengguna awam.
 
 ## Tentang proyek
 
@@ -69,7 +69,7 @@ pernah menghubungi layanan apa pun.
 | Beranda | Ringkasan bulan ini, Pos Dana, rencana, dan kabar Bubu (Kenyang dan Disiplin). |
 | Catat Transaksi | Pengeluaran, pemasukan, setoran ke rencana, dan transfer. |
 | Riwayat Transaksi | Mencari, menyaring, dan membetulkan transaksi. |
-| Impor | Mengunggah mutasi CSV, XLSX, atau PDF, dan riwayat impor. |
+| Impor | Mengunggah mutasi CSV, XLSX, atau PDF, dan riwayat impor. Berkas di folder `data/rekening` dibaca otomatis. |
 | Pendapatan | Pengingat pendapatan utama dan sampingan. |
 | Strategi Alokasi | Pos Dana dan persentasenya, dari template atau diatur sendiri. |
 | Pencatatan Alokasi | Pembagian tiap pemasukan dan saldo berjalan tiap Pos Dana. |
@@ -224,7 +224,7 @@ Perintah lain (di Windows ganti `.venv/bin/` dengan `.venv\Scripts\`):
 |---|---|
 | `.venv/bin/bububook start` | Menjalankan aplikasi. Opsi: `--port 9000`, `--host`. |
 | `.venv/bin/bububook doctor` | Memeriksa Python, folder data, pengaturan AI, dan tampilan. |
-| `.venv/bin/bububook import [PATH]` | Mengimpor satu berkas atau satu folder. Tanpa `PATH`: isi `data/inbox`. |
+| `.venv/bin/bububook import [PATH]` | Mengimpor satu berkas atau satu folder. Tanpa `PATH`: isi `data/inbox` dan `data/rekening`. |
 | `.venv/bin/bububook categorize` | Mengkategorikan ulang transaksi yang belum punya kategori. Opsi: `--all`, `--no-ai`. |
 
 Menghentikan aplikasi: tekan `Ctrl+C` di jendela terminalnya.
@@ -395,7 +395,7 @@ opsional; tanpa berkas `.env` pun BubuBook jalan dengan nilai bawaan.
 | `BUBU_AI_MODEL` | kosong | Nama model. Wajib diisi kalau penyedia AI dipilih; BubuBook tidak menebak nama model. |
 | `ANTHROPIC_API_KEY` | kosong | Kunci API, wajib untuk `anthropic`. |
 | `OLLAMA_BASE_URL` | `http://localhost:11434` | Alamat Ollama. Dengan Docker bawaannya `http://host.docker.internal:11434` (Ollama di mesin host; di VPS Linux lihat catatan di [AI itu opsional](#ai-itu-opsional)). |
-| `BUBU_WATCH_INBOX` | `true` | Mengimpor otomatis berkas yang ditaruh di `data/inbox`. |
+| `BUBU_WATCH_INBOX` | `true` | Mengimpor otomatis berkas yang ditaruh di `data/rekening` dan `data/inbox`. |
 | `BUBU_CONTENT_DIR` | `./content` | Folder berisi `links.json` dan `addons.json`. |
 | `BUBU_MASCOTS_DIR` | `./mascots` | Folder berisi paket maskot. |
 | `BUBU_TIPS_BASE_URL` | kosong | Dicadangkan untuk layanan artikel di kemudian hari. Biarkan kosong. |
@@ -466,7 +466,7 @@ transaksi lama.
 Tiga cara, hasilnya sama:
 
 - menu **Impor** di aplikasi (seret berkas ke sana);
-- menaruh berkas di folder `data/inbox` selagi aplikasi berjalan;
+- menaruh berkas di folder `data/rekening` (lihat [Folder rekening](#folder-rekening));
 - `.venv/bin/bububook import berkas.csv`.
 
 Berkas CSV dan XLSX dibaca oleh pengimpor umum: BubuBook menebak kolom tanggal,
@@ -479,12 +479,48 @@ Isi folder data:
 | Folder | Isi |
 |---|---|
 | `data/bububook.db` | Basis data (semua catatanmu). |
-| `data/inbox/` | Taruh berkas di sini untuk diimpor. |
+| `data/rekening/` | Taruh berkas mutasi di sini, boleh dalam subfolder per akun. Dibaca otomatis. |
+| `data/inbox/` | Folder masuk yang lama; masih dibaca otomatis, tanpa subfolder. |
 | `data/pending/` | Berkas yang menunggu konfirmasi kolom. |
 | `data/processed/` | Berkas yang sudah diimpor. |
 | `data/failed/` | Berkas yang gagal dibaca. |
 
 Dengan Docker, cara termudah adalah mengunggah lewat menu **Impor**.
+
+### Folder rekening
+
+`data/rekening` adalah tempat menaruh semua berkas mutasi sekaligus: ekspor dari
+bank, kartu kredit, dompet digital, atau marketplace. Lokasi lengkapnya terlihat
+di menu **Pengaturan**, bagian "Folder rekening".
+
+- Selagi BubuBook berjalan, berkas yang ditaruh di sana dibaca otomatis. Berkas
+  yang ditaruh saat BubuBook mati dibaca begitu BubuBook dibuka lagi.
+- Boleh membuat subfolder, sedalam apa pun. Kalau nama subfolder pertama sama
+  dengan nama sebuah akun (huruf besar-kecil dan spasi ganda tidak dibedakan),
+  transaksinya dicatat ke akun itu. BubuBook tidak membuat akun dari nama
+  folder; buat akunnya dulu di **Pengaturan**.
+- Berkas langsung di `data/rekening`, atau di subfolder yang namanya bukan nama
+  akun, memakai akun yang terakhir dipakai untuk sumber berkolom sama, kalau
+  ada; kalau tidak, tanpa akun.
+- Berkas yang sudah dibaca dipindahkan ke `data/processed`, yang gagal ke
+  `data/failed`, dan yang kolomnya belum dikenali menunggu di menu **Impor**
+  sampai kamu memilih kolomnya. Jadi folder rekening kosong lagi; simpan
+  salinan sendiri kalau berkas aslinya masih diperlukan di tempat lain.
+- Yang dibiarkan: folder yang namanya diawali titik, unduhan yang belum selesai
+  (`.part`, `.crdownload`, `.tmp`), dan berkas `BACA-DULU.txt` di dalamnya.
+
+Contoh:
+
+```
+data/rekening/
+  Rekening Gaji/mutasi-februari.csv
+  Dompet Digital/2026/ekspor.xlsx
+  lain-lain.csv
+```
+
+Batasnya sama dengan cara impor lain: belum ada parser khusus untuk bank atau
+aplikasi tertentu, jadi CSV dan XLSX dibaca pengimpor umum, dan PDF hanya
+terbaca kalau AI diaktifkan.
 
 ## Cadangan dan pemulihan
 

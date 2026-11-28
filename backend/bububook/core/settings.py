@@ -42,7 +42,8 @@ class Settings(BaseSettings):
     content_dir: Path = REPO_ROOT / "content"
     # Folder with one subfolder per mascot pack (`<name>/manifest.json`).
     mascots_dir: Path = REPO_ROOT / "mascots"
-    # Import files dropped into data/inbox while the app runs (BUBU_WATCH_INBOX=false to stop).
+    # Import files dropped into data/inbox or data/rekening while the app runs
+    # (BUBU_WATCH_INBOX=false to stop).
     watch_inbox: bool = True
 
     # These two keep their conventional names (no BUBU_ prefix).
@@ -78,6 +79,15 @@ class Settings(BaseSettings):
         return self.data_dir / "inbox"
 
     @property
+    def statements_dir(self) -> Path:
+        """`data/rekening/`: statements the user drops, also in subfolders (one per account).
+
+        Watched like the inbox. It lives inside the data folder so that the Docker
+        volume, the backup advice, and the "never commit" rule cover it too.
+        """
+        return self.data_dir / "rekening"
+
+    @property
     def pending_dir(self) -> Path:
         """Uploads being read, and files that wait for the user to confirm their columns."""
         return self.data_dir / "pending"
@@ -95,6 +105,7 @@ class Settings(BaseSettings):
         for folder in (
             self.data_dir,
             self.inbox_dir,
+            self.statements_dir,
             self.pending_dir,
             self.processed_dir,
             self.failed_dir,

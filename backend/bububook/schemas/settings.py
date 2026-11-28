@@ -45,6 +45,7 @@ class SettingsRead(BaseModel):
     mascot_pack: str
     ai: AISettingsRead
     data_dir: str
+    statements_dir: str
     port: int
 
 

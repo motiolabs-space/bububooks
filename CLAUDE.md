@@ -17,7 +17,7 @@ model, phases), `docs/DECISIONS.md`, `docs/KICKOFF.md`, `docs/ASSUMPTIONS.md`, a
 - `mascots/bubu/`: the default mascot pack (`manifest.json` + artwork);
   `mascots/README.md`: the asset guide for pack makers
 - `data/`, `samples/`: gitignored user data. Never read, print, or commit them.
-  `data/` holds `bububook.db`, `inbox/` (watched), `pending/` (uploads being read and
+  `data/` holds `bububook.db`, `inbox/` and `rekening/` (both watched), `pending/` (uploads being read and
   files waiting for a column mapping), `processed/`, `failed/`.
 - `scripts/verify.sh`: every lint and test command; keep it current.
 - `scripts/make-release.sh`: builds `release/BubuBook-<version>.zip` (gitignored) for
@@ -120,6 +120,13 @@ bash scripts/make-release.sh           # release zip for the double-click instal
   reads from a PDF go through `parsers.pdf_text.verify_rows`: the amount and the day
   and month must stand on the same candidate line; a line without a readable date keeps
   its row, and every AI-read import stays `needs_review`.
+- The statements folder is `Settings.statements_dir` (`data/rekening/`, inside the data
+  folder on purpose: the Docker volume and the "never commit" rule cover it). The watcher
+  (`services/watcher.py`) watches it with its subfolders next to the inbox; files come
+  from `imports.watched_files`, and `imports.statement_account_id` gives the account
+  whose name (`name_key`) is the first subfolder, never creating one. Folders that start
+  with a dot are skipped (`imports.in_hidden_folder`). `scripts/e2e/s5_rekening.py`
+  drives it against a real instance.
 - Every transaction needs a `dedup_hash` from `services/imports.compute_dedup_hash`.
 - Categorization lives in `services/categorize.py`: user rules (`rules` table), built-in
   keywords (`services/keyword_rules.py`, generic Indonesian words only), AI in batches of

@@ -15,6 +15,7 @@ const SETTINGS: Settings = {
   mascot_pack: "bubu",
   ai: { provider: "none", model: "", enabled: false },
   data_dir: "/tmp/bububook-test-data",
+  statements_dir: "/tmp/bububook-test-data/rekening",
   port: 8787,
 };
 
@@ -66,6 +67,9 @@ describe("Pengaturan", () => {
     expect(provider).toHaveTextContent(id.pengaturan.aiOn);
     expect(screen.getByText("contoh-model")).toBeInTheDocument();
     expect(screen.getByTestId("data-dir")).toHaveTextContent("/tmp/bububook-test-data");
+    expect(screen.getByTestId("statements-dir")).toHaveTextContent(
+      "/tmp/bububook-test-data/rekening",
+    );
     expect(screen.getByText(id.pengaturan.port(8787))).toBeInTheDocument();
     expect(await screen.findByText("3 Warna Uang")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: id.pengaturan.strategyOpen })).toHaveAttribute(

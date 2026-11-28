@@ -99,7 +99,9 @@ def start(
 def import_files(
     path: Annotated[
         Path | None,
-        typer.Argument(help="Berkas atau folder yang diimpor. Kosong: isi folder inbox."),
+        typer.Argument(
+            help="Berkas atau folder yang diimpor. Kosong: isi folder inbox dan rekening."
+        ),
     ] = None,
     account: Annotated[
         int | None, typer.Option(help="ID akun pemilik transaksi (lihat /api/accounts).")
@@ -127,8 +129,8 @@ def import_files(
         with make_session_factory(engine)() as session:
             seed_database(session)
             if path is None:
-                # Inbox files are moved by the pipeline, like the watcher does.
-                sources = [(item, False) for item in service.inbox_files(settings)]
+                # Inbox and statements files are moved by the pipeline, like the watcher does.
+                sources = [(item, False) for item in service.watched_files(settings)]
             elif path.is_dir():
                 sources = [
                     (item, True)
@@ -148,7 +150,9 @@ def import_files(
                         settings,
                         target,
                         original_name=source.name,
-                        account_id=account,
+                        account_id=account
+                        if account is not None
+                        else service.statement_account_id(session, settings, source),
                         ai=ai,
                     )
                 except DomainError as exc:

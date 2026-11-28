@@ -496,3 +496,25 @@ Checked by the orchestrator on 2026-11-28 after the fixes: `bash scripts/verify.
 exits 0 (1166 pytest, 213 Vitest); on fresh scratch instances `s2_money.py` 39 of 39,
 `s3_rest.py` 51 of 51, `s4_new.py` 117 of 117, with no error line in the server log.
 Not re-checked in a browser: C5, C6, C7, C8, and C10 are covered by tests only.
+
+## Statements folder (2026-11-29)
+
+New: `data/rekening/` is watched with its subfolders next to `data/inbox/`; the first
+subfolder names the account. Scenarios RK1 to RK18 in `scripts/e2e/s5_rekening.py`
+(`.venv/Scripts/python scripts/e2e/s5_rekening.py`, port 8799 must be free) drop
+synthetic files into the folder of a scratch instance and check the API and the disk:
+files present before the start, files and whole folders dropped while running, deeper
+subfolders, the account by folder name, an overlapping statement, the same bytes again,
+hidden folders and half-finished downloads, a table with unknown columns, a PDF without
+AI, the log, and a file dropped while the app was off. 19 of 19 pass.
+
+Found by the first run and fixed: a file dropped into a folder whose name starts with a
+dot was imported while the app ran (the start-up scan skipped it, the event path did
+not). `test_watcher.py` now covers it.
+
+Observed, existing behavior, documented in the README: a file with no account folder
+takes the account remembered for its column signature ("remember it per source"), so
+two sources with identical headers share that memory.
+
+Not covered: a real export from any bank, wallet, or marketplace (none is in
+`samples/`), a PDF read by AI through this folder, and macOS or Linux file events.

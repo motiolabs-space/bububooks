@@ -14,9 +14,15 @@ from sqlalchemy.orm import Session, sessionmaker
 from bububook.core.db import make_session_factory
 from bububook.core.settings import Settings
 from bububook.main import create_app
-from bububook.models import DailyCheckin, ImportFile, Transaction
-from bububook.models.enums import CheckinKind, ImportStatus
+from bububook.models import Account, DailyCheckin, ImportFile, Transaction
+from bububook.models.enums import AccountType, CheckinKind, ImportStatus
 from bububook.services import checkins
+from bububook.services.imports import (
+    STATEMENTS_NOTE_NAME,
+    ensure_statements_note,
+    statement_account_id,
+    statement_files,
+)
 from bububook.services.watcher import InboxWatcher
 from tests.import_fixtures import OVERLAP_CSV, SIMPLE_CSV, write_text
 from tests.local_client import local_client
@@ -171,3 +177,106 @@ def test_the_app_runs_the_watcher_and_stops_it_on_shutdown(tmp_path: Path) -> No
 
 def test_the_watcher_can_be_switched_off(client: TestClient) -> None:
     assert client.app.state.inbox_watcher is None  # type: ignore[attr-defined]
+
+
+def _statement_files_left(settings: Settings) -> list[Path]:
+    return [
+        path
+        for path in settings.statements_dir.rglob("*")
+        if path.is_file() and path.name != STATEMENTS_NOTE_NAME
+    ]
+
+
+def _account(factory: sessionmaker[Session], name: str) -> int:
+    with factory() as session:
+        account = Account(name=name, type=AccountType.BANK)
+        session.add(account)
+        session.commit()
+        return account.id
+
+
+def _account_ids(factory: sessionmaker[Session]) -> list[int | None]:
+    with factory() as session:
+        return list(session.scalars(select(Transaction.account_id)))
+
+
+def test_statements_already_in_the_folder_and_its_subfolders_are_imported_on_start(
+    watcher: InboxWatcher, settings: Settings, factory: sessionmaker[Session]
+) -> None:
+    write_text(settings.statements_dir / "mutasi.csv", SIMPLE_CSV)
+    (settings.statements_dir / "dompet" / "2026").mkdir(parents=True)
+    write_text(settings.statements_dir / "dompet" / "2026" / "ekspor.csv", OVERLAP_CSV)
+    watcher.start()
+    assert _wait_for(lambda: _imports(factory) == 2 and not _statement_files_left(settings))
+    assert _transactions(factory) > 0
+    # The guide is written once and never imported.
+    assert (settings.statements_dir / STATEMENTS_NOTE_NAME).is_file()
+
+
+def test_a_statement_dropped_in_a_subfolder_while_running_is_imported(
+    watcher: InboxWatcher, settings: Settings, factory: sessionmaker[Session]
+) -> None:
+    watcher.start()
+    (settings.statements_dir / "bank").mkdir()
+    write_text(settings.statements_dir / "bank" / "mutasi.csv", SIMPLE_CSV)
+    assert _wait_for(lambda: _imports(factory) == 1 and not _statement_files_left(settings))
+    assert _transactions(factory) > 0
+
+
+def test_a_subfolder_named_like_an_account_puts_the_rows_in_that_account(
+    watcher: InboxWatcher, settings: Settings, factory: sessionmaker[Session]
+) -> None:
+    account_id = _account(factory, "Rekening Gaji")
+    folder = settings.statements_dir / "rekening  GAJI"
+    folder.mkdir()
+    write_text(folder / "mutasi.csv", SIMPLE_CSV)
+    watcher.start()
+    assert _wait_for(lambda: _imports(factory) == 1 and not _statement_files_left(settings))
+    ids = _account_ids(factory)
+    assert ids and set(ids) == {account_id}
+
+
+def test_a_subfolder_that_names_no_account_and_the_folder_itself_use_no_account(
+    settings: Settings, factory: sessionmaker[Session]
+) -> None:
+    settings.ensure_data_dirs()
+    wanted = _account(factory, "Dompet")
+    _account(factory, "Kembar")
+    _account(factory, "kembar")
+    root = settings.statements_dir
+    with factory() as session:
+        assert statement_account_id(session, settings, root / "Dompet" / "a.csv") == wanted
+        assert statement_account_id(session, settings, root / "dompet" / "x" / "a.csv") == wanted
+        assert statement_account_id(session, settings, root / "a.csv") is None
+        assert statement_account_id(session, settings, root / "Lain" / "a.csv") is None
+        # Two accounts share the name: nothing is guessed.
+        assert statement_account_id(session, settings, root / "Kembar" / "a.csv") is None
+        assert statement_account_id(session, settings, settings.inbox_dir / "a.csv") is None
+
+
+def test_a_file_dropped_in_a_hidden_subfolder_while_running_is_left_alone(
+    watcher: InboxWatcher, settings: Settings, factory: sessionmaker[Session]
+) -> None:
+    watcher.start()
+    (settings.statements_dir / ".arsip").mkdir()
+    hidden = settings.statements_dir / ".arsip" / "lama.csv"
+    write_text(hidden, OVERLAP_CSV)
+    write_text(settings.statements_dir / "baru.csv", SIMPLE_CSV)
+    assert _wait_for(lambda: _imports(factory) == 1 and _statement_files_left(settings) == [hidden])
+    time.sleep(0.5)
+    assert _imports(factory) == 1 and hidden.is_file()
+
+
+def test_hidden_folders_and_the_guide_are_left_alone(settings: Settings) -> None:
+    settings.ensure_data_dirs()
+    root = settings.statements_dir
+    ensure_statements_note(settings)
+    (root / ".arsip").mkdir()
+    write_text(root / ".arsip" / "lama.csv", SIMPLE_CSV)
+    write_text(root / "unduhan.csv.part", SIMPLE_CSV)
+    write_text(root / "baru.csv", SIMPLE_CSV)
+    assert statement_files(settings) == [root / "baru.csv"]
+    # A guide the user changed is kept.
+    (root / STATEMENTS_NOTE_NAME).write_text("catatanku", encoding="utf-8")
+    ensure_statements_note(settings)
+    assert (root / STATEMENTS_NOTE_NAME).read_text(encoding="utf-8") == "catatanku"

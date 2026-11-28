@@ -400,7 +400,7 @@ export const id = {
     accountNone: "Tanpa akun",
     privacy: "🔒 Berkas disimpan dan diolah di folder datamu sendiri.",
     inboxHint:
-      "Bisa juga menaruh berkas di folder inbox dalam folder data; Bubu membacanya otomatis.",
+      "Bisa juga menaruh berkas di folder rekening dalam folder data, boleh dalam subfolder per akun; Bubu membacanya otomatis.",
     resultProcessed: (rows: number, duplicates: number) =>
       `Nyam! ${rows} transaksi baru masuk buku, ${duplicates} duplikat dilewati.`,
     resultSkipped: (count: number) =>
@@ -737,6 +737,9 @@ export const id = {
     dataTitle: "Folder data",
     dataHint:
       "Semua datamu ada di satu folder ini. Lokasinya diatur lewat BUBU_DATA_DIR di berkas .env.",
+    statementsTitle: "Folder rekening",
+    statementsHint:
+      "Taruh berkas mutasi (CSV, XLSX, PDF) di folder ini, lalu Bubu membacanya otomatis selagi BubuBook berjalan. Subfolder yang namanya sama dengan nama akun membuat transaksinya masuk ke akun itu. Hasilnya terlihat di menu Impor.",
     port: (port: number) => `Port ${port}`,
     exportTitle: "Ekspor & cadangan",
     exportTransactions: "Ekspor transaksi (CSV)",

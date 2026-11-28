@@ -1,4 +1,7 @@
-"""Watches `data/inbox/` and imports every file that lands there.
+"""Watches `data/inbox/` and `data/rekening/` and imports every file that lands there.
+
+The statements folder (`rekening`) is watched with its subfolders; a file in a
+subfolder named like an account is imported into that account.
 
 watchdog reports the file events; one worker thread waits until a file has stopped
 growing and then runs the import pipeline. Both threads are daemons and stop within
@@ -19,7 +22,15 @@ from watchdog.observers.api import BaseObserver
 from bububook.ai.base import AIProvider
 from bububook.core.settings import Settings
 from bububook.services.errors import NotFoundError
-from bububook.services.imports import import_path, inbox_files, is_ignored
+from bububook.services.imports import (
+    ensure_statements_note,
+    import_path,
+    in_hidden_folder,
+    is_ignored,
+    statement_account_id,
+    statement_files,
+    watched_files,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -39,8 +50,16 @@ class _InboxEvents(FileSystemEventHandler):
         path = Path(raw_path.decode() if isinstance(raw_path, bytes) else raw_path)
         self._watcher.enqueue(path)
 
+    def _offer_folder(self, raw_path: str | bytes) -> None:
+        # A folder moved in as a whole is one event on some systems: its files are
+        # looked up here. Only folders under the statements folder are walked.
+        path = Path(raw_path.decode() if isinstance(raw_path, bytes) else raw_path)
+        self._watcher.enqueue_folder(path)
+
     def on_created(self, event: FileSystemEvent) -> None:
-        if not event.is_directory:
+        if event.is_directory:
+            self._offer_folder(event.src_path)
+        else:
             self._offer(event.src_path)
 
     def on_modified(self, event: FileSystemEvent) -> None:
@@ -48,7 +67,11 @@ class _InboxEvents(FileSystemEventHandler):
             self._offer(event.src_path)
 
     def on_moved(self, event: FileSystemEvent) -> None:
-        if not event.is_directory and event.dest_path:
+        if not event.dest_path:
+            return
+        if event.is_directory:
+            self._offer_folder(event.dest_path)
+        else:
             self._offer(event.dest_path)
 
 
@@ -83,7 +106,7 @@ class InboxWatcher:
         return self._worker is not None and self._worker.is_alive()
 
     def start(self) -> None:
-        """Start watching, and pick up the files that are already in the inbox."""
+        """Start watching, and pick up the files that are already in the two folders."""
         if self.running:
             return
         self._settings.ensure_data_dirs()
@@ -92,10 +115,13 @@ class InboxWatcher:
         self._worker.start()
         observer = Observer()
         observer.daemon = True
-        observer.schedule(_InboxEvents(self), str(self._settings.inbox_dir), recursive=False)
+        ensure_statements_note(self._settings)
+        events = _InboxEvents(self)
+        observer.schedule(events, str(self._settings.inbox_dir), recursive=False)
+        observer.schedule(events, str(self._settings.statements_dir), recursive=True)
         observer.start()
         self._observer = observer
-        for path in inbox_files(self._settings):
+        for path in watched_files(self._settings):
             self.enqueue(path)
 
     def stop(self, timeout: float = STOP_TIMEOUT_SECONDS) -> None:
@@ -112,11 +138,21 @@ class InboxWatcher:
     def enqueue(self, path: Path) -> None:
         if self._stop.is_set() or is_ignored(path):
             return
+        if in_hidden_folder(self._settings.statements_dir, path):
+            return
         with self._guard:
             if path in self._waiting:
                 return
             self._waiting.add(path)
         self._queue.put(path)
+
+    def enqueue_folder(self, folder: Path) -> None:
+        """Queue the files of a folder that appeared under the statements folder."""
+        root = self._settings.statements_dir
+        if folder != root and root not in folder.parents:
+            return
+        for path in statement_files(self._settings, folder):
+            self.enqueue(path)
 
     def _work(self) -> None:
         while not self._stop.is_set():
@@ -181,8 +217,9 @@ class InboxWatcher:
         return False
 
     def process(self, path: Path) -> None:
-        """Import one inbox file now. Does nothing when the file is no longer there."""
+        """Import one watched file now. Does nothing when the file is no longer there."""
         if not path.is_file():
             return
         with self._session_factory() as session:
-            import_path(session, self._settings, path, ai=self._ai)
+            account_id = statement_account_id(session, self._settings, path)
+            import_path(session, self._settings, path, account_id=account_id, ai=self._ai)

@@ -65,6 +65,7 @@ from bububook.services import checkins
 from bububook.services.categorize import categorize_transactions
 from bububook.services.errors import ConflictError, InvalidInputError, NotFoundError
 from bububook.services.ledger import sync_ledger
+from bububook.services.names import name_key
 from bububook.services.strategy_changes import apply_due
 from bububook.services.transactions import latest_allowed_date
 
@@ -770,7 +771,7 @@ def is_ignored(path: Path) -> bool:
     return (
         name.startswith((".", "~$"))
         or path.suffix.lower() in {".tmp", ".part", ".crdownload", ".download"}
-        or name.lower() in {"thumbs.db", "desktop.ini", "readme.md", "readme.txt"}
+        or name.lower() in {"thumbs.db", "desktop.ini", "readme.md", "readme.txt", "baca-dulu.txt"}
     )
 
 
@@ -780,6 +781,86 @@ def inbox_files(settings: Settings) -> list[Path]:
     return sorted(
         path for path in settings.inbox_dir.iterdir() if path.is_file() and not is_ignored(path)
     )
+
+
+STATEMENTS_NOTE_NAME = "BACA-DULU.txt"
+_STATEMENTS_NOTE = """Folder rekening BubuBook
+========================
+
+Taruh berkas mutasi di sini: CSV, XLSX, atau PDF dari bank, dompet digital,
+atau marketplace. Selagi BubuBook berjalan, berkas dibaca otomatis dan
+transaksinya masuk ke Riwayat Transaksi. Berkas yang sudah dibaca dipindahkan
+ke folder "processed", jadi folder ini kosong lagi.
+
+Boleh membuat subfolder. Kalau nama subfolder sama dengan nama sebuah akun di
+BubuBook (menu Pengaturan, bagian Akun), transaksi dari berkas di dalamnya
+dicatat ke akun itu. Berkas tanpa subfolder akun memakai akun yang terakhir
+dipakai untuk sumber yang sama, kalau ada.
+
+Hasil tiap berkas terlihat di menu Impor. Berkas yang kolomnya belum dikenali
+menunggu di sana sampai kamu memilih kolomnya. PDF hanya bisa dibaca kalau AI
+diaktifkan.
+"""
+
+
+def in_hidden_folder(root: Path, path: Path) -> bool:
+    """True for a file below `root` that sits in a folder whose name starts with a dot."""
+    try:
+        parts = path.relative_to(root).parts[:-1]
+    except ValueError:
+        return False
+    return any(part.startswith(".") for part in parts)
+
+
+def statement_files(settings: Settings, root: Path | None = None) -> list[Path]:
+    """Every file under `data/rekening/` (or under `root` inside it), subfolders included."""
+    base = settings.statements_dir
+    start = root or base
+    if not start.is_dir():
+        return []
+    return sorted(
+        path
+        for path in start.rglob("*")
+        if path.is_file() and not is_ignored(path) and not in_hidden_folder(base, path)
+    )
+
+
+def watched_files(settings: Settings) -> list[Path]:
+    """What the watcher and `bububook import` pick up: the inbox, then the statements folder."""
+    return [*inbox_files(settings), *statement_files(settings)]
+
+
+def ensure_statements_note(settings: Settings) -> None:
+    """Leave a short guide in the statements folder. Never replaces a file that is there."""
+    note = settings.statements_dir / STATEMENTS_NOTE_NAME
+    try:
+        if not note.exists():
+            settings.statements_dir.mkdir(parents=True, exist_ok=True)
+            note.write_text(_STATEMENTS_NOTE, encoding="utf-8")
+    except OSError:
+        pass  # a read-only folder must not stop the app
+
+
+def statement_account_id(session: Session, settings: Settings, path: Path) -> int | None:
+    """The account a file in `data/rekening/<name>/...` belongs to, or None.
+
+    The first subfolder is compared with the account names (`name_key`). No match, a
+    file directly in the folder, or a name two accounts share: no account. An account
+    is never created from a folder name.
+    """
+    try:
+        parts = path.relative_to(settings.statements_dir).parts
+    except ValueError:
+        return None
+    if len(parts) < 2:
+        return None
+    wanted = name_key(parts[0])
+    matches = [
+        account_id
+        for account_id, name in session.execute(select(Account.id, Account.name))
+        if name_key(name) == wanted
+    ]
+    return matches[0] if len(matches) == 1 else None
 
 
 # ---------------------------------------------------------------------------

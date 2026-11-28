@@ -530,6 +530,7 @@ export interface Settings {
   mascot_pack: string;
   ai: { provider: string; model: string; enabled: boolean };
   data_dir: string;
+  statements_dir: string;
   port: number;
 }
 

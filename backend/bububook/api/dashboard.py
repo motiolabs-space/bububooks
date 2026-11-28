@@ -69,6 +69,7 @@ def _settings_read(user: app_settings.UserSettings, settings: Settings) -> Setti
             enabled=app_settings.ai_is_ready(settings),
         ),
         data_dir=str(settings.data_dir),
+        statements_dir=str(settings.statements_dir),
         port=settings.port,
     )
 

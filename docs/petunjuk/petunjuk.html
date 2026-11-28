@@ -231,6 +231,21 @@
   <p>Berkas yang sama, atau periode yang tumpang tindih, tidak menghasilkan transaksi ganda. Berkas PDF hanya bisa dibaca kalau AI diaktifkan oleh pengelola; hasilnya selalu ditandai "perlu dicek". Tanpa AI, pakai berkas CSV atau XLSX.</p>
 </div>
 
+<h2>Folder rekening: mengimpor banyak berkas sekaligus</h2>
+<p>Daripada mengunggah satu per satu, taruh semua berkas mutasimu di folder <code>rekening</code>. Letaknya di dalam folder BubuBook: buka folder <code>data</code>, lalu <code>rekening</code>. Lokasi lengkapnya juga tertulis di menu <b class="ui">Pengaturan</b>, bagian "Folder rekening".</p>
+<ol>
+  <li>Salin berkas CSV, XLSX, atau PDF dari bank, dompet digital, atau marketplace ke folder <code>rekening</code>.</li>
+  <li>Selagi BubuBook berjalan, berkas dibaca otomatis dalam beberapa detik. Berkas yang ditaruh saat BubuBook mati dibaca begitu BubuBook dibuka.</li>
+  <li>Buka menu <b class="ui">Impor</b> untuk melihat hasil tiap berkas. Berkas yang kolomnya belum dikenali menunggu di sana sampai kamu memilih kolomnya.</li>
+</ol>
+<table>
+  <tr><th>Hal</th><th>Penjelasan</th></tr>
+  <tr><td>Subfolder per akun</td><td class="wrap">Buat subfolder dengan nama yang sama dengan nama akunmu, misalnya <code>rekening\Rekening Gaji</code>. Transaksi dari berkas di dalamnya dicatat ke akun itu. Akunnya dibuat dulu di Pengaturan.</td></tr>
+  <tr><td>Folder jadi kosong</td><td class="wrap">Berkas yang sudah dibaca dipindahkan ke <code>data\processed</code>, yang gagal ke <code>data\failed</code>. Simpan salinan sendiri kalau berkas aslinya masih diperlukan.</td></tr>
+  <tr><td>Tidak ada ganda</td><td class="wrap">Berkas yang sama, atau mutasi yang periodenya tumpang tindih, tidak menambah transaksi dua kali.</td></tr>
+  <tr><td>PDF</td><td class="wrap">Hanya terbaca kalau AI diaktifkan. Tanpa AI, berkas PDF masuk ke riwayat impor sebagai gagal.</td></tr>
+</table>
+
 <h2>Melihat dan merapikan transaksi</h2>
 <p>Menu <b class="ui">Riwayat Transaksi</b> menampilkan semua transaksi. Kamu bisa mencari dengan kata (misalnya "listrik"), menyaring per bulan, kategori, lingkup, atau akun, dan mengubah kategori sebuah transaksi langsung dari daftar.</p>
 
@@ -267,7 +282,7 @@
   <tr><td>Beranda</td><td class="wrap">Ringkasan bulan ini: pemasukan, pengeluaran, sisa, Pos Dana, rencana, dan kabar Bubu.</td></tr>
   <tr><td>Catat Transaksi</td><td class="wrap">Mencatat pengeluaran, pemasukan, setoran, atau transfer.</td></tr>
   <tr><td>Riwayat Transaksi</td><td class="wrap">Mencari, menyaring, dan membetulkan transaksi.</td></tr>
-  <tr><td>Impor</td><td class="wrap">Memasukkan berkas mutasi (CSV, XLSX, PDF) dan melihat riwayat impor.</td></tr>
+  <tr><td>Impor</td><td class="wrap">Memasukkan berkas mutasi (CSV, XLSX, PDF) dan melihat riwayat impor, termasuk berkas dari folder rekening.</td></tr>
   <tr><td>Pendapatan</td><td class="wrap">Pengingat pendapatan utama dan sampingan.</td></tr>
   <tr><td>Strategi Alokasi</td><td class="wrap">Mengatur Pos Dana dan persentasenya.</td></tr>
   <tr><td>Pencatatan Alokasi</td><td class="wrap">Pembagian tiap pemasukan dan saldo tiap Pos Dana.</td></tr>
@@ -276,7 +291,7 @@
   <tr><td>Kategori &amp; Aturan</td><td class="wrap">Mengatur kategori, Pos Dana tiap kategori, dan aturan pengelompokan otomatis.</td></tr>
   <tr><td>Add-on</td><td class="wrap">Katalog tambahan opsional. Saat ini yang tersedia hanya ganti karakter; yang lain bertanda "Segera hadir".</td></tr>
   <tr><td>Paket Karakter</td><td class="wrap">Mengganti karakter dan melihat di mana saja ia muncul.</td></tr>
-  <tr><td>Pengaturan</td><td class="wrap">Tema terang atau gelap, ambang mood Bubu, akun, folder data, ekspor, dan cadangan.</td></tr>
+  <tr><td>Pengaturan</td><td class="wrap">Tema terang atau gelap, ambang mood Bubu, akun, folder data, folder rekening, ekspor, dan cadangan.</td></tr>
 </table>
 
 <h2>Membuat pengelompokan otomatis makin pintar</h2>
