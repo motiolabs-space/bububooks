@@ -82,6 +82,39 @@ def test_start_with_a_host_option_tells_the_app_which_address_it_listens_on(
     get_settings.cache_clear()
 
 
+def test_start_with_a_port_option_tells_the_app_which_port_it_listens_on(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """E2E round 2, C4: Pengaturan showed 8787 on an app started with `--port 8799`."""
+    # Registered with monkeypatch first, so the value the command sets is undone.
+    monkeypatch.setenv("BUBU_PORT", "8787")
+    get_settings.cache_clear()
+    seen: list[int] = []
+
+    def fake_run(target: str, **kwargs: object) -> None:
+        from bububook.main import create_app
+        from tests.local_client import local_client
+
+        # What uvicorn does next: build the app from the settings, then serve it.
+        with local_client(create_app()) as client:
+            seen.append(client.get("/api/settings").json()["port"])
+        assert kwargs["port"] == 8799
+
+    monkeypatch.setattr("uvicorn.run", fake_run)
+    result = runner.invoke(app, ["start", "--port", "8799"])
+    assert result.exit_code == 0, result.output
+    assert seen == [8799]
+    get_settings.cache_clear()
+
+
+def test_doctor_says_its_port_is_the_configured_one(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BUBU_PORT", "9345")
+    get_settings.cache_clear()
+    result = runner.invoke(app, ["doctor"])
+    assert "Port bawaan untuk `bububook start`: 9345 (BUBU_PORT atau --port)" in result.output
+    get_settings.cache_clear()
+
+
 def _capture_uvicorn(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, object]]:
     calls: list[dict[str, object]] = []
     monkeypatch.setattr("uvicorn.run", lambda target, **kwargs: calls.append(kwargs))

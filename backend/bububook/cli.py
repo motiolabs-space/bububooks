@@ -73,6 +73,10 @@ def start(
         # The app is built by uvicorn from the settings; it must learn the address given
         # here, because the Host check serves the address the app listens on.
         os.environ["BUBU_HOST"] = host
+    if port:
+        # The same for the port: Pengaturan shows the one in use, not the default.
+        os.environ["BUBU_PORT"] = str(port)
+    if host or port:
         get_settings.cache_clear()
     typer.echo(f"BubuBook berjalan di {_banner_url(bind_host, bind_port)}")
     if not _is_loopback(bind_host):
@@ -232,7 +236,9 @@ def doctor() -> None:
         (True, f"BubuBook versi {__version__}"),
         (True, f"Folder data: {settings.data_dir.resolve()}"),
         (True, f"Basis data: {'sudah ada' if settings.db_path.is_file() else 'dibuat saat mulai'}"),
-        (True, f"Port: {settings.port}"),
+        # This command cannot see a running app: it names the port a plain
+        # `bububook start` would use, and says so.
+        (True, f"Port bawaan untuk `bububook start`: {settings.port} (BUBU_PORT atau --port)"),
         (ai_ok, f"Penyedia AI: {settings.ai_provider}{ai_note}"),
         (frontend_ok, "Tampilan sudah dibangun (frontend/dist)"),
     ]
