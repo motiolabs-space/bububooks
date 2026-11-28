@@ -15,6 +15,7 @@ from typing import Any
 from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.orm import Session
 
+from bububook.ai.base import AIProvider
 from bububook.models import Account, Category, LifePlan, Transaction
 from bububook.models.enums import (
     CategorizedBy,
@@ -25,7 +26,12 @@ from bububook.models.enums import (
 )
 from bububook.schemas.transactions import RuleSuggestion, TransactionCreate, TransactionUpdate
 from bububook.services import checkins, ledger
-from bububook.services.categorize import fold, load_catalog, suggest_rule_pattern
+from bububook.services.categorize import (
+    categorize_one,
+    fold,
+    load_catalog,
+    suggest_rule_pattern,
+)
 from bububook.services.errors import InvalidInputError, NotFoundError
 from bububook.services.strategies import Timeline, load_timeline
 
@@ -188,11 +194,17 @@ def check_not_far_ahead(when: date, today: date) -> None:
 
 
 def create_transaction(
-    session: Session, data: TransactionCreate, *, today: date | None = None
+    session: Session,
+    data: TransactionCreate,
+    *,
+    today: date | None = None,
+    ai: AIProvider | None = None,
 ) -> Transaction:
     """Record one transaction by hand. An income is split into its Pos Dana right away.
 
     `today` is the day of the recording: it feeds Bubu, whatever date the transaction has.
+    An income or expense saved without a category ("Otomatis") is categorized here, the
+    way an imported row is: user rules, keywords, `ai` when it is on, then the fallback.
     """
     check_not_far_ahead(data.date, today or checkins.current_day())
     if data.account_id is not None and session.get(Account, data.account_id) is None:
@@ -245,6 +257,9 @@ def create_transaction(
     )
     session.add(transaction)
     session.flush()
+    if data.category_id is None:
+        # Before the ledger: the category decides which Pos Dana an expense draws from.
+        categorize_one(session, transaction, ai)
     ledger.refresh_transaction(session, transaction, timeline=timeline, setoran_fund_key=fund_key)
     if data.allocations is not None:
         ledger.apply_override(

@@ -397,3 +397,93 @@ def test_a_scope_edit_holds_against_a_later_rule(filled: TestClient) -> None:
         "keluarga",
     )
     assert (theirs["scope"], rows["Toko Serba Ada 0091"]["scope"]) == ("pribadi", "bisnis")
+
+
+# --- a record saved with "Otomatis" (E2E round 2, C2) --------------------------------------
+
+
+def _record(client: TestClient, description: str, amount: int, kind: str = "pengeluaran") -> Any:
+    response = client.post(
+        "/api/transactions",
+        json={"date": "2026-03-10", "type": kind, "amount": amount, "description": description},
+    )
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def test_a_record_without_a_category_is_categorized_before_the_answer(client: TestClient) -> None:
+    zakat = _category(client, "Zakat")
+    rule = {"pattern": "kopi pagi", "category_id": zakat, "scope": "bisnis"}
+    assert client.post("/api/rules", json=rule).status_code == 201
+
+    by_rule = _record(client, "Kopi pagi", 48_000)
+    assert (by_rule["category_id"], by_rule["categorized_by"]) == (zakat, "rule")
+    # The scope picked on the form holds against the scope of the rule.
+    assert by_rule["scope"] == "pribadi"
+    by_keyword = _record(client, "Bayar parkir", 5_000)
+    assert by_keyword["categorized_by"] == "rule"
+    assert by_keyword["category_id"] == _category(client, "Parkir & Tol")
+    nothing = _record(client, "Zzz qqq", 7_000)
+    assert (nothing["category_id"], nothing["categorized_by"]) == (
+        _category(client, "Lainnya"),
+        None,
+    )
+    income = _record(client, "Zzz qqq", 9_000, "pemasukan")
+    assert income["category_id"] == _category(client, "Pemasukan Lainnya")
+
+    # The ledger followed the category: Zakat draws from Uang Emas, the others from Merah.
+    funds = {
+        fund["key"]: fund
+        for fund in client.get("/api/funds/summary", params={"month": "2026-03"}).json()["funds"]
+    }
+    assert funds["emas"]["used"] == 48_000
+    assert funds["merah"]["used"] == 12_000
+    assert by_rule["fund_id"] != by_keyword["fund_id"]
+
+
+def test_a_record_with_a_category_or_a_deposit_is_left_alone(client: TestClient) -> None:
+    hiburan = _category(client, "Hiburan")
+    response = client.post(
+        "/api/transactions",
+        json={
+            "date": "2026-03-10",
+            "type": "pengeluaran",
+            "amount": 5_000,
+            "description": "Bayar parkir",
+            "category_id": hiburan,
+        },
+    )
+    assert (response.json()["category_id"], response.json()["categorized_by"]) == (hiburan, "user")
+    deposit = client.post(
+        "/api/transactions",
+        json={
+            "date": "2026-03-10",
+            "type": "setoran",
+            "amount": 5_000,
+            "description": "Bayar parkir",
+            "fund_key": "biru",
+        },
+    )
+    assert deposit.status_code == 201, deposit.text
+    assert deposit.json()["category_id"] is None
+
+
+def test_a_record_asks_the_ai_about_itself_only(filled: TestClient) -> None:
+    ai = FakeExtractor(suggest={"serba": _category(filled, "Kebutuhan Rumah")})
+    filled.app.state.ai = ai  # type: ignore[attr-defined]
+    row = _record(filled, "Toko serba baru", 30_000)
+    assert (row["category_id"], row["categorized_by"]) == (
+        _category(filled, "Kebutuhan Rumah"),
+        "ai",
+    )
+    # The four imported rows that wait in the fallback were not sent along.
+    assert [len(batch) for batch in ai.batches] == [1]
+    # A rule or a keyword answers first, and then nothing leaves the machine.
+    _record(filled, "Bayar parkir", 5_000)
+    assert len(ai.batches) == 1
+
+
+def test_a_record_is_saved_when_the_ai_fails(client: TestClient) -> None:
+    client.app.state.ai = FakeExtractor(error=AIError("Tidak bisa terhubung ke AI."))  # type: ignore[attr-defined]
+    row = _record(client, "Zzz qqq", 7_000)
+    assert (row["category_id"], row["categorized_by"]) == (_category(client, "Lainnya"), None)
