@@ -49,4 +49,5 @@ MENGHAPUS BUBUBOOK
     Python tidak ikut terhapus; hapus lewat Settings > Apps kalau tidak dipakai lagi.
 
 
-Penjelasan lengkap ada di README.md.
+Petunjuk lengkap (memasang dan memakai) ada di "Petunjuk-BubuBook.pdf".
+Penjelasan teknis ada di README.md.

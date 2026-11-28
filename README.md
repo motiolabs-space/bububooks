@@ -66,7 +66,8 @@ bash pasang.sh
 bash jalankan.sh
 ```
 
-Cara memperbarui dan menghapus ada di `BACA-DULU.txt` di dalam folder itu.
+Petunjuk memasang dan memakai ada di `Petunjuk-BubuBook.pdf`, dan cara
+memperbarui dan menghapus juga ada di `BACA-DULU.txt`, keduanya di dalam folder itu.
 Semua catatan tersimpan di folder `data` di dalam folder `BubuBook`; folder itu
 tidak pernah disentuh pemasang.
 

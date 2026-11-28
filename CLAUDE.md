@@ -24,7 +24,8 @@ model, phases), `docs/DECISIONS.md`, `docs/KICKOFF.md`, `docs/ASSUMPTIONS.md`, a
   people who install without Git and Node.js: the tracked runtime files of the last
   commit (`RELEASE_PATHS`) plus the built `frontend/dist`.
 - `Pasang BubuBook.bat`, `Jalankan BubuBook.bat`, `Hentikan BubuBook.bat` (Windows) and
-  `pasang.sh`, `jalankan.sh`: the installer and launcher inside that zip; `BACA-DULU.txt`
+  `pasang.sh`, `jalankan.sh`: the installer and launcher inside that zip; `Petunjuk-BubuBook.pdf` is the user guide
+  (source `docs/petunjuk/petunjuk.html`, printed to PDF with a headless browser); `BACA-DULU.txt`
   is its short guide. Batch files stay ASCII. The installer never touches `data/`.
 - `scripts/docker-check.sh`: builds and starts the container in a throwaway Compose
   project and checks it (needs Docker and network; not part of verify).

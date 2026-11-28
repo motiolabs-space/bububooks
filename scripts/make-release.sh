@@ -30,6 +30,7 @@ RELEASE_PATHS=(
   ".env.example"
   "README.md"
   "BACA-DULU.txt"
+  "Petunjuk-BubuBook.pdf"
   "Pasang BubuBook.bat"
   "Jalankan BubuBook.bat"
   "Hentikan BubuBook.bat"
