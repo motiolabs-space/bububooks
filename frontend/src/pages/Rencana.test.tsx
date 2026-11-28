@@ -134,6 +134,18 @@ describe("Detail Rencana", () => {
     expect(api.calls.some((call) => call.path.startsWith("/api/life-plans"))).toBe(false);
   });
 
+  it("shows the same percentage in the ring as on the plan card (C8)", async () => {
+    // Rp1.500.000 of Rp12.000.000: 12,5% on both screens, not 13% in the ring.
+    const plan = makePlan({
+      saved_amount: 1_500_000,
+      target_amount: 12_000_000,
+      progress_bp: 1250,
+    });
+    renderPage("/rencana/1", { "GET /api/life-plans/1": { ...DETAIL, ...plan } });
+    expect(await screen.findByTestId("ring-label")).toHaveTextContent("12,5%");
+    expect(screen.getByRole("img", { name: id.detail.ringLabel("12,5%") })).toBeInTheDocument();
+  });
+
   it("shows the ring, the checklist, the milestones, and records a contribution", async () => {
     const user = userEvent.setup();
     const api = renderPage("/rencana/1", {

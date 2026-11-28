@@ -1,6 +1,12 @@
 """Money math. Amounts are integer rupiah and percentages are integer basis points.
 
 Nothing here uses a float: a share is floored and the leftover rupiah go to one fund.
+
+Percentages that are shown: a share of money (`share_bp`) is rounded half up to a basis
+point, so two thirds is 66,67% and the parts of a whole add up. The progress of a plan
+is the one exception, and it is floored where it is computed (`plans.view_of`,
+`mood`): a milestone must never show before it is reached. Nothing rounds a second
+time: the frontend prints basis points as they come (`formatPercent`).
 """
 
 from collections.abc import Sequence
@@ -28,10 +34,13 @@ def ceil_div(numerator: int, denominator: int) -> int:
 
 
 def share_bp(part: int, whole: int) -> int | None:
-    """`part` as basis points of `whole`, rounded down. None when there is no whole."""
+    """`part` as basis points of `whole`, rounded half up. None when there is no whole.
+
+    Integer math only: 2 of 3 is 6667 (66,67%), not 6666.
+    """
     if whole <= 0:
         return None
-    return part * TOTAL_BASIS_POINTS // whole
+    return (2 * part * TOTAL_BASIS_POINTS + whole) // (2 * whole)
 
 
 def format_rupiah(amount: int) -> str:

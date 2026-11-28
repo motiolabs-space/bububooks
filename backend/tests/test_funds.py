@@ -50,7 +50,7 @@ def test_month_view_shows_allocated_used_remaining_and_percent_used(client: Test
     assert merah["carry_in"] == 0
     assert merah["percent_used"] == 3333
     assert merah["planned_percent"] == 6000
-    assert merah["actual_percent"] == 6153  # 2.000.000 of 3.250.000 spent
+    assert merah["actual_percent"] == 6154  # 2.000.000 of 3.250.000 spent, rounded (C8)
     assert merah["is_negative"] is False
     assert (funds["emas"]["used"], funds["emas"]["percent_used"]) == (250_000, 2500)
     assert (funds["biru"]["used"], funds["biru"]["remaining"]) == (1_000_000, 1_000_000)

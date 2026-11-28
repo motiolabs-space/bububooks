@@ -65,7 +65,11 @@ export function parseRupiah(text: string): number | null {
   return amount;
 }
 
-/** Basis points as a percentage: `6000` -> `60%`, `1250` -> `12,5%`. */
+/**
+ * Basis points as a percentage: `6000` -> `60%`, `1250` -> `12,5%`. The one helper for
+ * every percentage on screen. It prints what it is given and never rounds: the rounding
+ * rule lives where the figure is computed (backend `services/money.py`).
+ */
 export function formatPercent(basisPoints: number): string {
   const whole = Math.trunc(basisPoints / 100);
   const rest = Math.abs(basisPoints % 100);

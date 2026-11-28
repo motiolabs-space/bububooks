@@ -69,6 +69,14 @@ def test_ceil_div_rounds_up() -> None:
 
 def test_share_bp() -> None:
     assert share_bp(1, 3) == 3333
+    # E2E round 2, C8: rounded half up, not cut. Rp1.500.000 of Rp2.250.000 is 66,67%.
+    assert share_bp(1_500_000, 2_250_000) == 6667
+    assert share_bp(1, 8) == 1250
+    assert share_bp(1, 16) == 625
+    assert share_bp(1, 32) == 313  # 3,125% is half way: up
+    assert share_bp(0, 7) == 0
+    # The two parts of a whole add up again (39,08% + 60,92%).
+    assert (share_bp(962_299, 2_462_499), share_bp(1_500_200, 2_462_499)) == (3908, 6092)
     assert share_bp(5, 5) == 10_000
     assert share_bp(5, 0) is None
     assert share_bp(5, -10) is None

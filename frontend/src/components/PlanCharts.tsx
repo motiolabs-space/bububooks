@@ -35,7 +35,9 @@ const TOOLTIP_ITEM = { padding: 0, fontWeight: 700 } as const;
 /** Progress ring (the design's `.donut`): saved as a share of the target. */
 export function ProgressRing({ basisPoints }: { basisPoints: number }) {
   const percent = Math.max(0, Math.min(100, basisPoints / 100));
-  const label = formatPercent(Math.round(basisPoints / 100) * 100);
+  // The same text as on Beranda and on the plan cards: the backend's figure, printed
+  // by the one helper and never rounded a second time (E2E round 2, C8).
+  const label = formatPercent(basisPoints);
   return (
     <div className="donut" role="img" aria-label={id.detail.ringLabel(label)}>
       <PieChart width={RING_SIZE} height={RING_SIZE}>
@@ -53,7 +55,10 @@ export function ProgressRing({ basisPoints }: { basisPoints: number }) {
           <Cell fill="#e9eee6" />
         </Pie>
       </PieChart>
-      <div className="donut-label" data-testid="ring-label">
+      <div
+        className={label.length > 4 ? "donut-label long" : "donut-label"}
+        data-testid="ring-label"
+      >
         {label}
       </div>
     </div>
