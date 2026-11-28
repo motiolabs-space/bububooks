@@ -9,7 +9,7 @@
 
 BubuBook ("AI Personal Finance") is an open source personal finance app that a user installs on their own laptop or their own VPS. The user drops transaction reports (bank statements, credit card statements, Gojek, Shopee, Tokopedia exports) into a folder. The app reads them, categorizes spending, tracks budgets and life plans, and a cat mascot named Bubu reacts to how well the user sticks to the plan.
 
-- Repo: `motiolabs-space/bububook`
+- Repo: `motiolabs-space/bububooks`
 - Co-created with Coach Ferra Trisiana; her 3 Warna Uang method is the default allocation strategy.
 - Tone: cheerful, colorful, funny. Bubu is a chubby gray cat with a white belly.
 - UI language: Bahasa Indonesia. Code, comments, commits, and docs for contributors: English.

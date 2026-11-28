@@ -88,8 +88,8 @@ dan `frontend/node_modules`).
 ### Windows (PowerShell)
 
 ```powershell
-git clone https://github.com/motiolabs-space/bububook.git
-cd bububook
+git clone https://github.com/motiolabs-space/bububooks.git
+cd bububooks
 python -m venv .venv
 .venv\Scripts\python -m pip install uv
 .venv\Scripts\uv sync --locked
@@ -103,8 +103,8 @@ cd ..
 ### macOS dan Linux
 
 ```bash
-git clone https://github.com/motiolabs-space/bububook.git
-cd bububook
+git clone https://github.com/motiolabs-space/bububooks.git
+cd bububooks
 python3 -m venv .venv
 .venv/bin/python -m pip install uv
 .venv/bin/uv sync --locked
@@ -161,8 +161,8 @@ Basis data diperbarui otomatis saat aplikasi dimulai. Buat
 Yang dibutuhkan: Docker dengan plugin Compose (`docker compose version`).
 
 ```bash
-git clone https://github.com/motiolabs-space/bububook.git
-cd bububook
+git clone https://github.com/motiolabs-space/bububooks.git
+cd bububooks
 cp .env.example .env        # opsional; lihat bagian Konfigurasi
 docker compose up -d --build
 ```
