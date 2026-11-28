@@ -486,6 +486,7 @@ export const id = {
     reset: (name: string) => `Kembalikan ke ${name}`,
     resetDone: (name: string) => `Strategi kembali ke ${name}.`,
     effectiveFrom: (month: string) => `Berlaku sejak ${month}`,
+    effectiveFromStart: "Berlaku sejak awal",
     monthTitle: "Pos Dana per bulan",
     monthEmpty: "Belum ada pemasukan di bulan ini.",
     editorTitle: "Atur Pos Dana",

@@ -93,7 +93,9 @@ export default function StrategiAlokasi() {
                     )}
                   </div>
                   <p className="muted small">
-                    {id.strategi.effectiveFrom(formatMonth(current.effective_from.slice(0, 7)))}
+                    {current.since_start
+                      ? id.strategi.effectiveFromStart
+                      : id.strategi.effectiveFrom(formatMonth(current.effective_from.slice(0, 7)))}
                   </p>
                   <ul className="m-0 list-none p-0">
                     {current.funds.map((fund) => (

@@ -241,6 +241,8 @@ export interface Strategy {
   is_active: boolean;
   is_modified: boolean;
   funds: Fund[];
+  /** The first version of the book: its date is the seed date, not a month to show. */
+  since_start?: boolean;
   /** On the active strategy: the change that waits for its month, if any. */
   scheduled?: ScheduledStrategy | null;
 }

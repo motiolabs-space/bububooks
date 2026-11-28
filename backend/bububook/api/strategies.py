@@ -1,7 +1,6 @@
 """Allocation strategy, Pos Dana month view, and allocation ledger endpoints."""
 
 import datetime as dt
-from collections.abc import Sequence
 
 from fastapi import APIRouter, Response, status
 from sqlalchemy.orm import Session
@@ -42,13 +41,18 @@ def summary_read(summary: fund_service.FundSummary) -> FundSummaryRead:
 
 
 @router.get("/strategies", response_model=list[StrategyRead])
-def list_strategies(session: SessionDep) -> Sequence[AllocationStrategy]:
+def list_strategies(session: SessionDep) -> list[StrategyRead]:
     """Every saved version, newest first. Earlier months keep their own version."""
-    return service.list_strategies(session)
+    first = service.first_version_id(session)
+    result = [StrategyRead.model_validate(item) for item in service.list_strategies(session)]
+    for read in result:
+        read.since_start = read.id == first
+    return result
 
 
 def _with_scheduled(session: Session, strategy: AllocationStrategy, today: dt.date) -> StrategyRead:
     read = StrategyRead.model_validate(strategy)
+    read.since_start = strategy.id == service.first_version_id(session)
     scheduled = strategy_changes.scheduled_strategy(session, today=today)
     if scheduled is not None:
         read.scheduled = ScheduledStrategyRead.model_validate(scheduled)

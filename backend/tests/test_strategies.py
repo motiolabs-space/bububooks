@@ -55,6 +55,23 @@ def test_the_seeded_default_is_3_warna_uang(client: TestClient) -> None:
     assert len(client.get("/api/strategies").json()) == 1
 
 
+def test_only_the_first_version_is_marked_as_there_from_the_start(client: TestClient) -> None:
+    """E2E round 2, C10: the seed date (January 2000) was shown as if the user chose it."""
+    active = client.get("/api/strategies/active").json()
+    assert (active["since_start"], active["effective_from"]) == (True, "2000-01-01")
+    assert [item["since_start"] for item in client.get("/api/strategies").json()] == [True]
+
+    saved = save_strategy(client, funds=[fund("A", 5000), fund("B", 5000)])
+    assert saved["since_start"] is False
+    assert client.get("/api/strategies/active").json()["since_start"] is False
+    # Newest first; the stored history is as it was, the seed version keeps its date.
+    listed = client.get("/api/strategies").json()
+    assert [(item["since_start"], item["effective_from"]) for item in listed] == [
+        (False, saved["effective_from"]),
+        (True, "2000-01-01"),
+    ]
+
+
 def test_templates_come_from_the_prd(client: TestClient) -> None:
     templates = {item["key"]: item for item in client.get("/api/strategy-templates").json()}
     assert list(templates) == ["tiga_warna_uang", "sederhana", "kejar_tabungan", "lunasi_utang"]

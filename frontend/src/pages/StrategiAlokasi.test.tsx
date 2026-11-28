@@ -43,6 +43,20 @@ describe("Strategi Alokasi", () => {
     expect(screen.getByText(id.app.methodCredit)).toBeInTheDocument();
   });
 
+  it("shows no date for the version that has been there from the start (C10)", async () => {
+    setup(makeStrategy({ effective_from: "2000-01-01", since_start: true }));
+    expect(await screen.findByText(id.strategi.effectiveFromStart)).toBeInTheDocument();
+    expect(screen.queryByText(/2000/)).not.toBeInTheDocument();
+  });
+
+  it("shows the month of a version the user saved", async () => {
+    setup();
+    expect(
+      await screen.findByText(id.strategi.effectiveFrom(formatMonth("2026-01"))),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(id.strategi.effectiveFromStart)).not.toBeInTheDocument();
+  });
+
   it('labels a changed strategy "Dimodifikasi" and restores 3 Warna Uang in one tap', async () => {
     const user = userEvent.setup();
     const modified = makeStrategy({ id: 2, is_modified: true });

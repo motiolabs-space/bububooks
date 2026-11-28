@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from bububook.models import AllocationStrategy, Fund, Setting
@@ -259,6 +259,21 @@ def load_timeline(session: Session) -> Timeline:
         except ValueError:
             continue
     return Timeline(versions=_in_force(strategies), keymaps=keymaps, catmaps=catmaps)
+
+
+def first_version_id(session: Session) -> int | None:
+    """The id of the version that has been there from the start, if there is one.
+
+    It is the first entry of the timeline: the version that also answers for every date
+    before its own `effective_from` (`Timeline.index_at`).
+    """
+    earliest = session.scalar(select(func.min(AllocationStrategy.effective_from)))
+    if earliest is None:
+        return None
+    # Of several versions saved for the same month the last one is in force (`_in_force`).
+    return session.scalar(
+        select(func.max(AllocationStrategy.id)).where(AllocationStrategy.effective_from == earliest)
+    )
 
 
 def list_strategies(session: Session) -> Sequence[AllocationStrategy]:

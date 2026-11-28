@@ -65,6 +65,9 @@ class StrategyRead(BaseModel):
     # True when a template was changed: the UI labels it "Dimodifikasi".
     is_modified: bool
     funds: list[FundRead]
+    # True for the first version of the book: it also covers every earlier date, so its
+    # `effective_from` (the seed date) is not a month the user chose and is not shown.
+    since_start: bool = False
     # Filled on the active strategy (and on the answer to a save) when a change waits.
     scheduled: ScheduledStrategyRead | None = None
 
