@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Daftar Menu BubuBook</title>
+<style>
+  @page { size: 13.333in 7.5in; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body { font-family: "Segoe UI", Arial, sans-serif; color: #1c3a2e; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .slide { width: 13.333in; height: 7.5in; position: relative; overflow: hidden; background: #fbf8f1; page-break-after: always; break-after: page; }
+  .slide:last-child { page-break-after: auto; break-after: auto; }
+  .foot { position: absolute; left: 0.55in; right: 0.55in; bottom: 0.28in; display: flex; justify-content: space-between; font-size: 10pt; color: #7c8f85; }
+
+  /* cover */
+  .cover { background: #1c3a2e; color: #fbf8f1; display: flex; align-items: center; padding: 0 0.9in; gap: 0.7in; }
+  .cover img { width: 4.1in; height: 4.1in; object-fit: cover; border-radius: 0.5in; }
+  .cover .kicker { font-size: 13pt; letter-spacing: 0.18em; text-transform: uppercase; color: #9fd0b4; }
+  .cover h1 { font-size: 54pt; line-height: 1.05; margin: 0.15in 0 0.2in; }
+  .cover p { font-size: 17pt; line-height: 1.45; margin: 0; color: #dfeae3; max-width: 6.4in; }
+
+  /* menu list */
+  .list { padding: 0.6in 0.7in; }
+  .list h2 { font-size: 32pt; margin: 0 0 0.08in; }
+  .list .lead { font-size: 13pt; color: #55695f; margin: 0 0 0.3in; }
+  .groups { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.2in; align-items: start; }
+  .group { background: #fff; border: 1px solid #e3ddcf; border-radius: 0.18in; padding: 0.2in 0.2in 0.1in; }
+  .group h3 { font-size: 10pt; letter-spacing: 0.14em; text-transform: uppercase; color: #3f8a63; margin: 0 0 0.14in; }
+  .item { margin-bottom: 0.16in; }
+  .item b { display: block; font-size: 13pt; }
+  .item > span { display: block; font-size: 10pt; line-height: 1.35; color: #55695f; margin-top: 0.03in; }
+  .num { display: inline-block; min-width: 0.27in; height: 0.27in; line-height: 0.27in; text-align: center; border-radius: 50%; background: #1c3a2e; color: #fff; font-size: 9pt; font-weight: 600; margin-right: 0.07in; }
+
+  /* page slides */
+  .page { display: grid; grid-template-columns: 3.55in 1fr; gap: 0.4in; padding: 0.5in 0.55in 0.65in; }
+  .page .text { display: flex; flex-direction: column; justify-content: center; }
+  .page .grp { font-size: 10pt; letter-spacing: 0.16em; text-transform: uppercase; color: #3f8a63; font-weight: 600; }
+  .page h2 { font-size: 30pt; line-height: 1.1; margin: 0.1in 0 0.16in; }
+  .page p { font-size: 13.5pt; line-height: 1.45; margin: 0 0 0.18in; color: #33483e; }
+  .page ul { margin: 0; padding-left: 0.2in; font-size: 11.5pt; line-height: 1.5; color: #55695f; }
+  .page li { margin-bottom: 0.06in; }
+  .page .addr { margin-top: 0.22in; font-family: Consolas, monospace; font-size: 10pt; color: #7c8f85; }
+  .shot { align-self: center; border: 1px solid #d9d2c2; border-radius: 0.14in; overflow: hidden; background: #fff; box-shadow: 0 0.06in 0.22in rgba(28, 58, 46, 0.14); }
+  .shot .bar { height: 0.26in; background: #ece6d8; display: flex; align-items: center; gap: 0.06in; padding-left: 0.12in; }
+  .shot .bar i { width: 0.09in; height: 0.09in; border-radius: 50%; background: #c9c1ae; display: block; }
+  .shot img { display: block; width: 100%; }
+
+  /* closing */
+  .end { padding: 0.8in 0.9in; display: grid; grid-template-columns: 1fr 3in; gap: 0.6in; align-items: center; }
+  .end h2 { font-size: 32pt; margin: 0 0 0.25in; }
+  .end li { font-size: 14pt; line-height: 1.5; margin-bottom: 0.1in; color: #33483e; }
+  .end img { width: 3in; height: 3in; object-fit: cover; border-radius: 0.4in; }
+</style>
+</head>
+<body>
+
+<section class="slide cover">
+  <img src="../../mascots/bubu/bubu-hero.webp" alt="Bubu">
+  <div>
+    <div class="kicker">BubuBook 0.1.0</div>
+    <h1>Daftar Menu dan Tampilan Aplikasi</h1>
+    <p>Catatan keuangan pribadi yang berjalan di komputermu sendiri. Slide ini menunjukkan tiap menu beserta tangkapan layarnya.</p>
+  </div>
+</section>
+
+<section class="slide list">
+  <h2>Daftar menu</h2>
+  <p class="lead">Menu ada di sisi kiri layar, terbagi dalam lima kelompok. Nomor di bawah ini sama dengan urutan slide berikutnya.</p>
+  <div class="groups">
+    <div class="group">
+      <h3>Beranda &amp; Bubu</h3>
+      <div class="item"><b><span class="num">1</span>Beranda</b><span>Ringkasan bulan ini dan kabar Bubu.</span></div>
+    </div>
+    <div class="group">
+      <h3>Keuangan</h3>
+      <div class="item"><b><span class="num">2</span>Catat Transaksi</b><span>Mencatat uang masuk dan keluar.</span></div>
+      <div class="item"><b><span class="num">3</span>Riwayat Transaksi</b><span>Mencari, menyaring, membetulkan.</span></div>
+      <div class="item"><b><span class="num">4</span>Impor</b><span>Memasukkan berkas mutasi.</span></div>
+      <div class="item"><b><span class="num">5</span>Pendapatan</b><span>Pengingat pendapatan.</span></div>
+    </div>
+    <div class="group">
+      <h3>Alokasi</h3>
+      <div class="item"><b><span class="num">6</span>Strategi Alokasi</b><span>Pos Dana dan persentasenya.</span></div>
+      <div class="item"><b><span class="num">7</span>Pencatatan Alokasi</b><span>Pembagian tiap pemasukan.</span></div>
+    </div>
+    <div class="group">
+      <h3>Rencana</h3>
+      <div class="item"><b><span class="num">8</span>Rencana Keuangan</b><span>Target tabungan dan kemajuannya.</span></div>
+      <div class="item"><b><span class="num">9</span>Detail Rencana</b><span>Dibuka dari sebuah rencana.</span></div>
+    </div>
+    <div class="group">
+      <h3>Lainnya</h3>
+      <div class="item"><b><span class="num">10</span>Tips Keuangan</b><span>Pintasan ke kanal tips.</span></div>
+      <div class="item"><b><span class="num">11</span>Kategori &amp; Aturan</b><span>Kategori dan aturan otomatis.</span></div>
+      <div class="item"><b><span class="num">12</span>Add-on</b><span>Katalog tambahan opsional.</span></div>
+      <div class="item"><b><span class="num">13</span>Paket Karakter</b><span>Mengganti karakter.</span></div>
+      <div class="item"><b><span class="num">14</span>Pengaturan</b><span>Tema, akun, folder, cadangan.</span></div>
+    </div>
+  </div>
+  <div class="foot"><span>BubuBook · Daftar menu</span><span>2</span></div>
+</section>
+
+<section class="slide page">
+  <div class="text">
+    <div class="grp">1 · Beranda &amp; Bubu</div>
+    <h2>Beranda</h2>
+    <p>Ringkasan bulan ini: pemasukan, pengeluaran, sisa, Pos Dana, rencana, dan kabar Bubu.</p>
+    <ul>
+      <li>Kartu Bubu menunjukkan Kenyang (rajin mencatat) dan Disiplin (sesuai jatah Pos Dana).</li>
+      <li>Pengingat pendapatan yang jatuh tempo muncul di sini.</li>
+    </ul>
+    <div class="addr">http://127.0.0.1:8787/</div>
+  </div>
+  <div class="shot"><div class="bar"><i></i><i></i><i></i></div><img src="img/beranda.png" alt="Beranda"></div>
+  <div class="foot"><span>BubuBook · Daftar menu</span><span>3</span></div>
+</section>
+
+<section class="slide page">
+  <div class="text">
+    <div class="grp">2 · Keuangan</div>
+    <h2>Catat Transaksi</h2>
+    <p>Mencatat pengeluaran, pemasukan, setoran, atau transfer.</p>
+    <ul>
+      <li>Pilih jenisnya, isi nominal, lalu simpan.</li>
+      <li>Kalau kategori dikosongkan, BubuBook memilihkannya dari aturan dan kata kunci.</li>
+    </ul>
+    <div class="addr">/catat</div>
+  </div>
+  <div class="shot"><div class="bar"><i></i><i></i><i></i></div><img src="img/catat.png" alt="Catat Transaksi"></div>
+  <div class="foot"><span>BubuBook · Daftar menu</span><span>4</span></div>
+</section>
+
+<section class="slide page">
+  <div class="text">
+    <div class="grp">3 · Keuangan</div>
+    <h2>Riwayat Transaksi</h2>
+    <p>Mencari, menyaring, dan membetulkan transaksi.</p>
+    <ul>
+      <li>Cari dengan kata, atau saring per bulan, kategori, lingkup, dan akun.</li>
+      <li>Kategori sebuah transaksi bisa diubah langsung dari daftar.</li>
+    </ul>
+    <div class="addr">/transaksi</div>
+  </div>
+  <div class="shot"><div class="bar"><i></i><i></i><i></i></div><img src="img/transaksi.png" alt="Riwayat Transaksi"></div>
+  <div class="foot"><span>BubuBook · Daftar menu</span><span>5</span></div>
+</section>
+
+<section class="slide page">
+  <div class="text">
+    <div class="grp">4 · Keuangan</div>
+    <h2>Impor</h2>
+    <p>Memasukkan berkas mutasi (CSV, XLSX, PDF) dan melihat riwayat impor.</p>
+    <ul>
+      <li>Berkas yang ditaruh di folder <b>rekening</b> dibaca otomatis; hasilnya terlihat di sini.</li>
+      <li>Berkas yang kolomnya belum dikenali menunggu sampai kamu memilih kolomnya.</li>
+      <li>PDF memerlukan penyedia AI yang diatur.</li>
+    </ul>
+    <div class="addr">/impor</div>
+  </div>
+  <div class="shot"><div class="bar"><i></i><i></i><i></i></div><img src="img/impor.png" alt="Impor"></div>
+  <div class="foot"><span>BubuBook · Daftar menu</span><span>6</span></div>
+</section>
+
+<section class="slide page">
+  <div class="text">
+    <div class="grp">5 · Keuangan</div>
+    <h2>Pendapatan</h2>
+    <p>Pengingat pendapatan utama dan sampingan.</p>
+    <ul>
+      <li>Tambah pengingat gaji atau pendapatan sampingan.</li>
+      <li>Yang jatuh tempo muncul di Beranda.</li>
+    </ul>
+    <div class="addr">/pendapatan</div>
+  </div>
+  <div class="shot"><div class="bar"><i></i><i></i><i></i></div><img src="img/pendapatan.png" alt="Pendapatan"></div>
+  <div class="foot"><span>BubuBook · Daftar menu</span><span>7</span></div>
+</section>
+
+<section class="slide page">
+  <div class="text">
+    <div class="grp">6 · Alokasi</div>
+    <h2>Strategi Alokasi</h2>
+    <p>Mengatur Pos Dana dan persentasenya.</p>
+    <ul>
+      <li>Pembagian bawaan: Emas 10%, Merah 60%, Biru 20%, Hijau 10%.</li>
+      <li>Perubahan berlaku mulai bulan yang dipilih; bulan-bulan sebelumnya tetap memakai strategi lamanya.</li>
+    </ul>
+    <div class="addr">/strategi</div>
+  </div>
+  <div class="shot"><div class="bar"><i></i><i></i><i></i></div><img src="img/strategi.png" alt="Strategi Alokasi"></div>
+  <div class="foot"><span>BubuBook · Daftar menu</span><span>8</span></div>
+</section>
+
+<section class="slide page">
+  <div class="text">
+    <div class="grp">7 · Alokasi</div>
+    <h2>Pencatatan Alokasi</h2>
+    <p>Pembagian tiap pemasukan dan saldo tiap Pos Dana.</p>
+    <ul>
+      <li>Setiap pemasukan dibagi ke Pos Dana menurut strategi yang berlaku.</li>
+      <li>Pembagian satu pemasukan bisa diubah sendiri.</li>
+    </ul>
+    <div class="addr">/alokasi</div>
+  </div>
+  <div class="shot"><div class="bar"><i></i><i></i><i></i></div><img src="img/alokasi.png" alt="Pencatatan Alokasi"></div>
+  <div class="foot"><span>BubuBook · Daftar menu</span><span>9</span></div>
+</section>
+
+<section class="slide page">
+  <div class="text">
+    <div class="grp">8 · Rencana</div>
+    <h2>Rencana Keuangan</h2>
+    <p>Target tabungan dan kemajuannya.</p>
+    <ul>
+      <li>Tambah rencana dengan nama, target, tanggal, dan Pos Dana sumbernya.</li>
+      <li>Kemajuan dihitung dari setoran ke rencana itu.</li>
+    </ul>
+    <div class="addr">/rencana</div>
+  </div>
+  <div class="shot"><div class="bar"><i></i><i></i><i></i></div><img src="img/rencana.png" alt="Rencana Keuangan"></div>
+  <div class="foot"><span>BubuBook · Daftar menu</span><span>10</span></div>
+</section>
+
+<section class="slide page">
+  <div class="text">
+    <div class="grp">9 · Rencana</div>
+    <h2>Detail Rencana</h2>
+    <p>Halaman satu rencana: kemajuan, setoran, dan grafiknya.</p>
+    <ul>
+      <li>Dibuka dengan memilih sebuah rencana di Rencana Keuangan.</li>
+      <li>Setoran ke rencana dicatat dari halaman ini.</li>
+    </ul>
+    <div class="addr">/rencana/1</div>
+  </div>
+  <div class="shot"><div class="bar"><i></i><i></i><i></i></div><img src="img/detail.png" alt="Detail Rencana"></div>
+  <div class="foot"><span>BubuBook · Daftar menu</span><span>11</span></div>
+</section>
+
+<section class="slide page">
+  <div class="text">
+    <div class="grp">10 · Lainnya</div>
+    <h2>Tips Keuangan</h2>
+    <p>Pintasan ke kanal Coach Ferra Trisiana.</p>
+    <ul>
+      <li>Kosong sampai pengelola mengisi tautannya di <b>content/links.json</b>.</li>
+    </ul>
+    <div class="addr">/tips</div>
+  </div>
+  <div class="shot"><div class="bar"><i></i><i></i><i></i></div><img src="img/tips.png" alt="Tips Keuangan"></div>
+  <div class="foot"><span>BubuBook · Daftar menu</span><span>12</span></div>
+</section>
+
+<section class="slide page">
+  <div class="text">
+    <div class="grp">11 · Lainnya</div>
+    <h2>Kategori &amp; Aturan</h2>
+    <p>Mengatur kategori, Pos Dana tiap kategori, dan aturan pengelompokan otomatis.</p>
+    <ul>
+      <li>Aturan: kalau deskripsi memuat kata tertentu, kategorinya langsung ditentukan.</li>
+    </ul>
+    <div class="addr">/kategori</div>
+  </div>
+  <div class="shot"><div class="bar"><i></i><i></i><i></i></div><img src="img/kategori.png" alt="Kategori dan Aturan"></div>
+  <div class="foot"><span>BubuBook · Daftar menu</span><span>13</span></div>
+</section>
+
+<section class="slide page">
+  <div class="text">
+    <div class="grp">12 · Lainnya</div>
+    <h2>Add-on</h2>
+    <p>Katalog tambahan opsional.</p>
+    <ul>
+      <li>Saat ini yang tersedia hanya ganti karakter.</li>
+      <li>Yang lain bertanda "Segera hadir" dan belum punya tombol.</li>
+    </ul>
+    <div class="addr">/addon</div>
+  </div>
+  <div class="shot"><div class="bar"><i></i><i></i><i></i></div><img src="img/addon.png" alt="Add-on"></div>
+  <div class="foot"><span>BubuBook · Daftar menu</span><span>14</span></div>
+</section>
+
+<section class="slide page">
+  <div class="text">
+    <div class="grp">13 · Lainnya</div>
+    <h2>Paket Karakter</h2>
+    <p>Mengganti karakter dan melihat di mana saja ia muncul.</p>
+    <ul>
+      <li>Paket bawaan: Bubu.</li>
+      <li>Paket lain ditaruh di folder <b>mascots</b>.</li>
+    </ul>
+    <div class="addr">/karakter</div>
+  </div>
+  <div class="shot"><div class="bar"><i></i><i></i><i></i></div><img src="img/karakter.png" alt="Paket Karakter"></div>
+  <div class="foot"><span>BubuBook · Daftar menu</span><span>15</span></div>
+</section>
+
+<section class="slide page">
+  <div class="text">
+    <div class="grp">14 · Lainnya</div>
+    <h2>Pengaturan</h2>
+    <p>Tema terang atau gelap, ambang mood Bubu, akun, folder data, folder rekening, ekspor, dan cadangan.</p>
+    <ul>
+      <li>Lokasi folder data dan folder rekening tertulis di sini.</li>
+      <li>Cadangan mengunduh salinan seluruh catatan.</li>
+    </ul>
+    <div class="addr">/pengaturan</div>
+  </div>
+  <div class="shot"><div class="bar"><i></i><i></i><i></i></div><img src="img/pengaturan.png" alt="Pengaturan"></div>
+  <div class="foot"><span>BubuBook · Daftar menu</span><span>16</span></div>
+</section>
+
+<section class="slide end">
+  <div>
+    <h2>Catatan</h2>
+    <ul>
+      <li>Semua angka dan nama di tangkapan layar adalah data contoh, bukan catatan sungguhan.</li>
+      <li>Tangkapan layar diambil dari BubuBook 0.1.0 pada lebar layar 1440 piksel; tiap gambar menunjukkan bagian atas halaman.</li>
+      <li>Di layar ponsel, menu pindah ke bilah bawah: Beranda, Transaksi, Catat, Rencana, Menu.</li>
+      <li>Cara memasang dan memakai ada di <b>Petunjuk-BubuBook.pdf</b>.</li>
+    </ul>
+  </div>
+  <img src="../../mascots/bubu/bubu-senang.webp" alt="Bubu">
+  <div class="foot"><span>BubuBook · Daftar menu</span><span>17</span></div>
+</section>
+
+</body>
+</html>
