@@ -198,8 +198,11 @@ and runs `uv sync --locked --no-dev`, and `Jalankan BubuBook.bat` starts the app
 the browser. To try it, unpack the zip into a temp folder and run
 `"Pasang BubuBook.bat" /quiet /noshortcut` from `cmd.exe`; `BUBU_SHORTCUT_DIR` sends the
 shortcut to a folder of your choice and `BUBU_NO_BROWSER=1` keeps the launcher from
-opening a browser. The Windows path was tested on Windows 11 with Python 3.14; the
-"Python is missing" branch (winget) and the shell scripts on macOS were not run.
+opening a browser. The Windows path was tested on Windows 11 with Python 3.14, and the
+"Python is missing" branch (a pinned uv in `.tools/` fetches a private Python into
+`.python/`) by running the installer with a `PATH` that holds only the Windows folders.
+When `UV_VERSION` changes, change `UV_SHA256` in `Pasang BubuBook.bat` with it. The
+shell scripts on macOS were not run, and `pasang.sh` still needs a Python on the machine.
 
 ## Pull requests
 

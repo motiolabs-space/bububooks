@@ -417,6 +417,7 @@ def test_release_holds_what_the_app_reads_at_runtime() -> None:
         "Pasang BubuBook.bat",
         "Jalankan BubuBook.bat",
         "Hentikan BubuBook.bat",
+        "README.txt",
     ):
         assert needed in paths, needed
 
@@ -428,6 +429,15 @@ def test_installers_pin_the_same_uv_as_the_image() -> None:
         found = re.search(r'UV_VERSION="?=?"?([0-9][0-9.]*)', installer.read_text(encoding="utf-8"))
         assert found is not None, installer.name
         assert found.group(1) == wanted.group(1), installer.name
+
+
+def test_windows_installer_checks_the_uv_it_downloads() -> None:
+    # With no Python on the computer the installer downloads uv itself: the download is
+    # the pinned version, and its SHA-256 is compared before anything is unpacked.
+    text = (REPO_ROOT / "Pasang BubuBook.bat").read_text(encoding="ascii")
+    assert re.search(r'set "UV_SHA256=[0-9A-F]{64}"', text)
+    assert "releases/download/%UV_VERSION%/uv-x86_64-pc-windows-msvc.zip" in text
+    assert "Get-FileHash -Algorithm SHA256" in text and "$env:UV_SHA256" in text
 
 
 def test_windows_scripts_are_ascii() -> None:

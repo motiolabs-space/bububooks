@@ -13,4 +13,4 @@
 *.db binary
 # Windows batch files need CRLF: cmd.exe can lose its place in a file with LF endings.
 *.bat text eol=crlf
-BACA-DULU.txt text eol=crlf
+README.txt text eol=crlf

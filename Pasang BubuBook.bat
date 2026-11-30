@@ -1,8 +1,9 @@
 @echo off
 rem BubuBook installer for Windows: double-click to install, repair, or update.
 rem
-rem It finds Python 3.12+, creates .venv in this folder, installs the locked
-rem dependencies with uv, runs `bububook doctor`, and creates the shortcuts.
+rem It finds Python 3.12+ (or downloads a private one into .python\ when the computer
+rem has none), creates .venv in this folder, installs the locked dependencies with uv,
+rem runs `bububook doctor`, and creates the shortcuts.
 rem It never touches data\ and can be run again at any time.
 rem
 rem Flags (for automated tests): /quiet (no questions, no pause), /noshortcut.
@@ -17,6 +18,10 @@ title Pasang BubuBook
 
 rem The same version as the Dockerfile (a test compares them).
 set "UV_VERSION=0.13.9"
+rem SHA-256 of uv-x86_64-pc-windows-msvc.zip of that version (from its release page);
+rem change both together. The Python that uv fetches when the computer has none:
+set "UV_SHA256=EDD61F7F5728A56CC62455386661860BDFC7BAB65872F39B0C25BDCC1D8E1BEB"
+set "PY_AUTO_VERSION=3.12"
 set "PY_CHECK=import sys; sys.exit(0 if sys.version_info >= (3, 12) else 1)"
 
 set "QUIET="
@@ -48,36 +53,30 @@ set "PYCMD="
 call :find_python
 if defined PYCMD goto have_python
 
-echo.
-echo  BubuBook butuh Python 3.12 atau lebih baru, dan itu belum ada di komputer ini.
-echo  Python adalah program gratis yang dipakai BubuBook untuk berjalan.
-echo.
-if defined QUIET goto python_help
-where winget >nul 2>&1
+rem No Python on this computer: fetch a private one into this folder. uv (one pinned,
+rem checksummed download) brings a Python of its own into .python\. Nothing is installed
+rem system-wide, no administrator rights are needed, and deleting the folder removes it.
+echo        Python belum ada di komputer ini. BubuBook mengunduhnya sendiri
+echo        ke folder ini (tidak mengubah apa pun di komputermu). Mohon tunggu...
+set "UV_PYTHON_INSTALL_DIR=%CD%\.python"
+set "UV_PYTHON_PREFERENCE=only-managed"
+set "UV_NO_PROGRESS=1"
+set "BUBU_UV_DIR=%CD%\.tools"
+set "BUBU_UV_URL=https://github.com/astral-sh/uv/releases/download/%UV_VERSION%/uv-x86_64-pc-windows-msvc.zip"
+if exist ".tools\uv.exe" goto have_uv
+powershell -NoProfile -NonInteractive -Command "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; $dir = $env:BUBU_UV_DIR; New-Item -ItemType Directory -Force -Path $dir | Out-Null; $zip = Join-Path $dir 'uv.zip'; Invoke-WebRequest -UseBasicParsing -Uri $env:BUBU_UV_URL -OutFile $zip; if ((Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash -ne $env:UV_SHA256) { Remove-Item -LiteralPath $zip -Force; exit 4 }; Expand-Archive -LiteralPath $zip -DestinationPath $dir -Force; Remove-Item -LiteralPath $zip -Force; if (-not (Test-Path -LiteralPath (Join-Path $dir 'uv.exe'))) { exit 5 }" >nul 2>&1
 if errorlevel 1 goto python_help
-
-set "ANSWER="
-set /p "ANSWER=  Pasang Python sekarang secara otomatis? Ketik Y lalu Enter (atau T untuk batal): "
-if /i "%ANSWER%"=="y" goto winget_python
-if /i "%ANSWER%"=="ya" goto winget_python
-goto python_help
-
-:winget_python
-echo.
-echo  Memasang Python lewat winget (bawaan Windows). Kalau ada pertanyaan
-echo  persetujuan, ketik Y lalu Enter.
-echo.
-winget install --id Python.Python.3.12 -e
-echo.
-call :find_python
+:have_uv
+".tools\uv.exe" python install %PY_AUTO_VERSION% >nul 2>&1
+if errorlevel 1 goto python_help
+for /f "usebackq delims=" %%p in (`call ".tools\uv.exe" python find %PY_AUTO_VERSION% 2^>nul`) do call :try_python "%%p"
 if defined PYCMD goto have_python
-echo  Python sudah dicoba dipasang, tetapi jendela ini belum bisa melihatnya.
-echo  Tutup jendela ini, lalu klik dua kali "Pasang BubuBook.bat" sekali lagi.
-set "CODE=2"
-goto finish
 
 :python_help
-echo  Cara memasang Python sendiri:
+echo.
+echo  Python tidak berhasil diunduh otomatis. Periksa sambungan internet, lalu
+echo  klik dua kali "Pasang BubuBook.bat" sekali lagi. Kalau tetap gagal,
+echo  pasang Python sendiri:
 echo    1. Buka https://www.python.org/downloads/ lalu unduh Python untuk Windows.
 echo    2. Jalankan berkas unduhannya, centang "Add python.exe to PATH", klik Install Now.
 echo    3. Setelah selesai, klik dua kali "Pasang BubuBook.bat" sekali lagi.

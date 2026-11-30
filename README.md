@@ -149,7 +149,7 @@ memasang. Node.js dan Git tidak perlu.
    folder `BubuBook` hasilnya di tempat yang tetap, misalnya `Documents`.
 2. Buka folder itu dan klik dua kali **`Pasang BubuBook.bat`**. Tunggu sampai
    muncul tulisan "Selesai" (beberapa menit). Kalau Python belum ada di
-   komputer, pemasang menawarkan memasangnya; jawab `Y`.
+   komputer, pemasang di Windows mengunduhnya sendiri ke dalam folder itu.
 3. Klik dua kali ikon **BubuBook** di Desktop. BubuBook terbuka di peramban.
 
 Untuk menghentikan, tutup jendela hitam kecil berjudul "BubuBook sedang
@@ -166,7 +166,7 @@ bash jalankan.sh
 ```
 
 Petunjuk memasang dan memakai ada di `Petunjuk-BubuBook.pdf`, dan cara
-memperbarui dan menghapus juga ada di `BACA-DULU.txt`, keduanya di dalam folder itu.
+memperbarui dan menghapus juga ada di `README.txt`, keduanya di dalam folder itu.
 Semua catatan tersimpan di folder `data` di dalam folder `BubuBook`; folder itu
 tidak pernah disentuh pemasang.
 

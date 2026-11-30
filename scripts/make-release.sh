@@ -29,7 +29,7 @@ RELEASE_PATHS=(
   "uv.lock"
   ".env.example"
   "README.md"
-  "BACA-DULU.txt"
+  "README.txt"
   "Petunjuk-BubuBook.pdf"
   "Pasang BubuBook.bat"
   "Jalankan BubuBook.bat"

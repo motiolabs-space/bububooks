@@ -1,13 +1,21 @@
 BubuBook: catatan keuangan pribadi di komputermu sendiri
 =========================================================
 
+YANG DIPERLUKAN
+
+  Windows 10 atau 11 (64-bit), sambungan internet saat memasang, dan ruang
+  kosong sekitar 500 MB. Sesudah terpasang, BubuBook berjalan tanpa internet.
+
+
 MEMASANG (sekali saja, butuh internet)
 
   Windows
     1. Pastikan berkas zip sudah diekstrak (klik kanan berkas zip, "Extract All"),
        dan folder BubuBook ini sudah ditaruh di tempat yang tetap, misalnya Documents.
     2. Klik dua kali "Pasang BubuBook.bat" dan tunggu sampai muncul tulisan "Selesai".
-       Kalau Python belum ada di komputermu, pemasang akan menawarkan memasangnya.
+       Tidak ada yang perlu dipasang lebih dulu: kalau Python (program yang dipakai
+       BubuBook) belum ada di komputermu, pemasang mengunduhnya sendiri ke dalam
+       folder ini. Node.js dan Git tidak diperlukan.
     3. Klik dua kali ikon "BubuBook" di Desktop.
 
   macOS dan Linux
@@ -33,6 +41,17 @@ MEMAKAI SEHARI-HARI
   jalankan "Pasang BubuBook.bat" sekali lagi sesudahnya.
 
 
+KALAU ADA MASALAH
+
+  Pemasangan gagal        : periksa internet, lalu jalankan "Pasang BubuBook.bat"
+                            sekali lagi. Aman diulang; catatanmu tidak diubah.
+  Windows menampilkan     : klik "More info" (Info selengkapnya), lalu "Run anyway"
+  "Windows protected        (Tetap jalankan). Peringatan itu muncul untuk berkas
+  your PC"                  yang diunduh dari internet.
+  BubuBook tidak terbuka  : lihat jendela "BubuBook" yang dikecilkan di taskbar;
+                            pesan di sana menjelaskan penyebabnya.
+
+
 MEMPERBARUI KE VERSI BARU
 
     1. Hentikan BubuBook.
@@ -50,7 +69,8 @@ MENGHAPUS BUBUBOOK
     1. Hentikan BubuBook.
     2. Kalau catatannya masih penting, salin dulu folder "data" ke tempat lain.
     3. Hapus folder BubuBook ini, lalu hapus ikon "BubuBook" di Desktop dan di menu Start.
-    Python tidak ikut terhapus; hapus lewat Settings > Apps kalau tidak dipakai lagi.
+    Python yang diunduh pemasang ada di dalam folder ini, jadi ikut terhapus.
+    Python yang kamu pasang sendiri tidak ikut terhapus.
 
 
 Petunjuk lengkap (memasang dan memakai) ada di "Petunjuk-BubuBook.pdf".

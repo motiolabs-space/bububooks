@@ -25,8 +25,11 @@ model, phases), `docs/DECISIONS.md`, `docs/KICKOFF.md`, `docs/ASSUMPTIONS.md`, a
   commit (`RELEASE_PATHS`) plus the built `frontend/dist`.
 - `Pasang BubuBook.bat`, `Jalankan BubuBook.bat`, `Hentikan BubuBook.bat` (Windows) and
   `pasang.sh`, `jalankan.sh`: the installer and launcher inside that zip; `Petunjuk-BubuBook.pdf` is the user guide
-  (source `docs/petunjuk/petunjuk.html`, printed to PDF with a headless browser); `BACA-DULU.txt`
-  is its short guide. Batch files stay ASCII. The installer never touches `data/`.
+  (source `docs/petunjuk/petunjuk.html`, printed to PDF with a headless browser); `README.txt`
+  is its short guide. When the computer has no Python 3.12+, the Windows installer downloads
+  a pinned, checksummed uv into `.tools/` and lets it fetch a private Python into `.python/`
+  (both gitignored, nothing system-wide); Node.js is never needed, the zip holds the built
+  frontend. Batch files stay ASCII. The installer never touches `data/`.
 - `scripts/docker-check.sh`: builds and starts the container in a throwaway Compose
   project and checks it (needs Docker and network; not part of verify).
 - `docker-compose.vpn.yml`: optional override that also publishes on the private address

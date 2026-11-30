@@ -133,7 +133,7 @@
   <tr><td>Komputer</td><td class="wrap">Laptop atau PC dengan Windows 10 atau 11.</td></tr>
   <tr><td>Berkas zip</td><td class="wrap"><code>BubuBook-0.1.0.zip</code> dari pengelola BubuBook.</td></tr>
   <tr><td>Internet</td><td class="wrap">Hanya saat memasang. Sesudah itu BubuBook jalan tanpa internet.</td></tr>
-  <tr><td>Python 3.12+</td><td class="wrap">Program gratis yang dipakai BubuBook. Kalau belum ada, pemasang menawarkan memasangnya.</td></tr>
+  <tr><td>Python 3.12+</td><td class="wrap">Program gratis yang dipakai BubuBook. Kalau belum ada, pemasang di Windows mengunduhnya sendiri ke dalam folder BubuBook.</td></tr>
 </table>
 
 <!-- ============ 2 ============ -->
@@ -147,8 +147,8 @@
     <p>Misalnya di <code>Documents</code>. Folder ini jangan dipindahkan atau diganti namanya setelah dipasang.</p></li>
   <li><strong>Klik dua kali <code>Pasang BubuBook.bat</code></strong>
     <p>Jendela hitam terbuka dan mengerjakan empat tahap: mencari Python, menyiapkan folder program, mengunduh bahan-bahan BubuBook, lalu memeriksa hasilnya. Biarkan sampai selesai.</p></li>
-  <li><strong>Kalau ditanya soal Python, jawab <code>Y</code></strong>
-    <p>Ini hanya muncul kalau Python belum ada di komputermu. Setelah Python terpasang, pemasang mungkin memintamu menutup jendela dan mengklik dua kali <code>Pasang BubuBook.bat</code> sekali lagi.</p></li>
+  <li><strong>Kalau Python belum ada, pemasang mengunduhnya sendiri</strong>
+    <p>Tidak ada pertanyaan yang perlu dijawab. Python diunduh ke dalam folder BubuBook saja, tanpa mengubah apa pun di komputermu, sehingga tahap pertama berjalan sedikit lebih lama.</p></li>
   <li><strong>Tunggu tulisan "Selesai. BubuBook sudah terpasang."</strong>
     <p>Ikon <b class="ui">BubuBook</b> sekarang ada di Desktop dan di menu Start. Tekan sembarang tombol untuk menutup jendela.</p></li>
 </ol>
@@ -348,7 +348,7 @@
   <li>Kalau catatannya masih penting, salin dulu folder <code>data</code> ke tempat lain.</li>
   <li>Hapus folder BubuBook, lalu hapus ikon BubuBook di Desktop dan di menu Start.</li>
 </ol>
-<p>Python tidak ikut terhapus. Kalau tidak dipakai lagi, hapus lewat Settings &gt; Apps.</p>
+<p>Python yang diunduh pemasang ada di dalam folder BubuBook, jadi ikut terhapus. Python yang kamu pasang sendiri tidak ikut terhapus.</p>
 
 <!-- ============ 9 ============ -->
 <h1>9. Kalau ada masalah</h1>
@@ -356,8 +356,7 @@
   <tr><th style="width: 38%">Yang terjadi</th><th>Yang dilakukan</th></tr>
   <tr><td class="wrap">Pemasang berkata "Berkas BubuBook belum lengkap di folder ini"</td><td class="wrap">Zip dibuka langsung tanpa diekstrak. Klik kanan zip, pilih Extract All, lalu jalankan pemasang dari folder hasilnya.</td></tr>
   <tr><td class="wrap">"Pemasangan belum berhasil"</td><td class="wrap">Periksa internet, pastikan BubuBook tidak sedang terbuka (jalankan <code>Hentikan BubuBook.bat</code>), lalu jalankan pemasang lagi.</td></tr>
-  <tr><td class="wrap">Python sudah dipasang tetapi pemasang belum melihatnya</td><td class="wrap">Tutup jendelanya, lalu klik dua kali <code>Pasang BubuBook.bat</code> sekali lagi.</td></tr>
-  <tr><td class="wrap">Python tidak bisa dipasang otomatis</td><td class="wrap">Unduh Python untuk Windows dari <code>https://www.python.org/downloads/</code>, jalankan, centang "Add python.exe to PATH", klik Install Now, lalu jalankan pemasang lagi.</td></tr>
+  <tr><td class="wrap">Python tidak berhasil diunduh otomatis</td><td class="wrap">Periksa internet dan jalankan pemasang lagi. Kalau tetap gagal, unduh Python untuk Windows dari <code>https://www.python.org/downloads/</code>, jalankan, centang "Add python.exe to PATH", klik Install Now, lalu jalankan pemasang lagi.</td></tr>
   <tr><td class="wrap">Ikon di Desktop tidak terbuat</td><td class="wrap">Tidak apa-apa. Pakai <code>Jalankan BubuBook.bat</code> di dalam folder BubuBook.</td></tr>
   <tr><td class="wrap">"BubuBook belum dipasang di folder ini"</td><td class="wrap">Klik dua kali <code>Pasang BubuBook.bat</code> dulu, lalu coba lagi.</td></tr>
   <tr><td class="wrap">"Port 8787 sedang dipakai program lain"</td><td class="wrap">Tutup program itu, atau buat berkas bernama <code>.env</code> di folder BubuBook berisi satu baris, misalnya <code>BUBU_PORT=8790</code>.</td></tr>

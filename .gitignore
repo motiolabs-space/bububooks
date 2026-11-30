@@ -32,5 +32,9 @@ frontend/coverage/
 .DS_Store
 Thumbs.db
 
+# Private uv and Python fetched by "Pasang BubuBook.bat" when the computer has none
+.tools/
+.python/
+
 # Release packages built by scripts/make-release.sh
 release/
